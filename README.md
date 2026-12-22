@@ -65,6 +65,17 @@ away from the main thread, so the window never waits for them.
 `--bench --dump DIR` writes raw frames for comparing builds, and `--trace`
 prints the stages of a launch.
 
+## Loop area and excerpts
+
+LoopArea.swift holds the Control-drag loop area, the Export area choice in the
+save panel and their tests. Project.loopArea is optional, so older projects
+open unchanged. It only affects the transport: Project.looping still decides
+whether the ends of the song join on the stage and in movies. Mixer.cpp jumps
+on the sample, releases notes that cross the end and restarts notes already
+sounding at the start. Movie.write takes a range in beats and runs the mixer
+for up to four silent seconds first, so an excerpt matches that part of the
+full movie. Run --screens --loop-ui for the tests.
+
 ## Checks
 
 From the source folder, after building, run these in a logged-in macOS session

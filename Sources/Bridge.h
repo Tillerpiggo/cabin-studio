@@ -27,6 +27,8 @@ void strikeTuned(void *p,int row,float velocity,int tune,float duration);
 void strike(void *p,int row,float velocity);
 void transport(void *p,double beat,bool playing);
 double positionOf(void *p);
+// Repeat beats [start,end) while looping. An empty range repeats the whole song.
+void loopRange(void *p,double start,double end);
 void audioBlock(void *p,float *left,float *right,int frames);
 #ifdef __cplusplus
 }

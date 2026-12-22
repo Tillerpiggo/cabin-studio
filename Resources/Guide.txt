@@ -354,6 +354,15 @@ notes, automation and backing audio. Edit → Delete Bar removes a specific
 bar and its contents. Ordinary projects support 512 bars. The bundled
 Confluence Rush score retains its exact movie duration.
 
+LOOP PART OF THE SONG
+
+Hold Control and drag along the bar ruler in Tracks or Piano. The highlighted
+area snaps to beats and playback repeats it. Play starts inside the area. If
+you click past it, playback continues to the end of the song and then returns.
+Control-drag an edge to adjust one side. Escape cancels a drag. L turns the
+area on or off, and Control-click removes it. ⌘Z undoes each change. The area
+is saved with the project and does not affect the stage or a full export.
+
 SEE THE WHOLE SONG
 
 • Click Fit Song to see every bar. G expands the timeline to fill the
@@ -692,7 +701,10 @@ SAVE AND PERFORM
 ⌘S saves a .cabin project. ⇧⌘S saves a copy. For imported audio the project
 stores the absolute file path, so keep the recording in place. The supplied
 song uses the built-in audio. Save changes before quitting.
-⌘E renders the entire arrangement once to an MP4 with 1080 × 1080 H.264 video
+Export area in the save panel chooses the whole song, the loop area or a range
+of bars. An active loop area is chosen for you. An excerpt keeps the sound and
+light of notes that began before it.
+⌘E renders the chosen area once to an MP4 with 1080 × 1080 H.264 video
 at 60 fps. With only Helix or Lattice active and no backing file, the MP4
 contains video alone. Other projects include stereo AAC audio.
 The renderer takes a snapshot at the start.
@@ -700,7 +712,7 @@ Live taps must be recorded to appear in the movie. Click the progress button
 to cancel. Export needs free disk space, roughly 120 MB per minute or 240 MB for the Metal instruments.
 
 Space   Play / pause              Enter   Return to start
-Esc     Stop and rewind           L       Loop the arrangement
+Esc     Stop and rewind           L       Loop the song or loop area
 ← / →   Move one step             [ / ]   Previous / next bar
 F       Fullscreen stage          ⌘/      Open this guide
 ⌘Z      Undo                      ⇧⌘Z     Redo

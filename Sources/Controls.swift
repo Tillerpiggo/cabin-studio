@@ -1,6 +1,6 @@
 import AppKit
 
-let panelFill=0x17191f, ground=0x101116, border=0x2c2e37, button=0x252831
+let panelFill=0x17191f, ground=0x101116, border=0x2c2e37, button=0x252831, stackFill=0x353845
 let white=0xf0f2f8, soft=0xb9bfce, dim=0x8c93a6, violet=0xb6abff, red=0xff657d
 func ink(_ c:Int,_ a:Double=1)->NSColor {NSColor(cgColor:rgb(c,a))!}
 private struct Paint:Hashable {let color:Int,opacity:Double}
@@ -233,7 +233,7 @@ extension Editor {
         icon(playing ? "pause.fill":"play.fill",x+57,31,"Play / pause  ·  Space",ground,violet,38){self.play()}
         icon("stop.fill",x+98,31,"Stop and rewind  ·  Esc"){self.stop()}
         icon(record ? "record.circle.fill":"circle.fill",x+133,31,"Record quantized pad and MIDI hits  ·  R",red,record ? 0x492832:nil){self.arm()}
-        icon("repeat",x+170,31,"Loop arrangement  ·  L",p.looping ? violet:dim,p.looping ? 0x302c46:nil){self.edit{$0.looping.toggle()}}
+        icon("repeat",x+170,31,(p.loopArea==nil ? "Loop arrangement":"Loop the highlighted area")+"  ·  L  ·  ⌃ drag a ruler to choose an area",p.loops ? violet:dim,p.loops ? 0x302c46:nil){self.toggleLoop()}
         let time=R(x:x+201,y:12,width:212,height:38)
         box(time,ground,7);outline(time,border,7)
         let step=Int(pos*4+0.0001)

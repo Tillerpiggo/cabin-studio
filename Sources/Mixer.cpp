@@ -48,6 +48,9 @@ struct Mixer {
  double beat=0, step=2/hz, end=4, rate=hz;
  float music=0, drums=1;
  bool loop=true, playing=false;
+ // A playhead placed after the area plays on to the end of the song.
+ double from=0,to=0;
+ bool inside=false;
  vector<Note> events;
  vector<BassNote> bass;
  size_t cursor=0;
@@ -65,6 +68,19 @@ struct Mixer {
         if(beat<n.t+n.d+.22*step*hz)startBass(n,beat-n.t);
     }
     if(loop)for(auto &n:bass)if(beat+end<n.t+n.d+.22*step*hz)startBass(n,beat+end-n.t);
+ }
+ void enter(){inside=to>from&&beat<to-1e-8;}
+ // Back to the start of the area. Let go of notes that sound across its end
+ // and pick up the ones already sounding where it begins.
+ void repeat(double late){
+    beat=from+max(0.,late);inside=true;
+    for(auto &o:synth)o.gate=min(o.gate,o.age);
+    next=lower_bound(events.begin(),events.end(),from-1e-8,[](const Note&n,double t){return n.t<t;})-events.begin();
+    cursor=0;
+    while(cursor<bass.size()&&bass[cursor].t<from-1e-8){
+        auto &n=bass[cursor++];
+        if(from<n.t+n.d)startBass(n,from-n.t);
+    }
  }
  size_t next=0;
  vector<float> pcm;
@@ -125,17 +141,20 @@ void soundtrack(void *p,const float *samples,int frames,double rate){
 void strikeTuned(void *p,int row,float velocity,int tune,float duration){LOCK;m.hit(row,velocity,tune,duration);}
 void strike(void *p,int row,float velocity){LOCK;m.hit(row,velocity);}
 void transport(void *p,double beat,bool playing){
- LOCK;m.beat=beat;m.playing=playing;m.seek();m.resetBass();for(auto &o:m.live)o.level=0;for(auto &v:m.voices)v.sample=48000;
+ LOCK;m.beat=beat;m.playing=playing;m.enter();m.seek();m.resetBass();for(auto &o:m.live)o.level=0;for(auto &v:m.voices)v.sample=48000;
 }
 double positionOf(void *p){LOCK;return m.beat;}
+void loopRange(void *p,double start,double end){LOCK;m.from=start;m.to=end;m.enter();}
 void audioBlock(void *p,float *left,float *right,int frames){
  auto &m=*(Mixer*)p; unique_lock<mutex> guard(m.lock,try_to_lock);
  if(!guard){fill_n(left,frames,0);fill_n(right,frames,0);return;}
  for(int i=0;i<frames;i++){
    float l=0,r=0;
    if(m.playing){
+     if(m.loop&&m.inside&&m.beat>=m.to-1e-8)m.repeat(m.beat-m.to);
      if(m.beat>=m.end-1e-8){
-       if(m.loop){m.beat=max(0.,m.beat-m.end);m.next=0;m.cursor=0;}
+       if(m.loop&&m.to>m.from)m.repeat(m.beat-m.end);
+       else if(m.loop){m.beat=max(0.,m.beat-m.end);m.next=0;m.cursor=0;}
        else{m.beat=m.end;m.playing=false;}
      }
      while(m.next<m.events.size() && m.events[m.next].t<=m.beat+1e-8){

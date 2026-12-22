@@ -272,7 +272,8 @@ extension Editor {
             if step>18 {box(R(x:px,y:grid.minY-5,width:1,height:5),dim,0,0.65)}
             if b.truncatingRemainder(dividingBy:labelSpacing)==0 && px<grid.maxX-24 {text("\(Int(b/4)+1)",px+4,y+47,10,soft,.medium,0,true)}
         }
-        zone(R(x:x,y:y+36,width:grid.width,height:23),"Drag to seek"){pt,_ in self.seek(self.rollStart+(pt.x-x)/step)}
+        zone(R(x:x,y:y+36,width:grid.width,height:23),"Drag to seek · ⌃ drag to loop an area"){pt,_ in self.seek(self.rollStart+(pt.x-x)/step)}
+        drawLoopArea(y+36,23,grid.maxY,true)
         loopShading(grid)
         drawEnd(grid.minY,grid.maxY,true)
         noteCanvas(grid,rollStart,rollVisible,rowTotal,noteGrid)

@@ -149,6 +149,7 @@ extension Editor {
             }
             trackCache?.draw()
         }
+        drawLoopArea(y,38,base)
         title("Bars",17,y+10)
         title("Time",17,y+26)
         if p.score {
@@ -171,7 +172,7 @@ extension Editor {
             }
             icon("xmark",side-24,cy,"Remove backing audio",dim,nil,22){self.detach()}
         }
-        zone(R(x:left,y:y,width:w,height:top-y),"Drag anywhere on the ruler or waveform to scrub"){point,_ in
+        zone(R(x:left,y:y,width:w,height:top-y),"Drag anywhere on the ruler or waveform to scrub · ⌃ drag the ruler to loop an area"){point,_ in
             self.seek(start+(point.x-left)/scale)
         }
         ctx.saveGState()
@@ -182,13 +183,13 @@ extension Editor {
         }
         for j in 0..<rowsOnScreen {
             let strip=strips[trackTop+j],t=top+(Double(j)-trackFraction)*row
-            stripHeader(strip,t,row)
+            stripHeader(trackTop+j,t,row)
             let region=R(x:left,y:t,width:w,height:row-3)
             if let moving,rowAt(pointer)==trackTop+j,strip.node != moving {
                 let fraction=(pointer.y-t)/row
                 if fraction<0.25 || fraction>0.75 {
-                    box(R(x:10,y:fraction<0.25 ? t-2:t+row-2,width:width-32,height:2),violet)
-                }else{outline(R(x:10,y:t,width:width-32,height:row-3),violet,5,1,2)}
+                    box(R(x:nestX(strip.depth),y:fraction<0.25 ? t-2:t+row-2,width:width-22-nestX(strip.depth),height:2),violet)
+                }else{outline(R(x:nestX(strip.depth),y:t,width:width-22-nestX(strip.depth),height:row-3),violet,5,1,2)}
             }
             guard let r=strip.track else {
                 zone(region,"Scrub stack · Click the folder to collapse or expand"){pt,_ in self.seek(start+(pt.x-left)/scale)}

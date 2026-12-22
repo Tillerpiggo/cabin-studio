@@ -90,7 +90,8 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         add(view,"Play / Pause"){e.play()}
         add(view,"Stop"){e.stop()}
         add(view,"Record Notes"){e.arm()}
-        add(view,"Loop"){e.edit{$0.looping.toggle()}}
+        add(view,"Loop"){e.toggleLoop()}
+        add(view,"Remove Loop Area"){e.clearLoopArea()}
         add(view,"Performance Mode","f"){e.togglePerformance()}
         add(help,"Studio Guide","/"){
             if let url=Bundle.main.url(forResource:"Guide",withExtension:"txt") {NSWorkspace.shared.open(url)}

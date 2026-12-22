@@ -45,6 +45,7 @@ struct Track: Codable, Equatable {
 }
 struct Project: Codable, Equatable {
     var stacks:[Stack]?
+    var loopArea:LoopArea?
     var detected:Double?, manual:Bool?
     var version=1, name="Backbeat", tempo=120.0, bars=1, looping=true, score=false
     var tracks=[Track(name:"Kick",color:0),Track(name:"Snare",color:1),Track(name:"Hi-hat",color:2)]
@@ -98,6 +99,9 @@ struct Project: Codable, Equatable {
     func validate() throws {
         guard (1...4).contains(version),tracks.count>=3,(1...512).contains(bars),(40...240).contains(tempo),
               (!score || bars==159),[spin,glow,kit,backing].allSatisfy({(0...1).contains($0)}) else {throw Problem("Unsupported project")}
+        if let a=loopArea {
+            guard a.start>=0,a.length>=0.25,a.end<=length else {throw Problem("Invalid loop area")}
+        }
         let groupIDs=Set(groups.map{$0.id})
         guard groupIDs.count==groups.count,groups.allSatisfy({g in
             !lineage(.stack(g.id)).contains(g.id) && (g.parent==nil || groupIDs.contains(g.parent!))
@@ -188,7 +192,8 @@ struct Scene {
     func configure(_ mixer:UnsafeMutableRawPointer,_ ignore:Set<UUID>=[]) {
         let p=project
         let bass=synthNotes(ignore)
-        updateMix(mixer,notes,Int32(notes.count),p.tempo,p.length,p.looping,Float(p.backing),Float(p.kit))
+        updateMix(mixer,notes,Int32(notes.count),p.tempo,p.length,p.loops,Float(p.backing),Float(p.kit))
+        loopRange(mixer,p.cycle?.start ?? 0,p.cycle?.end ?? 0)
         setBass(mixer,bass,Int32(bass.count))
     }
 }
