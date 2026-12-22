@@ -149,6 +149,7 @@ extension Editor {
             }
             trackCache?.draw()
         }
+        drawLoopArea(y,38,base)
         title("Bars",17,y+10)
         title("Time",17,y+26)
         if p.score {
@@ -171,7 +172,7 @@ extension Editor {
             }
             icon("xmark",side-24,cy,"Remove backing audio",dim,nil,22){self.detach()}
         }
-        zone(R(x:left,y:y,width:w,height:top-y),"Drag anywhere on the ruler or waveform to scrub"){point,_ in
+        zone(R(x:left,y:y,width:w,height:top-y),"Drag anywhere on the ruler or waveform to scrub · ⌃ drag the ruler to loop an area"){point,_ in
             self.seek(start+(point.x-left)/scale)
         }
         ctx.saveGState()

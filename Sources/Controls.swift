@@ -233,7 +233,7 @@ extension Editor {
         icon(playing ? "pause.fill":"play.fill",x+57,31,"Play / pause  ·  Space",ground,violet,38){self.play()}
         icon("stop.fill",x+98,31,"Stop and rewind  ·  Esc"){self.stop()}
         icon(record ? "record.circle.fill":"circle.fill",x+133,31,"Record quantized pad and MIDI hits  ·  R",red,record ? 0x492832:nil){self.arm()}
-        icon("repeat",x+170,31,"Loop arrangement  ·  L",p.looping ? violet:dim,p.looping ? 0x302c46:nil){self.edit{$0.looping.toggle()}}
+        icon("repeat",x+170,31,(p.loopArea==nil ? "Loop arrangement":"Loop the highlighted area")+"  ·  L  ·  ⌃ drag a ruler to choose an area",p.loops ? violet:dim,p.loops ? 0x302c46:nil){self.toggleLoop()}
         let time=R(x:x+201,y:12,width:212,height:38)
         box(time,ground,7);outline(time,border,7)
         let step=Int(pos*4+0.0001)

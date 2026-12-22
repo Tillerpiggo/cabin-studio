@@ -193,7 +193,7 @@ extension Editor {
             guard let r=p.tracks.firstIndex(where:{$0.midi?.id==h.lane}),
                   let i=p.tracks[r].midi?.notes.firstIndex(where:{$0.id==h.event.id}) else{continue}
             let end=positionOf(audio.mixer)
-            let duration=end-h.event.start+(end<h.event.start ? p.length:0)
+            let duration=end-h.event.start+(end<h.event.start ? p.cycle?.length ?? p.length:0)
             let actual=clamp(duration,0.03125,p.length)
             p.tracks[r].midi?.notes[i].duration=actual
         }
