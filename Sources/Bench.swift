@@ -81,6 +81,18 @@ func bench()throws {
             guard "\(error)".contains("graphics processor") || error.localizedDescription.contains("graphics processor") else{throw error}
         }
         guard !dir.fileExists(atPath:url.path) else{throw Problem("A spoiled movie was left behind")}
+        // Cancel while one worker is between attempts and others wait their turn.
+        for wait in [0.1,0.6,1.8] {
+            let job=Movie(),ended=DispatchSemaphore(value:0)
+            job.fault={_,_ in true}
+            DispatchQueue.global().async{
+                try? job.write(s,nil,to:url,size:360){_ in}
+                ended.signal()
+            }
+            Thread.sleep(forTimeInterval:wait);job.cancel()
+            guard ended.wait(timeout:.now()+5) == .success else{throw Problem("Cancelling during a retry hangs the export")}
+            guard !dir.fileExists(atPath:url.path) else{throw Problem("A cancelled movie was left behind")}
+        }
         print("Dropped frames are redrawn, and an export that cannot finish saves nothing")
         return
     }
