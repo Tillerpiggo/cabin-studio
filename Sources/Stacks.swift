@@ -45,6 +45,20 @@ extension Track {
         return copy
     }
 }
+// A header panel. Only the corners at the edge of a stack are rounded.
+private func slab(_ r:R,_ topLeft:Double,_ right:(Double,Double),_ bottomLeft:Double)->CGPath {
+    let path=CGMutablePath(),limit=min(r.width,r.height)/2
+    path.move(to:P(x:r.minX,y:r.midY))
+    for (corner,next,radius) in [
+        (P(x:r.minX,y:r.minY),P(x:r.maxX,y:r.minY),topLeft),
+        (P(x:r.maxX,y:r.minY),P(x:r.maxX,y:r.maxY),right.0),
+        (P(x:r.maxX,y:r.maxY),P(x:r.minX,y:r.maxY),right.1),
+        (P(x:r.minX,y:r.maxY),P(x:r.minX,y:r.midY),bottomLeft)] {
+        path.addArc(tangent1End:corner,tangent2End:next,radius:min(radius,limit))
+    }
+    path.closeSubpath()
+    return path
+}
 extension Project {
     var groups:[Stack] {stacks ?? []}
     func group(_ id:UUID)->Stack? {groups.first{$0.id==id}}
@@ -128,6 +142,7 @@ extension Editor {
     var rowCount:Int {arranging ? strips.count:p.tracks.count}
     func rebuildStrips(){
         strips=p.rows(folded,openControls)
+        nesting=p.tracks.indices.map{p.lineage(.lane($0)).count}.max() ?? 0
         positionTracks(Double(trackTop)+trackFraction)
         trackCache=nil;redraw()
     }
@@ -187,22 +202,54 @@ extension Editor {
         }
         marked=[]
     }
-    func stripHeader(_ strip:Strip,_ y:Double,_ h:Double){
-        let n=strip.node, mid=y+(h-4)/2,indent=min(4,Double(strip.depth))*12
+    // Left edge of a header panel. Deep trees use narrower steps, so every
+    // level stays visible and names keep their room.
+    func nestX(_ depth:Int)->Double {16+Double(depth)*min(10,40/Double(max(1,nesting)))}
+    // Stacks look like Logic's. The surface of a stack continues down the left
+    // of its contents as a rail and each level is a panel inset on that rail.
+    // Icons, names and buttons share one column at every depth.
+    private func headerPanel(_ i:Int,_ y:Double,_ h:Double,_ tint:Int?){
+        let strip=strips[i],depth=strip.depth,right=side-8
+        let first=depth==0,last=i+1>=strips.count || strips[i+1].depth==0
+        let bottom=last ? y+h-4:y+h
+        let ctx=NSGraphicsContext.current!.cgContext
+        func fill(_ path:CGPath,_ color:Int,_ alpha:Double=1){
+            ctx.addPath(path);ctx.setFillColor(rgb(color,alpha));ctx.fillPath()
+        }
+        for level in 0..<depth {
+            let x=nestX(level)
+            let path=slab(R(x:x,y:y,width:right-x,height:bottom-y),0,(0,last ? 5:0),last && level==0 ? 5:0)
+            // Automation hangs from its track, so that rail matches the track.
+            let lane=strip.parameter != nil && level==depth-1
+            fill(path,lane ? button:stackFill)
+            if lane,let tint {fill(path,tint,0.16)}
+            if level>0 {box(R(x:x-1,y:y,width:1,height:bottom-y),ground,0,0.55)}
+        }
+        let x=nestX(depth),opens=first || strips[i-1].depth<depth
+        let left=opens ? 5.0:0,foot=last && first ? 5.0:0
+        if !first {fill(slab(R(x:x-1,y:y-1,width:right-x+1,height:bottom-y+1),left,(0,last ? 5:0),0),ground,0.55)}
+        let area=R(x:x,y:y,width:right-x,height:bottom-y)
+        let path=slab(area,left,(first ? 5:0,last ? 5:0),foot)
+        fill(path,strip.group==nil ? button:stackFill)
+        if let tint {
+            fill(path,tint,0.16)
+            // The next row draws its separator over the last pixel of this one.
+            let edge=R(x:x+0.5,y:y+0.5,width:right-x-1,height:bottom-y-(last ? 1:2))
+            ctx.addPath(slab(edge,left,(first ? 5:0,last ? 5:0),foot))
+            ctx.setStrokeColor(rgb(tint,0.5));ctx.setLineWidth(1);ctx.strokePath()
+        }
+    }
+    func stripHeader(_ index:Int,_ y:Double,_ h:Double){
+        let strip=strips[index],n=strip.node, mid=y+(h-4)/2
         let rect=R(x:10,y:y,width:side-18,height:h-4)
         let color=strip.track.map{tones[p.tracks[$0].color]} ?? violet
         let on=strip.track.map{$0==selected || marked.contains($0)} ?? false
-        let x=22+indent
-        box(rect,on ? color:button,5,on ? 0.14:0.78)
-        if on {outline(rect,color,5,0.5)}
-        if strip.track != nil && strip.parameter==nil {box(R(x:rect.minX,y:rect.minY+1,width:3,height:rect.height-2),color,1.5)}
-        if indent>0 {
-            box(R(x:16+indent-12,y:y-4,width:1,height:h),violet,0,0.42)
-            box(R(x:16+indent-12,y:mid,width:7,height:1),violet,0,0.42)
-        }
+        let x=nestX(strip.depth)+9,art=nestX(nesting)+21,label=art+26
+        headerPanel(index,y,h,on ? color:nil)
+        box(R(x:rect.minX,y:y,width:4,height:rect.height),color,1.5,strip.parameter==nil ? 1:0.45)
         if let param=strip.parameter,let r=strip.track {
-            symbol("point.3.connected.trianglepath.dotted",x+4,mid,12,color)
-            text(p.tracks[r].parameterTitle(param)+" ×",x+20,mid,11,soft)
+            symbol("point.3.connected.trianglepath.dotted",art+10,mid,12,color)
+            text(p.tracks[r].parameterTitle(param)+" ×",label,mid,11,soft)
             text(String(format:"%.2f",p.tracks[r].value(pos,param)),side-18,mid,11,color,.medium,1,true)
             tap(rect,"Edit the curve in the timeline · Shift-drag to erase"){self.selectLane(r)}
             return
@@ -222,17 +269,17 @@ extension Editor {
             name=tr.name;mute=tr.mute;solo=tr.solo
             symbol(openControls.contains(r) ? "chevron.down":"chevron.right",x,mid,9,color)
             tap(R(x:x-10,y:mid-11,width:19,height:22),"Show or hide automation"){self.toggleControls(r)}
-            thumbnail(tr.instrument,R(x:x+10,y:mid-10,width:20,height:20),4)
+            thumbnail(tr.instrument,R(x:art,y:mid-10,width:20,height:20),4)
         }else if let id=strip.group,let g=p.group(id) {
             name=g.name;mute=g.mute;solo=g.solo
             symbol(folded.contains(id) ? "chevron.right":"chevron.down",x,mid,10,violet)
-            symbol("folder.fill",x+20,mid,13,violet)
-            tap(R(x:x-10,y:mid-11,width:42,height:22),"Collapse or expand \(name)"){
+            symbol("folder.fill",art+10,mid,13,violet)
+            tap(R(x:x-10,y:mid-11,width:art+30-x,height:22),"Collapse or expand \(name)"){
                 if self.folded.contains(id){self.folded.remove(id)}else{self.folded.insert(id)}
                 self.rebuildStrips()
             }
         }else{return}
-        text(name,x+36,mid,12,color,.semibold,0,false,max(30,side-x-104))
+        text(name,label,mid,12,color,.semibold,0,false,max(30,side-70-label))
         for j in 0...1 {
             let active=j==0 ? mute:solo
             let b=R(x:side-64+Double(j*25),y:mid-10,width:22,height:20)
