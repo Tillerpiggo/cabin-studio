@@ -20,6 +20,7 @@ let parameters=["Height","Weight","Bounce","Travel","Level"]
 extension Track {
     func parameterTitle(_ key:String)->String {
         if instrument==riftID {return ["Height":"Force","Weight":"Color","Bounce":"Spring","Travel":"Reach"][key] ?? "Mix"}
+        if instrument==masqueID {return ["Height":"Punch","Weight":"Detail","Bounce":"Drift","Travel":"Carry"][key] ?? "Mix"}
         if key=="Level" {return kind?.labels[4] ?? key}
         if let kind,let i=parameters.firstIndex(of:key) {return kind.labels[i]}
         if instrument==loomID,let i=parameters.firstIndex(of:key) {return ["Size","Weight","Threads","Bow"][i]}

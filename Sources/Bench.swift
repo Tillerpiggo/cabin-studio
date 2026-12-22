@@ -16,7 +16,7 @@ func measure(_ name:String,_ count:Int,_ body:(Int)->Void){
     fflush(stdout)
 }
 func benchProjects()throws->[Project] {
-    [try .song(),.beat(),.stackedDemo(),.glassGarden(),.supernova(),.eventide(),.seismic(),.helixDemo(),.latticeDemo(),.rosetteDemo(),.loomDemo(),.riftDemo()]
+    [try .song(),.beat(),.stackedDemo(),.glassGarden(),.supernova(),.eventide(),.seismic(),.helixDemo(),.latticeDemo(),.rosetteDemo(),.loomDemo(),.riftDemo(),.masqueDemo()]
 }
 func bench()throws {
     let args=CommandLine.arguments

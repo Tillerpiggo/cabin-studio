@@ -94,6 +94,16 @@ extension Track {
                 return DevicePreset(name:f.name,state:d)
             }
         }
+        if instrument==masqueID {
+            return [("House",[1,1,1,1,1],[:]),("Big and bold",[1.4,0.5,0.6,1.2,1],["palette":3,"door":2]),
+                    ("Acid lace",[0.8,1.7,1.4,0.8,1],["palette":1,"step":1]),("Slow waltz",[0.5,0.9,1.2,1.3,0.9],["palette":2,"step":3]),
+                    ("Test pattern",[1.2,1.3,0.3,0.5,1],["palette":4,"step":2,"door":0]),("Flat paint",[1,1,1,0,1],["palette":3])].map{
+                var d=device,e=$0.2
+                if let octave=extra?["octave"] {e["octave"]=octave}
+                d.values=$0.1;d.extra=e.isEmpty ? nil:e
+                return DevicePreset(name:$0.0,state:d)
+            }
+        }
         return [("Default",[1,1,1,1,0.88]),("Delicate",[0.72,0.5,0.7,0.85,0.8]),("Heavy",[1.3,1.75,0.85,1.1,1]),
                 ("Hyper",[1.4,0.85,1.5,1.45,1]),("Slow bloom",[1.15,1.25,0.35,1.3,0.9])].map{
             var d=device;d.values=Array($0.1.prefix(4))+[volume];return DevicePreset(name:$0.0,state:d)
@@ -307,6 +317,18 @@ final class PluginView:Desk {
         if t.instrument==riftID {
             row(y,"Look",riftLooks,"",t.helixMode ?? 0,["Bend the picture and leave its colors alone","Outlines light up in the voice color while a hit rings","Scan lines and noise while a hit rings"]){j in self.change{$0.helixMode=j}}
             row(y+27,"Damage",riftModes,"",t.riftBuilds ? 1:0,["Each hit springs back to the clean picture","Hits leave damage behind until a crash clears it"]){j in self.change{$0.riftBuild=j==1 ? true:nil}}
+        }else if t.instrument==masqueID {
+            row(y,"Ink",masqueInks,"",t.octave,["The octave you play chooses the ink. Below C4: a color negative","From C4: a new palette on every beat","From C5: halftone dots on paper","From C6: black lines that swell with the light","From C7: the stage from the other side, its colors rolled"]){j in self.change{$0.set("octave",j==1 ? nil:Double(j))}}
+            row(y+27,"Step",masqueSteps.map(\.0),"How often the patterns move",t.masqueChoice("step",5)){j in self.change{$0.set("step",j==0 ? nil:Double(j))}}
+            let all=[("palette",masquePalettes,0,"Four palettes, one for each beat of the bar"),("door",masqueDoors,1,"How a mask enters and leaves")]
+            for (i,o) in all.enumerated() {
+                let on=t.masqueChoice(o.0,5),step=(w-58)/2,b=R(x:x+58+step*Double(i),y:y+54,width:step-4,height:22)
+                chip(b,(i==0 ? "Palette · ":"Enter · ")+o.1[on]+"  ⌄",o.3,false,c){
+                    self.desk.popUp(o.1.enumerated().map{j,name in (name,j==on,{self.change{$0.set(o.0,j==o.2 ? nil:Double(j))}})},nil,self,P(x:b.minX,y:b.maxY))
+                }
+            }
+            text("Color",x,y+65,10.5,dim,.semibold)
+            return
         }else if t.visualFX {
             row(y,t.drumPads ? "Paper":"Shape",t.instrument==loomID ? loomPapers:t.instrument==rosetteID ? ["Cream","Indigo","Onyx"]:t.instrument==latticeID ? ["Vault","Globes","Portal"]:["Silk","Petals","Facets"],
                 t.drumPads ? "Paper stock":"Base geometry · Combine with notes",t.helixMode ?? 0){j in self.change{$0.helixMode=j}}

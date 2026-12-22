@@ -10,7 +10,7 @@ Run `./build.sh` from this folder. The signed local bundle appears in
 
 Read [the guide](Resources/Guide.txt) for controls and limitations.
 
-The default session is Lattice. Pass `--helix`, `--rosette`, `--loom` or `--rift` for the other visual demos.
+The default session is Lattice. Pass `--helix`, `--rosette`, `--loom`, `--rift` or `--masque` for the other visual demos.
 All are procedurally generated from MIDI events. Each lane stores optional
 per-pitch overrides. Concurrent lanes of one type feed the same field.
 Helix.swift evaluates the live or scheduled envelopes and shares a Metal
@@ -45,6 +45,17 @@ damage level part of the way to its limit. That is an affine map, so the level
 a loop settles at has a closed form and the loop point does not jump. Projects
 store it as riftBuild. Rift stages always use the shared image, never the
 direct Metal layer.
+
+Masque.swift restyles the finished stage under masks that dance. Canvas.swift
+draws the instruments in gather(), Masque dresses them in compose(), and Rift
+bends the result. A note is a layer: its pitch class picks one of twelve
+patterns and its octave one of five inks. The step number comes from the song's
+grid, so repeated notes carry a pattern on and playback, scrubbing and export
+agree. Masque.metal answers two questions for each of eight samples per pixel:
+does the pattern cover this point, and where in the picture does it look?
+Layers of one ink cancel by exclusive or. Uncovered pixels are copied exactly,
+and an idle lane skips the pass. Settings live in the track's `extra` values.
+Run --masque-check for the tests and --masque-sheets for contact sheets.
 
 Press ⌘K to open Musical Typing. MusicalTyping.swift contains the floating
 panel, physical key mapping, sustain and pointer handling. It feeds the same
@@ -116,9 +127,11 @@ app="build/Cabin Studio 2.17.app/Contents/MacOS/CabinStudio"
 "$app" --rosette-check --movie
 "$app" --loom-check --movie
 "$app" --rift-check --movie
+"$app" --masque-check --movie
 "$app" --screens --rosette-ui
 "$app" --screens --loom-ui
 "$app" --screens --rift-ui
+"$app" --screens --masque-ui
 ```
 
 ## Design
