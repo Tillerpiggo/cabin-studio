@@ -10,7 +10,7 @@ Run `./build.sh` from this folder. The signed local bundle appears in
 
 Read [the guide](Resources/Guide.txt) for controls and limitations.
 
-The default session is Lattice. Pass `--helix`, `--rosette` or `--loom` for the other visual demos.
+The default session is Lattice. Pass `--helix`, `--rosette`, `--loom` or `--rift` for the other visual demos.
 All are procedurally generated from MIDI events. Each lane stores optional
 per-pitch overrides. Concurrent lanes of one type feed the same field.
 Helix.swift evaluates the live or scheduled envelopes and shares a Metal
@@ -32,6 +32,19 @@ a blend of amounts toward each thread's outer end, inner end and tangent point,
 which is why nothing can pass its limit. Two layers turn half a sector per hit
 in opposite directions. Loom.metal keeps ink, accent and gold in separate
 channels so the Negative wipe can recolor them.
+
+Rift.swift bends the finished stage. Canvas.swift draws the other instruments
+in compose(), hands the picture to Rift, then adds glow and spin. The stage is
+a pure function of time, so Rift can ask for another beat of it: Stutter
+replays the last quarter beat, and Shatter puts the frame from the moment of
+the crash on the glass while the live stage runs behind. Rift.metal maps each
+screen point back to the picture, four times per pixel with mipmaps, and draws
+the panes as perspective triangles. When nothing is struck the pass is skipped
+and the picture is byte for byte what it was. In Build up each hit moves a
+damage level part of the way to its limit. That is an affine map, so the level
+a loop settles at has a closed form and the loop point does not jump. Projects
+store it as riftBuild. Rift stages always use the shared image, never the
+direct Metal layer.
 
 Press ⌘K to open Musical Typing. MusicalTyping.swift contains the floating
 panel, physical key mapping, sustain and pointer handling. It feeds the same
@@ -92,8 +105,10 @@ app="build/Cabin Studio 2.16.app/Contents/MacOS/CabinStudio"
 "$app" --helix-check --lattice --movie
 "$app" --rosette-check --movie
 "$app" --loom-check --movie
+"$app" --rift-check --movie
 "$app" --screens --rosette-ui
 "$app" --screens --loom-ui
+"$app" --screens --rift-ui
 ```
 
 ## Design
