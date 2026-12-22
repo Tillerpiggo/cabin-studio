@@ -486,6 +486,8 @@ extension Editor:Board {
             let b=R(x:left,y:first+Double(j)*23,width:columns,height:21)
             if j+rackTop<inserts.count {
                 slot(inserts[j+rackTop],b,inserts[j+rackTop]==selected)
+            }else if tr.instrument==riftID {
+                text("Bends every other track",b.minX+2,b.midY,11,dim,.medium)
             }else{
                 box(b,ground,5,0.55);if hot(b) {box(b,violet,5,0.13)}
                 outline(b,border,5)

@@ -174,7 +174,7 @@ func rackUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     e.toggleMixer()
 
     // Cycle, markers and the clipboard.
-    e.replace(.beat(0));e.edit{$0.bars=8};e.seek(0);paint(e)
+    e.saved=e.p;e.replace(.beat(0));e.edit{$0.bars=8};e.seek(0);paint(e)
     let ruler=e.bottom+50,x={(b:Double) in e.timelineX+(b-e.viewStart)*e.beatScale}
     drag(P(x:x(8),y:ruler),P(x:x(16),y:ruler),e)
     try check(e.p.loopArea==LoopArea(start:8,end:16) && e.p.loops,"dragging the ruler sets the loop area")
