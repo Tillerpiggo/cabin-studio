@@ -123,7 +123,7 @@ extension Editor {
         let noteBox=marquee != nil && docked
         let selecting=trackBox != nil || noteBox
         guard let drag,arranging,now-dragStart>0.17,
-              selecting || (!shift && (endPreview != nil || noteDrag != nil && docked || regionDrag != nil)) else{return}
+              selecting || loopDrag != nil || (!shift && (endPreview != nil || noteDrag != nil && docked || regionDrag != nil)) else{return}
         if selecting && abs(pointer.y-origin.y)>3 {
             let grid=noteBox ? keyArea:trackGrid,y=pointer.y
             let edge=y>grid.maxY-14 ? y-grid.maxY+14:min(0,y-grid.minY-14)
@@ -141,7 +141,7 @@ extension Editor {
         let right=timelineX+timelineWidth
         let edge=x>right-24 ? x-right+24:min(0,x-timelineX-24)
         guard edge != 0,abs(pointer.x-origin.x)>3 else{return}
-        let piano=noteBox || noteDrag != nil || regionDrag?.piano==true || (endPreview != nil && endInPiano)
+        let piano=noteBox || loopDrag?.piano==true || noteDrag != nil || regionDrag?.piano==true || (endPreview != nil && endInPiano)
         let scale=piano ? rollScale:beatScale
         let old=piano ? rollStart:viewStart
         let rate=clamp(edge*33,-1500,1500)

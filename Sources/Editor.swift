@@ -56,6 +56,7 @@ class Editor:NSView {
     var pitchRows=0.0 {didSet{fixedPitches=nil}}
     var noteOriginOffset=0.0
     var noteFocus=false,copyNotes=false
+    var loopDrag:LoopDrag?
     var noteCopies=[UUID:UUID]()
     var overGrip=false
     var noteDrag:Pitch?,resizeNote=false,option=false
@@ -131,6 +132,7 @@ class Editor:NSView {
             if changed {p.tracks[r].midi=m}
         }
         if p.tracks.contains(where:{$0.midi?.regions != nil}) {p.version=4}
+        p.trimLoopArea()
         rebuildRegions()
         if !selection.isEmpty {selection.formIntersection(p.tracks[selected].midi?.notes.map{$0.id} ?? [])}
         rebuildStrips()
@@ -166,7 +168,7 @@ class Editor:NSView {
         guard let q=(redo ? future:history).last else{return}
         do {try audio.load(q.project)}catch{errorPanel(error);return}
         if redo {history.append(snapshot);future.removeLast()}else{future.append(snapshot);history.removeLast()}
-        drag=nil;noteDrag=nil;regionDrag=nil;marquee=nil;trackBox=nil
+        drag=nil;noteDrag=nil;regionDrag=nil;marquee=nil;trackBox=nil;loopDrag=nil
         regionKeys=[];selection=[];p=q.project;sync()
         if p.tracks.indices.contains(q.lane) && (!q.notes.isEmpty || !q.regions.isEmpty) {
             if selected != q.lane {selectLane(q.lane)}
@@ -193,10 +195,10 @@ class Editor:NSView {
         let previousStart=viewStart,previousRoll=rollStart
         if playing {
             pos=positionOf(audio.mixer)
-            if record && !p.looping && !p.score && p.bars<512 && pos>=p.length-0.25 && pos<p.length {
+            if record && !p.loops && !p.score && p.bars<512 && pos>=p.length-0.25 && pos<p.length {
                 edit{$0.bars+=1}
             }
-            if !p.looping && pos>=p.length {stop();return}
+            if !p.loops && pos>=p.length {stop();return}
             if drag==nil {bar=min(p.bars-1,Int(pos/4));revealPlayhead(following:true)}
         }
         let decaying = !tails.isEmpty || !padFlashes.isEmpty
@@ -238,6 +240,7 @@ class Editor:NSView {
             audio.open{ [weak self] in self?.silent($0)}
         }
         if !held.isEmpty {release()}
+        if !playing,let a=p.cycle,!a.contains(pos) {seek(a.start)}
         previewRevision &+= 1;playing.toggle()
         if !playing {record=false}
         transport(audio.mixer,pos,playing);typing?.needsDisplay=true;invalidate()
@@ -264,7 +267,8 @@ class Editor:NSView {
         }
         if record && playing {
             let raw=Int((positionOf(audio.mixer)*4).rounded())
-            let step=p.looping ? raw%(p.bars*16):min(raw,Int(ceil(p.length*4))-1)
+            var step=p.loops ? raw%(p.bars*16):min(raw,Int(ceil(p.length*4))-1)
+            if let a=p.cycle,raw==Int(a.end*4) {step=Int(a.start*4)}
             edit{$0.tracks[r].paintStep(r,step,v)}
         }
         invalidate()
@@ -408,12 +412,14 @@ class Editor:NSView {
     func export(){
         if let movie {movie.cancel();return}
         let panel=NSSavePanel();panel.allowedContentTypes=[.mpeg4Movie];panel.nameFieldStringValue=p.name+".mp4"
-        guard panel.runModal() == .OK,let url=panel.url else{return}
+        let area=ExportArea(p)
+        panel.accessoryView=area.view;panel.delegate=area
+        guard panel.runModal() == .OK,let url=panel.url,let range=area.range else{return}
         let job=Movie(),snap=scene,clip=audio.clip
         movie=job;progress=0;redraw()
         DispatchQueue.global(qos:.userInitiated).async{
             do {
-                try job.write(snap,clip,to:url){ v in DispatchQueue.main.async{self.progress=v;self.redraw()} }
+                try job.write(snap,clip,to:url,range:range){ v in DispatchQueue.main.async{self.progress=v;self.redraw()} }
                 DispatchQueue.main.async{self.message("Exported \(url.lastPathComponent)")}
             }catch{
                 DispatchQueue.main.async{if !job.cancelled{self.errorPanel(error)}else{self.message("Export cancelled")}}
@@ -429,6 +435,10 @@ class Editor:NSView {
         }
         if marquee != nil {
             if e.keyCode==53 {selection=initialSelection;marquee=nil;drag=nil;redraw()}
+            return
+        }
+        if loopDrag != nil {
+            if e.keyCode==53 {loopDrag=nil;drag=nil;until=0;redraw()}
             return
         }
         if regionDrag != nil {
@@ -479,7 +489,7 @@ class Editor:NSView {
             switch key {
             case "r":arm()
             case "f":togglePerformance()
-            case "l":edit{$0.looping.toggle()}
+            case "l":toggleLoop()
             case "[":seek(Double(max(0,bar-1)*4))
             case "]":seek(Double(min(p.bars-1,bar+1)*4))
             default:super.keyDown(with:e)
@@ -514,7 +524,8 @@ class Editor:NSView {
         wheelDelta = .zero;dragStart=now;knobDrag=false
         clicks=e.clickCount;commandHeld=e.modifierFlags.contains(.command)
         pointer=convert(e.locationInWindow,from:nil);origin=pointer;option=e.modifierFlags.contains(.option);shift=e.modifierFlags.contains(.shift)
-        drag=zones.last{$0.rect.contains(pointer)}
+        drag=e.modifierFlags.contains(.control) ? loopZone(pointer):nil
+        if drag==nil {drag=zones.last{$0.rect.contains(pointer)}}
         drag?.action(pointer,true);redraw()
     }
     override func flagsChanged(with event:NSEvent){
@@ -532,7 +543,7 @@ class Editor:NSView {
         drag?.action(pointer,false)
         if marquee != nil && docked {refreshTimeline(true)}else if !knobDrag {redraw()}
     }
-    override func mouseUp(with e:NSEvent){finishTrackBox();finishRegion();finishEndDrag();window?.invalidateCursorRects(for:self);release("bassPad");release("helixPad");if let moving {finishDrop(moving,at:convert(e.locationInWindow,from:nil))};drag=nil;noteDrag=nil;marquee=nil;redraw()}
+    override func mouseUp(with e:NSEvent){finishTrackBox();finishRegion();finishEndDrag();finishLoopDrag();window?.invalidateCursorRects(for:self);release("bassPad");release("helixPad");if let moving {finishDrop(moving,at:convert(e.locationInWindow,from:nil))};drag=nil;noteDrag=nil;marquee=nil;redraw()}
     let rasterUI = !CommandLine.arguments.contains("--screens")
     override var wantsUpdateLayer:Bool {rasterUI}
     override var isOpaque:Bool {true}

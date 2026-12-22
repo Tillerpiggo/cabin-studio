@@ -31,7 +31,15 @@ final class Movie {
     private var stop=false
     func cancel(){lock.withLock{stop=true}}
     var cancelled:Bool {lock.withLock{stop}}
-    func write(_ scene:Scene,_ clip:Clip?,to url:URL,size:Int=1080,fps:Int=60,
+    // Start the mixer early, so sounds that began before the excerpt carry in.
+    static func cue(_ mix:UnsafeMutableRawPointer,_ beat:Double,_ tempo:Double){
+        var lead=min(192000,Int(beat*60/tempo*48000))
+        transport(mix,beat-Double(lead)*tempo/60/48000,true)
+        var left=[Float](repeating:0,count:4800),right=left
+        while lead>0 {let n=min(lead,4800);audioBlock(mix,&left,&right,Int32(n));lead-=n}
+    }
+    // `range` is in beats. Without one the movie covers the whole song.
+    func write(_ scene:Scene,_ clip:Clip?,to url:URL,size:Int=1080,fps:Int=60,range:ClosedRange<Double>?=nil,
                progress:(Double)->Void)throws {
         let temp=url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).mp4")
         let writer=try AVAssetWriter(outputURL:temp,fileType:.mp4)
@@ -53,8 +61,12 @@ final class Movie {
         writer.startSession(atSourceTime:.zero)
         let mix=newMixer()!
         defer{freeMixer(mix)}
-        scene.configure(mix); clip?.load(mix); transport(mix,0,true)
-        let p=scene.project, frames=Int(ceil(p.length*60/p.tempo*Double(fps)-1e-8))
+        // The loop area is for playback. A movie runs straight through.
+        var straight=scene;straight.project.loopArea=nil
+        let p=scene.project,from=max(0,range?.lowerBound ?? 0),to=min(p.length,range?.upperBound ?? p.length)
+        guard to>from else{throw Problem("Nothing to export in this range")}
+        straight.configure(mix); clip?.load(mix); Movie.cue(mix,from,p.tempo)
+        let frames=Int(ceil((to-from)*60/p.tempo*Double(fps)-1e-8))
         let count=48000/fps
         let format=AVAudioFormat(commonFormat:.pcmFormatFloat32,sampleRate:48000,channels:2,interleaved:true)!
         var left=[Float](repeating:0,count:count),right=left
@@ -76,7 +88,7 @@ final class Movie {
                 crew.async(group:jobs){
                     permits.wait();renderSolo(true)
                     defer{renderSolo(false);permits.signal();ready.signal()}
-                    let result=self.cancelled ? nil:autoreleasepool{scene.frame(Double(i)/Double(fps)*p.tempo/60,size,pool)}
+                    let result=self.cancelled ? nil:autoreleasepool{scene.frame(from+Double(i)/Double(fps)*p.tempo/60,size,pool)}
                     slot.finish(result)
                 }
             }
