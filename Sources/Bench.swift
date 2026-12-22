@@ -44,6 +44,46 @@ func bench()throws {
         return
     }
     // Frames made side by side, as an export does, must equal frames made alone.
+    // A frame the GPU drops must be drawn again, or end the export with no file.
+    if args.contains("--faults") {
+        let p=projects.first{$0.name=="Helix"}!,url=URL(fileURLWithPath:"build/bench-faults.mp4")
+        var q=p.forEditing();q.bars=1
+        let s=Scene(q),dir=FileManager.default
+        func movie(_ fault:((Int,Int)->Bool)?)throws->Data {
+            try? dir.removeItem(at:url)
+            // The encoder's output varies from run to run, so compare what goes in.
+            let job=Movie();job.fault=fault
+            var all=Data()
+            job.seen={ b in
+                CVPixelBufferLockBaseAddress(b,.readOnly);defer{CVPixelBufferUnlockBaseAddress(b,.readOnly)}
+                all.append(CVPixelBufferGetBaseAddress(b)!.assumingMemoryBound(to:UInt8.self),count:CVPixelBufferGetBytesPerRow(b)*360)
+            }
+            try job.write(s,nil,to:url,size:360){_ in}
+            return all
+        }
+        let clean=try movie(nil)
+        // Helix can round a few bytes one level differently from run to run. A
+        // layer that went missing changes thousands of them, by far more.
+        func alike(_ a:Data,_ b:Data)->Bool {
+            guard !a.isEmpty,a.count==b.count else{return false}
+            return a.withUnsafeBytes{(x:UnsafeRawBufferPointer)->Bool in b.withUnsafeBytes{(y:UnsafeRawBufferPointer)->Bool in
+                var off=0
+                for k in 0..<x.count where x[k] != y[k] {
+                    if abs(Int(x[k])-Int(y[k]))>1 {return false}
+                    off+=1
+                }
+                return off<=x.count/100_000
+            }}
+        }
+        guard alike(clean,try movie(nil)) else{throw Problem("Clean exports differ")}
+        guard alike(clean,try movie({i,k in i%9==4 && k<2})) else{throw Problem("Retried frames changed the movie")}
+        do {_=try movie({i,_ in i==30});throw Problem("A lost frame was saved")}catch{
+            guard "\(error)".contains("graphics processor") || error.localizedDescription.contains("graphics processor") else{throw error}
+        }
+        guard !dir.fileExists(atPath:url.path) else{throw Problem("A spoiled movie was left behind")}
+        print("Dropped frames are redrawn, and an export that cannot finish saves nothing")
+        return
+    }
     if args.contains("--parallel") {
         for combo in [[0,2,5],[2,2,2],[1,3,4],[5,5,5]] {
             var q=Project.beat();q.name="Mix \(combo)"

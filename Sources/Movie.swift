@@ -29,6 +29,28 @@ extension Scene {
 final class Movie {
     private let lock=NSLock()
     private var stop=false
+    // Frames the GPU never managed, and a hook that lets --bench --faults fail some.
+    private var spoiled=false
+    private let rescue=NSLock()
+    var fault:((_ frame:Int,_ attempt:Int)->Bool)?
+    // Sees each picture on its way to the encoder, for the same check.
+    var seen:((CVPixelBuffer)->Void)?
+    // A busy or restarted GPU can drop a frame. Try again, one frame at a time
+    // and with growing pauses, before giving up on the export.
+    private func attempt(_ i:Int,_ make:()->CVPixelBuffer?)->CVPixelBuffer? {
+        for (k,pause) in [0,0.05,0.25,1,2].enumerated() {
+            if cancelled || lock.withLock({spoiled}) {return nil}
+            if k==1 {rescue.lock()}
+            if pause>0 {Thread.sleep(forTimeInterval:pause)}
+            _=drawFailed()
+            let b=autoreleasepool{make()}
+            if fault?(i,k)==true {drawn(false)}
+            if !drawFailed() {if k>0 {rescue.unlock()};return b}
+        }
+        rescue.unlock()
+        lock.withLock{spoiled=true}
+        return nil
+    }
     func cancel(){lock.withLock{stop=true}}
     var cancelled:Bool {lock.withLock{stop}}
     // Start the mixer early, so sounds that began before the excerpt carry in.
@@ -88,7 +110,7 @@ final class Movie {
                 crew.async(group:jobs){
                     permits.wait();renderSolo(true)
                     defer{renderSolo(false);permits.signal();ready.signal()}
-                    let result=self.cancelled ? nil:autoreleasepool{scene.frame(from+Double(i)/Double(fps)*p.tempo/60,size,pool)}
+                    let result=self.attempt(i){scene.frame(from+Double(i)/Double(fps)*p.tempo/60,size,pool)}
                     slot.finish(result)
                 }
             }
@@ -105,7 +127,8 @@ final class Movie {
             try autoreleasepool {
                 if canVideo && (!canAudio || vi<=ai) {
                 let i=vi
-                guard let b=slots[i%window].take() else{throw Problem(cancelled ? "Cancelled":"Video buffer unavailable")}
+                guard let b=slots[i%window].take() else{throw Problem(cancelled ? "Cancelled":lock.withLock{spoiled} ? "The graphics processor could not draw every frame, so no movie was saved. Close other apps that use it and export again.":"Video buffer unavailable")}
+                seen?(b)
                 guard adaptor.append(b,withPresentationTime:CMTime(value:Int64(i),timescale:Int32(fps))) else{throw writer.error ?? Problem("Frame rejected")}
                 vi+=1
                 if vi%6==0 {progress(Double(vi)/Double(frames))}

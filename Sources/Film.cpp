@@ -13,6 +13,11 @@ using namespace std;
 thread_local bool solo=false;
 void renderSolo(bool on){solo=on;}
 bool renderingSolo(void){return solo;}
+// A failed GPU pass leaves its part of the picture empty. Remember that per
+// thread, so an export can draw the frame again instead of saving it.
+thread_local bool failed=false;
+void drawn(bool ok){if(!ok)failed=true;}
+bool drawFailed(void){bool f=failed;failed=false;return f;}
 void eachBand(int count,void (^body)(size_t)){
  if(solo){for(int i=0;i<count;i++)body(i);}
  else dispatch_apply(count,DISPATCH_APPLY_AUTO,body);

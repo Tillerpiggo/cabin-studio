@@ -15,6 +15,8 @@ double detectTempo(const float *pcm,int frames,double rate,double *strength);
 void rush(unsigned char *pixels,int size,int stride,const E *events,int count,float time,const Style *style,bool score);
 void renderSolo(bool on);
 bool renderingSolo(void);
+void drawn(bool ok);
+bool drawFailed(void);
 void eachBand(int count,void (^body)(size_t));
 void shrink4(const unsigned char *src,int stride,int n,unsigned char *dst,int dstStride);
 void addGlow4(unsigned char *dst,int stride,int n,const unsigned char *small,int smallStride,double amount);

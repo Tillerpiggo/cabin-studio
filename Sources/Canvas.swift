@@ -35,7 +35,7 @@ extension Scene {
             if rift.busy || rift.bare {
                 var past:CGContext?
                 if let b=rift.broken,b.clock != rift.clock,!rift.bare {past=bitmap(size);stage(b.clock,past!)}
-                engine.draw(rift,ctx,past)
+                drawn(engine.draw(rift,ctx,past))
             }
         }else{compose(time,ctx,live:live,midi:midi,pads:pads)}
         return finish(time,ctx)
@@ -105,10 +105,10 @@ extension Scene {
         var sky=false
         if let data=waterData,let tide=Tide.engine {
             sky=true
-            tide.draw(data,ctx,!paths.isEmpty,nova ? novaBursts(time,live,midi,pads,sky:true):[])
+            drawn(tide.draw(data,ctx,!paths.isEmpty,nova ? novaBursts(time,live,midi,pads,sky:true):[]))
         }
-        if let helix {Helix.engine?.draw(helix,ctx,mixed)}
-        if let lattice {Helix.engine?.draw(lattice,ctx,mixed || helix != nil,symmetry:true)}
+        if let helix,let engine=Helix.engine {drawn(engine.draw(helix,ctx,mixed))}
+        if let lattice,let engine=Helix.engine {drawn(engine.draw(lattice,ctx,mixed || helix != nil,symmetry:true))}
         let shared=renderingSolo() && !(others.isEmpty && parts.isEmpty)
         if shared {brush.lock()}
         ctx.saveGState()
@@ -131,11 +131,12 @@ extension Scene {
         ctx.restoreGState()
         if shared {ctx.flush();brush.unlock()}
         if nova && !sky {
-            Nova.engine?.draw(novaBursts(time,live,midi,pads),ctx)
+            let bursts=novaBursts(time,live,midi,pads)
+            if !bursts.isEmpty,let engine=Nova.engine {drawn(engine.draw(bursts,ctx))}
         }
         // Paper goes under the finished light-on-black picture, never over it.
-        if let rosette {Rosette.engine?.draw(rosette,ctx,mixed || helix != nil || lattice != nil)}
-        if let loom {Loom.engine?.draw(loom,ctx,mixed || helix != nil || lattice != nil || rosette != nil)}
+        if let rosette,let engine=Rosette.engine {drawn(engine.draw(rosette,ctx,mixed || helix != nil || lattice != nil))}
+        if let loom,let engine=Loom.engine {drawn(engine.draw(loom,ctx,mixed || helix != nil || lattice != nil || rosette != nil))}
     }
     private func finish(_ time:Double,_ ctx:CGContext)->CGContext {
         let p=project,size=ctx.width
