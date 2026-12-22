@@ -34,7 +34,7 @@ class Editor:NSView {
     var regionRows=[[MIDIRegion]](),regionDrag:RegionDrag?,trackBox:TrackBox?
     var regionKeys=Set<RegionKey>() {didSet{if oldValue != regionKeys {trackCache=nil}}}
     var strips=[Strip](), folded=Set<UUID>(),openControls=Set<Int>(),marked=Set<Int>()
-    var moving:Node?,stackActions=[Action]()
+    var moving:Node?,stackActions=[Action](),nesting=0
     var cachedSelection=Set<UUID>()
     var trackCache:Plate?, cacheLayout=[Double]()
     var tails=[Held](),padFlashes=[(row:Int,start:Double,velocity:Double,serial:Int)]()

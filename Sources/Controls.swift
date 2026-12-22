@@ -1,6 +1,6 @@
 import AppKit
 
-let panelFill=0x17191f, ground=0x101116, border=0x2c2e37, button=0x252831
+let panelFill=0x17191f, ground=0x101116, border=0x2c2e37, button=0x252831, stackFill=0x353845
 let white=0xf0f2f8, soft=0xb9bfce, dim=0x8c93a6, violet=0xb6abff, red=0xff657d
 func ink(_ c:Int,_ a:Double=1)->NSColor {NSColor(cgColor:rgb(c,a))!}
 private struct Paint:Hashable {let color:Int,opacity:Double}
