@@ -38,16 +38,24 @@ final class Movie {
     // A busy or restarted GPU can drop a frame. Try again, one frame at a time
     // and with growing pauses, before giving up on the export.
     private func attempt(_ i:Int,_ make:()->CVPixelBuffer?)->CVPixelBuffer? {
-        for (k,pause) in [0,0.05,0.25,1,2].enumerated() {
-            if cancelled || lock.withLock({spoiled}) {return nil}
-            if k==1 {rescue.lock()}
-            if pause>0 {Thread.sleep(forTimeInterval:pause)}
+        func over()->Bool {lock.withLock{stop || spoiled}}
+        func draw(_ k:Int)->CVPixelBuffer? {
             _=drawFailed()
             let b=autoreleasepool{make()}
             if fault?(i,k)==true {drawn(false)}
-            if !drawFailed() {if k>0 {rescue.unlock()};return b}
+            return drawFailed() ? nil:b
         }
-        rescue.unlock()
+        if over() {return nil}
+        if let b=draw(0) {return b}
+        rescue.lock()
+        defer{rescue.unlock()}
+        for (k,pause) in [0.05,0.25,1,2].enumerated() {
+            // Pause in short steps, so that a cancel never has to wait for it.
+            let end=Date().addingTimeInterval(pause)
+            while !over() && Date()<end {Thread.sleep(forTimeInterval:0.02)}
+            if over() {return nil}
+            if let b=draw(k+1) {return b}
+        }
         lock.withLock{spoiled=true}
         return nil
     }
