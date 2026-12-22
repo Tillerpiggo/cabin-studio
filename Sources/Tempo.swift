@@ -24,7 +24,7 @@ extension Editor {
     func tempoMenu(){
         let menu=NSMenu()
         let current=p.detected.map{"Apply detected · "+bpmText($0)+" BPM"} ?? "No confident estimate"
-        for (i,s) in [current,"Analyze audio again","Set BPM…","Half tempo · "+bpmText(p.tempo/2),"Double tempo · "+bpmText(p.tempo*2)].enumerated(){
+        for (i,s) in [current,"Analyze audio again","Set BPM…","Half tempo · "+bpmText(p.tempo/2),"Double tempo · "+bpmText(p.tempo*2),"Tap tempo · Press T in time",clickOn ? "Turn metronome off · K":"Turn metronome on · K",countIn ? "Turn count-in off":"Count in one bar before recording"].enumerated(){
             let item=menu.addItem(withTitle:s,action:#selector(tempoAction(_:)),keyEquivalent:"")
             item.tag=i;item.target=self
             if i==0 && p.detected==nil || i==1 && audio.clip==nil || i==3 && p.tempo<80 || i==4 && p.tempo>120 {item.action=nil}
@@ -43,7 +43,10 @@ extension Editor {
             a.addButton(withTitle:"Set BPM");a.addButton(withTitle:"Cancel")
             if a.runModal() == .alertFirstButtonReturn {setTempo(f.doubleValue)}
         case 3:setTempo(p.tempo/2)
-        default:setTempo(p.tempo*2)
+        case 4:setTempo(p.tempo*2)
+        case 5:tapTempo()
+        case 6:toggleClick()
+        default:toggleCountIn()
         }
     }
     func reanalyze(){

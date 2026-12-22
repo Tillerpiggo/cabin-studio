@@ -16,10 +16,12 @@ struct Strip {
     var track:Int? {if case .lane(let i)=node{return i};return nil}
     var group:UUID? {if case .stack(let id)=node{return id};return nil}
 }
-let parameters=["Height","Weight","Bounce","Travel"]
+let parameters=["Height","Weight","Bounce","Travel","Level"]
 extension Track {
     func parameterTitle(_ key:String)->String {
         if instrument==riftID {return ["Height":"Force","Weight":"Color","Bounce":"Spring","Travel":"Reach"][key] ?? "Mix"}
+        if key=="Level" {return kind?.labels[4] ?? key}
+        if let kind,let i=parameters.firstIndex(of:key) {return kind.labels[i]}
         if instrument==loomID,let i=parameters.firstIndex(of:key) {return ["Size","Weight","Threads","Bow"][i]}
         if instrument==rosetteID,let i=parameters.firstIndex(of:key) {return ["Size","Nib","Drift","Lace"][i]}
         if visualFX,let i=parameters.firstIndex(of:key) {return ["Depth","Width","Speed","Spacing"][i]}
@@ -36,12 +38,15 @@ extension Track {
         if curves==nil {curves=[:]}
         curves?[name,default:[:]][key]=value
     }
+    // Track level with its automation, for the sound.
+    func level(_ beat:Double)->Double {curves?["Level"]==nil ? volume:min(1,volume*value(beat,"Level"))}
     func animated(_ beat:Double)->Track {
         guard curves != nil else{return self}
         var copy=self
         copy.width*=value(beat,"Weight")
         copy.drive=min(1.5,drive*value(beat,"Bounce"))
         copy.gap=min(1.5,gap*value(beat,"Travel"))
+        copy.volume=min(1,volume*value(beat,"Level"))
         return copy
     }
 }
@@ -63,7 +68,7 @@ extension Project {
     var groups:[Stack] {stacks ?? []}
     func group(_ id:UUID)->Stack? {groups.first{$0.id==id}}
     func parent(_ n:Node)->UUID? {
-        switch n {case .lane(let i):return tracks[i].parent;case .stack(let id):return group(id)?.parent}
+        switch n {case .lane(let i):return hostIndex(i).map{tracks[$0].parent} ?? tracks[i].parent;case .stack(let id):return group(id)?.parent}
     }
     func order(_ n:Node)->Double {
         switch n {case .lane(let i):return tracks[i].laneOrder ?? Double(i);case .stack(let id):return group(id)?.order ?? 0}
@@ -76,21 +81,27 @@ extension Project {
         return chain
     }
     func children(_ id:UUID?)->[Node] {
-        let nodes=tracks.indices.filter{tracks[$0].parent==id}.map{Node.lane($0)} + groups.filter{$0.parent==id}.map{Node.stack($0.id)}
+        let nodes=tracks.indices.filter{tracks[$0].host==nil && tracks[$0].parent==id}.map{Node.lane($0)} + groups.filter{$0.parent==id}.map{Node.stack($0.id)}
         return nodes.sorted{order($0)<order($1)}
     }
     func members(_ id:UUID)->[Int] {tracks.indices.filter{lineage(.lane($0)).contains(id)}}
     func rows(_ folded:Set<UUID>,_ controls:Set<Int>)->[Strip] {
         var out=[Strip]()
+        func curves(_ r:Int,_ depth:Int) {
+            guard controls.contains(r) else{return}
+            for key in parameters where key=="Height" || tracks[r].curves?[key] != nil {
+                out.append(Strip(node:.lane(r),depth:depth+1,parameter:key))
+            }
+        }
         func append(_ id:UUID?,_ depth:Int){
             for n in children(id) {
                 out.append(Strip(node:n,depth:depth))
                 switch n {
                 case .lane(let r):
-                    if controls.contains(r) {
-                        for key in parameters where key=="Height" || tracks[r].curves?[key] != nil {
-                            out.append(Strip(node:n,depth:depth+1,parameter:key))
-                        }
+                    curves(r,depth)
+                    // Effects sit under the instrument they process.
+                    if let id=tracks[r].midi?.id,!folded.contains(id) {
+                        for i in rack(r) {out.append(Strip(node:.lane(i),depth:depth+1));curves(i,depth+1)}
                     }
                 case .stack(let uuid):
                     if !folded.contains(uuid){append(uuid,depth+1)}
@@ -156,7 +167,7 @@ extension Editor {
         if !arranging {showTracks()}
         let indices=Set(marked.union([selected]))
         let nodes=strips.compactMap{row -> Node? in
-            guard let r=row.track,row.parameter==nil,indices.contains(r) else{return nil}
+            guard let r=row.track,row.parameter==nil,!p.tracks[r].isFX,indices.contains(r) else{return nil}
             return row.node
         }
         if nodes.isEmpty {message("Expand the stack and select a track first");return}
@@ -187,7 +198,16 @@ extension Editor {
     func finishDrop(_ from:Node,at point:P) {
         defer{moving=nil;redraw()}
         guard let index=rowAt(point) else{return}
-        let target=strips[index].node
+        var target=strips[index].node
+        if case .lane(let lane)=from,p.tracks[lane].isFX {
+            // An effect can move along its rack or onto another instrument.
+            guard let over=strips[index].track,over != lane else{return}
+            let host=p.hostIndex(over) ?? over
+            let later=(point.y-laneStart)/arrangementRow+trackFraction-Double(index-trackTop)>0.5
+            let place=p.rack(host).filter{$0 != lane}.firstIndex(of:over).map{$0+(later ? 1:0)} ?? 0
+            moveEffect(lane,to:host,at:place);return
+        }
+        if let over=strips[index].track,let host=p.hostIndex(over) {target = .lane(host)}
         guard target != from,!p.lineage(target).map(Node.stack).contains(from) else{return}
         let fraction=(point.y-laneStart)/arrangementRow+trackFraction-Double(index-trackTop)
         if fraction<0.25 || fraction>0.75 {
@@ -259,7 +279,7 @@ extension Editor {
                 if let r=strip.track {
                     if self.shift {self.marked.insert(self.selected);self.marked.insert(r)}else{self.marked=[]}
                     self.selectLane(r)
-                    if self.clicks==2 {self.drag=nil;self.openDock(r)}
+                    if self.clicks==2 {self.drag=nil;if pt.x>label-4 && pt.x<self.side-98 {self.renameInline(r,R(x:label-4,y:mid-11,width:max(60,self.side-label-94),height:22))}else{self.openDock(r)}}
                 }else if let id=strip.group,self.clicks==2 {self.drag=nil;self.renameStack(id)}
             }else if hypot(pt.x-self.origin.x,pt.y-self.origin.y)>4 {self.moving=n}
         }
@@ -269,7 +289,10 @@ extension Editor {
             name=tr.name;mute=tr.mute;solo=tr.solo
             symbol(openControls.contains(r) ? "chevron.down":"chevron.right",x,mid,9,color)
             tap(R(x:x-10,y:mid-11,width:19,height:22),"Show or hide automation"){self.toggleControls(r)}
-            thumbnail(tr.instrument,R(x:art,y:mid-10,width:20,height:20),4)
+            if let kind=tr.kind {
+                box(R(x:art,y:mid-10,width:20,height:20),color,4,mute ? 0.08:0.22)
+                symbol(kind.icon,art+10,mid,11,mute ? dim:color)
+            }else{thumbnail(tr.instrument,R(x:art,y:mid-10,width:20,height:20),4)}
         }else if let id=strip.group,let g=p.group(id) {
             name=g.name;mute=g.mute;solo=g.solo
             symbol(folded.contains(id) ? "chevron.right":"chevron.down",x,mid,10,violet)
@@ -279,7 +302,23 @@ extension Editor {
                 self.rebuildStrips()
             }
         }else{return}
-        text(name,label,mid,12,color,.semibold,0,false,max(30,side-70-label))
+        let inserts=strip.track.map{p.tracks[$0].isFX ? 0:p.rack($0).count} ?? 0
+        text(name,label,mid,12,color,.semibold,0,false,max(30,side-70-label-(inserts>0 ? 28:0)))
+        if inserts>0,let r=strip.track,let id=p.tracks[r].midi?.id {
+            let b=R(x:side-95,y:mid-8,width:27,height:16),shut=folded.contains(id)
+            box(b,color,4,shut ? 0.10:0.24)
+            text("fx\(inserts)",b.midX,mid,9.5,shut ? soft:white,.bold,0.5,true)
+            tap(b,shut ? "Show the effects on \(name)":"Hide the effects on \(name)"){
+                if shut {self.folded.remove(id)}else{self.folded.insert(id)}
+                self.rebuildStrips()
+            }
+        }
+        if let r=strip.track,p.tracks[r].isFX {
+            // Effects have a power switch and a window instead of mute and solo.
+            icon("power",side-53,mid,(mute ? "Turn on ":"Bypass ")+name,mute ? dim:color,mute ? ground:nil,22){self.edit{$0.tracks[r].mute.toggle()}}
+            icon("arrow.up.forward.square",side-28,mid,"Open the \(p.tracks[r].instrumentName) window",soft,nil,22){self.selectLane(r);self.openPlugin(r)}
+            return
+        }
         for j in 0...1 {
             let active=j==0 ? mute:solo
             let b=R(x:side-64+Double(j*25),y:mid-10,width:22,height:20)
@@ -298,7 +337,10 @@ extension Editor {
     }
     override func rightMouseDown(with event:NSEvent) {
         let pt=convert(event.locationInWindow,from:nil)
-        guard !perform,let index=rowAt(pt) else{return}
+        guard !perform else{return}
+        if pt.y<bottom,!tracksOnly {menuZones.last{$0.rect.contains(pt)}?.open(event);return}
+        if rulerMenu(event,pt) {return}
+        guard let index=rowAt(pt) else{return}
         let strip=strips[index], n=strip.node
         let menu=NSMenu();stackActions=[]
         func entry(_ name:String,_ action:@escaping Action) {
@@ -328,33 +370,27 @@ extension Editor {
                 entry("Create MIDI Region Here"){self.newRegion(r,t)}
             }
             entry("Open in Piano Roll"){self.openDock(r)}
+            entry("Open \(p.tracks[r].instrumentName) Window"){self.openPlugin(r)}
+            if !p.tracks[r].isFX {for j in fxKinds.indices {entry("Insert \(fxKinds[j].name)"){self.addEffect(j,on:r)}}}
+            entry("Rename"){self.renameInline(r)}
             entry("Rename & MIDI Input…"){self.settings()}
+            entry(p.tracks[r].isFX ? "Duplicate Effect":"Duplicate Track"){self.duplicateTrack(r)}
             entry("Group Selected Tracks"){self.newStack()}
             menu.addItem(.separator())
             for key in parameters {
-                entry("Show \(p.tracks[r].parameterTitle(key)) Automation"){
-                    self.openControls.insert(r)
-                    if key != "Height" && self.p.tracks[r].curves?[key]==nil {
-                        self.edit{q in
-                            if q.tracks[r].curves==nil {q.tracks[r].curves=[:]}
-                            q.tracks[r].curves?[key]=[:]
-                        }
-                    }
-                    self.rebuildStrips()
-                    if let i=self.strips.firstIndex(where:{$0.track==r && $0.parameter==key}) {self.trackTop=max(self.trackTop,i-self.laneCount+1)}
-                }
+                entry("Show \(p.tracks[r].parameterTitle(key)) Automation"){self.showAutomation(r,key)}
             }
             if let key=strip.parameter {
                 entry("Clear \(p.tracks[r].parameterTitle(key)) Automation"){
                     self.edit{q in if key=="Height" {q.tracks[r].envelope=[:]}else{q.tracks[r].curves?[key]=nil}}
                 }
             }
-            if r>=3 {entry("Delete MIDI Track"){self.removePart()}}
+            if r>=3 {entry(p.tracks[r].isFX ? "Remove Effect":"Delete MIDI Track"){self.removePart()}}
         }else if let id=strip.group {
             entry("Rename Stack…"){self.renameStack(id)}
             entry("Ungroup Stack"){self.edit{$0.dissolve(id)}}
         }
-        if let id=p.parent(n){
+        if let id=p.parent(n),strip.track.map({!p.tracks[$0].isFX}) ?? true {
             entry("Move Out of Stack"){self.edit{q in let outer=q.group(id)?.parent;q.place(n,in:outer)}}
         }
         NSMenu.popUpContextMenu(menu,with:event,for:self)

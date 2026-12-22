@@ -6,12 +6,13 @@
 using namespace std;
 namespace {
 constexpr double hz=48000;
-struct Voice {int row=0; double sample=48000, speed=1; float gain=0, decay=1;};
+struct Voice {int row=0; double sample=48000, speed=1; float gain=0, decay=1, left=1, right=1;};
 struct Oscillator {
  unsigned long long key=0;
  double age=0,gate=0;
  float frequency=0,level=0;
  int patch=0;
+ float left=1,right=1;
  float sample(){
    if(level==0)return 0;
    if(age>gate+.22){level=0;return 0;}
@@ -58,7 +59,7 @@ struct Mixer {
  unsigned int lastSynth=0,lastLive=0;
  void startBass(const BassNote &n,double offset){
     double seconds=1/(step*hz);
-    synth[lastSynth++%24]={0,offset*seconds,n.d*seconds,n.frequency,n.level,n.patch};
+    synth[lastSynth++%24]={0,offset*seconds,n.d*seconds,n.frequency,n.level,n.patch,min(1.f,1-n.pan),min(1.f,1+n.pan)};
  }
  void resetBass(){
     for(auto &o:synth)o.level=0;
@@ -73,7 +74,7 @@ struct Mixer {
  // Back to the start of the area. Let go of notes that sound across its end
  // and pick up the ones already sounding where it begins.
  void repeat(double late){
-    beat=from+max(0.,late);inside=true;
+    beat=from+max(0.,late);inside=true;lastClick=int(ceil(beat-1e-6))-1;
     for(auto &o:synth)o.gate=min(o.gate,o.age);
     next=lower_bound(events.begin(),events.end(),from-1e-8,[](const Note&n,double t){return n.t<t;})-events.begin();
     cursor=0;
@@ -83,6 +84,12 @@ struct Mixer {
     }
  }
  size_t next=0;
+ // Count-in and metronome. A click falls on every beat line.
+ double lead=0,counted=0;
+ bool click=false;
+ int lastClick=-1;
+ float clickAge=1,clickHz=0,peak[2]={};
+ void tock(int beat,bool accent){lastClick=beat;clickAge=0;clickHz=accent?1760.f:1174.f;}
  vector<float> pcm;
  Voice voices[32];
  int head=0;
@@ -100,13 +107,13 @@ struct Mixer {
      bank[2].push_back(.14f*high*expf(-49*t)*min(1.f,2000*t));
    }
  }
- void hit(int row,float v,int tune=0,float duration=.25f){
+ void hit(int row,float v,int tune=0,float duration=.25f,float pan=0){
    // Resample at the played pitch. A sixteenth at the root plays the
    // original bank exactly. Changing length adjusts the decay envelope.
    double rate=exp2(tune/12.);
    float shape=clamp(.25f/duration,.5f,16.f)-1.f;
    float decay=expf(-shape*float(rate)*(row==0?9:row==1?18:49)/hz);
-   voices[head++%32]={row,0,rate,v,decay};head%=32;
+   voices[head++%32]={row,0,rate,v,decay,min(1.f,1-pan),min(1.f,1+pan)};head%=32;
  }
  void seek(){next=lower_bound(events.begin(),events.end(),beat-1e-8,[](const Note&n,double t){return n.t<t;})-events.begin();}
 };
@@ -141,8 +148,14 @@ void soundtrack(void *p,const float *samples,int frames,double rate){
 void strikeTuned(void *p,int row,float velocity,int tune,float duration){LOCK;m.hit(row,velocity,tune,duration);}
 void strike(void *p,int row,float velocity){LOCK;m.hit(row,velocity);}
 void transport(void *p,double beat,bool playing){
- LOCK;m.beat=beat;m.playing=playing;m.enter();m.seek();m.resetBass();for(auto &o:m.live)o.level=0;for(auto &v:m.voices)v.sample=48000;
+ LOCK;m.beat=beat;m.playing=playing;m.lead=0;m.clickAge=1;m.lastClick=int(ceil(beat-1e-6))-1;m.enter();m.seek();m.resetBass();for(auto &o:m.live)o.level=0;for(auto &v:m.voices)v.sample=48000;
 }
+void strikePan(void *p,int row,float velocity,int tune,float duration,float pan){LOCK;m.hit(row,velocity,tune,duration,pan);}
+void panBass(void *p,unsigned long long token,float pan){LOCK;for(auto &o:m.live)if(o.key==token){o.left=min(1.f,1-pan);o.right=min(1.f,1+pan);}}
+void setClick(void *p,bool on){LOCK;m.click=on;}
+void leadIn(void *p,double beats){LOCK;m.lead=beats;m.counted=-1;}
+double leadOf(void *p){LOCK;return m.lead;}
+void mixLevels(void *p,float *out){LOCK;for(int i=0;i<2;i++){out[i]=m.peak[i];m.peak[i]=0;}}
 double positionOf(void *p){LOCK;return m.beat;}
 void loopRange(void *p,double start,double end){LOCK;m.from=start;m.to=end;m.enter();}
 void audioBlock(void *p,float *left,float *right,int frames){
@@ -150,15 +163,20 @@ void audioBlock(void *p,float *left,float *right,int frames){
  if(!guard){fill_n(left,frames,0);fill_n(right,frames,0);return;}
  for(int i=0;i<frames;i++){
    float l=0,r=0;
-   if(m.playing){
+   if(m.playing && m.lead>0){
+     // Count-in: the song waits while the clicks go by.
+     if(m.counted<0){m.counted=floor(m.lead+.5);m.tock(m.lastClick,true);}
+     double before=m.lead;m.lead=max(0.,m.lead-m.step);
+     if(m.lead>1e-9 && ceil(before-1e-9)!=ceil(m.lead-1e-9))m.tock(m.lastClick,false);
+   }else if(m.playing){
      if(m.loop&&m.inside&&m.beat>=m.to-1e-8)m.repeat(m.beat-m.to);
      if(m.beat>=m.end-1e-8){
        if(m.loop&&m.to>m.from)m.repeat(m.beat-m.end);
-       else if(m.loop){m.beat=max(0.,m.beat-m.end);m.next=0;m.cursor=0;}
+       else if(m.loop){m.beat=max(0.,m.beat-m.end);m.next=0;m.cursor=0;m.lastClick=-1;}
        else{m.beat=m.end;m.playing=false;}
      }
      while(m.next<m.events.size() && m.events[m.next].t<=m.beat+1e-8){
-       auto &e=m.events[m.next++]; if(m.drums>0)m.hit(e.row,e.v*m.drums,e.tune,e.duration);
+       auto &e=m.events[m.next++]; if(m.drums>0)m.hit(e.row,e.v*m.drums,e.tune,e.duration,e.pan);
      }
      while(m.cursor<m.bass.size() && m.bass[m.cursor].t<=m.beat+1e-8){
        m.startBass(m.bass[m.cursor++],0);
@@ -169,22 +187,30 @@ void audioBlock(void *p,float *left,float *right,int frames){
        l=m.music*(m.pcm[k]*(1-u)+m.pcm[k+2]*u);
        r=m.music*(m.pcm[k+1]*(1-u)+m.pcm[k+3]*u);
      }
-     if(m.playing)m.beat+=m.step;
+     if(m.playing){
+       int line=int(floor(m.beat+1e-6));
+       if(m.click && line>m.lastClick)m.tock(line,line%4==0);
+       m.beat+=m.step;
+     }
    }
    for(auto &v:m.voices)if(v.sample<24000){
      int k=int(v.sample);
      float a=m.bank[v.row][k],b=k+1<24000?m.bank[v.row][k+1]:0;
      float x=(a+(b-a)*float(v.sample-k))*v.gain;
      v.sample+=v.speed;v.gain*=v.decay;
-     l+=x*(v.row==2?.74f:1);r+=x*(v.row==1?.88f:1);
+     l+=x*(v.row==2?.74f:1)*v.left;r+=x*(v.row==1?.88f:1)*v.right;
    }
-   float sub=0;
-   if(m.playing&&!m.bass.empty())for(auto &o:m.synth)if(o.level>0)sub+=o.sample();
-   if(m.lastLive)for(auto &o:m.live)if(o.level>0)sub+=o.sample();
-   if(sub!=0){
-     float sample=.59f*tanhf(.82f*sub);
-     l+=sample;r+=sample;
+   float sub=0,other=0;
+   if(m.playing&&!m.bass.empty())for(auto &o:m.synth)if(o.level>0){float s=o.sample();sub+=s*o.left;other+=s*o.right;}
+   if(m.lastLive)for(auto &o:m.live)if(o.level>0){float s=o.sample();sub+=s*o.left;other+=s*o.right;}
+   if(sub!=0||other!=0){
+     l+=.59f*tanhf(.82f*sub);r+=.59f*tanhf(.82f*other);
+   }
+   if(m.clickAge<.09f){
+     float s=.30f*sinf(6.283185f*m.clickHz*m.clickAge)*expf(-62*m.clickAge);
+     l+=s;r+=s;m.clickAge+=float(1/hz);
    }
    left[i]=clamp(l,-1.f,1.f);right[i]=clamp(r,-1.f,1.f);
+   m.peak[0]=max(m.peak[0],fabsf(left[i]));m.peak[1]=max(m.peak[1],fabsf(right[i]));
  }
 }

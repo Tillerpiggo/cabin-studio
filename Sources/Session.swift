@@ -31,6 +31,10 @@ struct Track: Codable, Equatable {
     var riftBuild:Bool?
     var burstMode:Int?, bassMode:Int?
     var parent:UUID?, laneOrder:Double?, curves:[String:[Int:Double]]?
+    // Effect lanes: which effect, the track it processes, and its switches.
+    var fx:Int?,host:UUID?,extra:[String:Double]?
+    // Stereo position of the track's sound, -1 left to 1 right.
+    var pan:Double?
     func value(_ t:Double,_ parameter:String="Height") -> Double {
         let envelope=points(parameter)
         let x=t*4
@@ -46,6 +50,8 @@ struct Track: Codable, Equatable {
 struct Project: Codable, Equatable {
     var stacks:[Stack]?
     var loopArea:LoopArea?
+    // Arrangement markers and MIDI controllers, both optional.
+    var markers:[Marker]?,links:[Link]?
     var detected:Double?, manual:Bool?
     var version=1, name="Backbeat", tempo=120.0, bars=1, looping=true, score=false
     var tracks=[Track(name:"Kick",color:0),Track(name:"Snare",color:1),Track(name:"Hi-hat",color:2)]
@@ -59,6 +65,7 @@ struct Project: Codable, Equatable {
     }
     func enabled(_ r:Int)->Bool {
         if tracks[r].mute {return false}
+        if tracks[r].isFX {return hostIndex(r).map(enabled) ?? false}
         var solo=tracks[r].solo
         for id in lineage(.lane(r)) {
             if let g=group(id) {
@@ -97,7 +104,7 @@ struct Project: Codable, Equatable {
         return p
     }
     func validate() throws {
-        guard (1...4).contains(version),tracks.count>=3,(1...512).contains(bars),(40...240).contains(tempo),
+        guard (1...5).contains(version),tracks.count>=3,(1...512).contains(bars),(40...240).contains(tempo),
               (!score || bars==159),[spin,glow,kit,backing].allSatisfy({(0...1).contains($0)}) else {throw Problem("Unsupported project")}
         if let a=loopArea {
             guard a.start>=0,a.length>=0.25,a.end<=length else {throw Problem("Invalid loop area")}
@@ -106,8 +113,13 @@ struct Project: Codable, Equatable {
         guard groupIDs.count==groups.count,groups.allSatisfy({g in
             !lineage(.stack(g.id)).contains(g.id) && (g.parent==nil || groupIDs.contains(g.parent!))
         }) else {throw Problem("Invalid stack structure")}
+        guard (markers ?? []).allSatisfy({$0.beat.isFinite && $0.beat>=0 && $0.beat<=2048}),
+              tracks.allSatisfy({(-1...1).contains($0.pan ?? 0)}) else{throw Problem("Invalid marker or pan")}
         var ids=Set<UUID>()
+        let hosts=Set(tracks.compactMap{$0.isFX ? nil:$0.midi?.id})
         for (index,a) in tracks.enumerated() {
+            guard (a.fx==nil)==(a.host==nil),a.fx==nil || (index>=3 && fxKinds.indices.contains(a.fx!) && hosts.contains(a.host!) && a.instrument==fxLane),
+                  (a.extra ?? [:]).allSatisfy({$0.value.isFinite && (0...64).contains($0.value)}) else{throw Problem("Invalid effect lane")}
             guard a.parent==nil || groupIDs.contains(a.parent!),
                   (a.curves ?? [:]).allSatisfy({parameters.contains($0.key) && $0.value.allSatisfy{(0...8200).contains($0.key) && (0...2).contains($0.value)}}) else{throw Problem("Invalid automation or stack")}
             guard (a.midi != nil)==(version>=3 || index>=3) else {throw Problem("Missing MIDI track data")}
@@ -119,7 +131,7 @@ struct Project: Codable, Equatable {
                       m.notes.compactMap(\.calibration).allSatisfy({(0...2048).contains($0.originalD) && (0...1000).contains($0.peak) && (0...3).contains($0.weight)}),
                       m.notes.allSatisfy({(0...127).contains($0.pitch) && (0...1).contains($0.velocity) && $0.start>=0 && $0.start<=2048 && $0.duration>0 && $0.duration<=2048}) else {throw Problem("Invalid MIDI part")}
             }
-            guard instruments.indices.contains(a.instrument),tones.indices.contains(a.color),
+            guard a.isFX || instruments.indices.contains(a.instrument),tones.indices.contains(a.color),
             [a.volume,a.height,a.width,a.drive,a.gap].allSatisfy({(0...3).contains($0)}),
             a.hits.allSatisfy({(0..<(score ? 2541:bars*16)).contains($0.key) && (0...1).contains($0.value.v) && (0...2048).contains($0.value.originalD) && (0...1000).contains($0.value.peak) && (0...3).contains($0.value.weight)}),
             a.envelope.allSatisfy({(0...8200).contains($0.key) && (0...2).contains($0.value)}) else {throw Problem("Invalid track data")}
@@ -135,6 +147,8 @@ struct Scene {
     var placed=[UUID:Double]()
     var events=[[E]](), notes=[Note]()
     var spectrum=[Float](), audition=false
+    // Hosts with inserts are drawn on their own, then laid over the rest.
+    var layers=[FXLayer](),rest=[Scene](),bare=false
     init(_ input:Project,_ clip:Clip?=nil) {
         var p=input
         for r in p.tracks.indices {
@@ -161,7 +175,7 @@ struct Scene {
                         let n=strikes[i]
                         if n.velocity>strongest.velocity {strongest=n}
                         if t<p.length && (tr.kitVoice != nil || (tr.midi==nil && tr.instrument != 8 && !tr.visualFX)) {
-                            notes.append(Note(t:t,row:Int32(r),v:Float(n.velocity*tr.volume),tune:Int32(n.pitch-drumRoots[r]),duration:Float(n.duration)))
+                            notes.append(Note(t:t,row:Int32(r),v:Float(n.velocity*tr.level(t)),tune:Int32(n.pitch-drumRoots[r]),duration:Float(n.duration),pan:Float(tr.pan ?? 0)))
                         }
                         i+=1
                     }while i<strikes.count && strikes[i].start==t
@@ -177,6 +191,7 @@ struct Scene {
             events.append(row)
         }
         notes.sort{$0.t<$1.t}
+        separateLayers()
     }
     func nearby(_ r:Int,_ time:Double)->[E] {
         let t=Float(time), n=Float(project.length)
@@ -321,7 +336,7 @@ func rowFor(_ note:UInt8)->Int {
 }
 final class Midi {
     var client=MIDIClientRef(), port=MIDIPortRef(), count=0
-    var tap:((Int,Int,Double)->Void)?, changed:(()->Void)?
+    var tap:((Int,Int,Double)->Void)?,turn:((Int,Int,Double)->Void)?, changed:(()->Void)?
     // CoreMIDI can block while its server starts, and calls back on the run loop
     // that made the client. Give it a thread of its own.
     func start(){
@@ -339,6 +354,10 @@ final class Midi {
         }) == noErr else{return}
         MIDIInputPortCreateWithProtocol(client,"Pads" as CFString,._1_0,&port){ [weak self] list,_ in
             list.unsafeSequence().forEach { packet in
+                for word in packet.words() where (word & 0xf0f00000)==0x20b00000 {
+                    let ch=Int((word>>16)&15)+1,number=Int((word>>8)&127),v=Double(word&127)/127
+                    DispatchQueue.main.async{self?.turn?(ch,number,v)}
+                }
                 for word in packet.words() where (word & 0xf0e00000)==0x20800000 {
                     let v=word&127, key=UInt8((word>>8)&127)
                     let ch=Int((word>>16)&15)+1, velocity=(word & 0x00100000)==0 ? 0:Double(v)/127

@@ -31,7 +31,7 @@ func rosetteEffect(_ key:Int)->Int {
 extension Track {
     func defaultEffect(_ key:Int)->Int {instrument==loomID ? loomEffect(key):drumPads ? rosetteEffect(key):key%12}
     // The key each of the twelve on-screen pads plays.
-    func padKey(_ i:Int)->Int {drumPads ? rosetteKeys[i]:60+i}
+    func padKey(_ i:Int)->Int {drumPads ? rosetteKeys[i]:48+12*octave+i}
     func padIndex(_ key:Int)->Int? {(0..<12).first{padKey($0)==key}}
 }
 // A live strike keeps a serial number in the last two bytes of its id. It has

@@ -205,22 +205,14 @@ extension Editor {
         else {size=pixels>800 && !navigating ? 960:720}
         let p=scene.project
         let direct=d.metalAvailable && !external && window?.isVisible==true &&
-            p.spin==0 && p.glow==0 && (scene.visualOnly || p.tracks.allSatisfy{$0.instrument>=6 && !$0.visualFX})
+            p.spin==0 && p.glow==0 && scene.layers.isEmpty && (scene.visualOnly || p.tracks.allSatisfy{$0.instrument>=6 && !$0.visualFX})
         let plane=direct ? d.metal:nil
         if direct && d.lastSize != size {
             d.metal.drawableSize=CGSize(width:size,height:size)
             d.lastSize=size
         }
         d.pending=false;d.busy=true;d.lastSubmit=clock
-        var preview=scene
-        preview.audition = !playing
-        preview.placed=placements
-        if !playing,let start=helixLiveStart {
-            let last=tails.compactMap(\.released).max() ?? clock
-            let end=held.isEmpty ? min(clock,last+0.55):clock
-            preview.helixClock=pos+(end-start)*p.tempo/60
-        }
-        let snapshot=preview,revision=previewRevision
+        let snapshot=liveScene(scene),revision=previewRevision
         let time=pos,bursts=flashes(),parts=liveParts(),ages=live.map{(clock-$0)*p.tempo/60}
         let worker=navigating ? d.lowPriority:d.renderer
         worker.async { [weak self] in
@@ -262,6 +254,7 @@ extension Scene {
         precondition(!Thread.isMainThread)
         // Rift needs the finished stage first, so it takes the shared image.
         if project.usesRift {return nil}
+        if !layers.isEmpty {return nil}
         if visualOnly,project.allRosette {
             guard let page=rosettePage(t,parts,pads),let engine=Rosette.engine,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
             return engine.draw(page,nil,output:dst.texture) ? dst:nil

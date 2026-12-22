@@ -58,7 +58,7 @@ extension Editor {
         let w=min(area.width,lit ? 17:10)
         let h=min(area.height,lit ? 16:12)
         let grip=R(x:area.maxX-w,y:area.maxY-h,width:w,height:h)
-        box(grip,lit ? white:0x10391f,2,lit ? 1:0.70)
+        box(grip,lit ? white:0x1a1c24,2,lit ? 1:0.70)
         if w>10 {symbol("arrow.left.and.right",grip.midX,grip.midY,9,ground)}
         else{
             for x in [grip.midX-2,grip.midX+1] {
@@ -89,7 +89,7 @@ extension Editor {
         }
         for clip in regionRows[r] where clip.start<rollStart+rollVisible && clip.end>rollStart {
             let rect=frame(clip),active=regionKeys.contains(RegionKey(r,clip))
-            let color=active ? 0xc1f7a0:0x3f9655
+            let color=active ? mix(accentColor,white,0.55):mix(accentColor,ground,0.42)
             box(rect,color,3,active ? 1:0.86)
             let over=hot(rect)
             if active || over {outline(rect,white,3,0.94)}
@@ -119,7 +119,7 @@ extension Editor {
             let clips=d.group.isEmpty ? (d.target==r ? [d.preview]:[]):d.group.values.filter{$0.lane==r}.map(\.clip)
             for c in clips {
                 let rect=frame(c)
-                box(rect,0xc1f7a0,2,0.88);outline(rect,white,2)
+                box(rect,mix(accentColor,white,0.55),2,0.88);outline(rect,white,2)
                 let x=d.resize || d.loop ? rect.maxX:rect.minX
                 box(R(x:x-1,y:lane.minY,width:2,height:grid.maxY-lane.minY),white,0,0.95)
                 if rect.width>100 {

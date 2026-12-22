@@ -59,6 +59,20 @@ class Editor:NSView {
     var loopDrag:LoopDrag?
     var noteCopies=[UUID:UUID]()
     var overGrip=false
+    // Boards: knobs, slots, meters and the windows that carry them.
+    var knobStart=0.0,knobOrigin=P(x:-9e4,y:0),learning:Knob?
+    var menuZones=[(rect:R,open:(NSEvent)->Void)](),meterSpots=[(rect:R,track:Int?)]()
+    var slotMap=[ObjectIdentifier:[(lane:Int,rect:R)]](),slotDrag:(lane:Int,point:P)?
+    var plugins=[UUID:PluginPanel](),mixerPanel:MixerPanel?,rackTop=0
+    var audioLevels=[0.0,0.0]
+    let levels=MeterBank()
+    var nameField:NSTextField?,naming:UUID?
+    // Everyday tools: metronome, loop area, clipboard and controllers.
+    var clickOn=false,countIn=false,taps=[Double]()
+    var cycleFrom:Double?,cycleBase:LoopArea?,cycleMoved=false,markerDrag:Marker?
+    var clip:Clipping?,turned=[Knob:Double](),lastTurn=0.0
+    var velocityLane=true,velocityFrom=0.0,velocityBase=[UUID:Double]()
+    var shelf=0,recentChanged:(()->Void)?
     var noteDrag:Pitch?,resizeNote=false,option=false
     var clipboard:BarSlice?
     var zones=[Zone](),drag:Zone?,pointer=P(x:-1,y:-1),origin=P.zero,shift=false
@@ -71,7 +85,7 @@ class Editor:NSView {
     let display=LiveDisplay()
     var previewRevision=0,printingFrame=false
     var pianoZones=0,dividerZones=0
-    var hudTime=0.0
+    var hudTime=0.0,meterTime=0.0
     var timer:Timer?, movie:Movie?,progress=0.0
     var notice="",until=0.0
     var now:Double {ProcessInfo.processInfo.systemUptime}
@@ -107,6 +121,9 @@ class Editor:NSView {
         if startAudio {
             audio.open{ [weak self] in self?.silent($0)}
             midi.tap={ [weak self] r,k,v in self?.incoming(r,k,v) }
+            midi.turn={ [weak self] ch,n,v in self?.controller(ch,n,v) }
+            clickOn=UserDefaults.standard.bool(forKey:"Metronome");setClick(audio.mixer,clickOn)
+            countIn=UserDefaults.standard.bool(forKey:"CountIn")
             midi.changed={ [weak self] in self?.repaint(.footer) }
             midi.start()
             let clock=Timer(timeInterval:1/60,repeats:true){[weak self] _ in self?.tick()}
@@ -131,7 +148,8 @@ class Editor:NSView {
             }
             if changed {p.tracks[r].midi=m}
         }
-        if p.tracks.contains(where:{$0.midi?.regions != nil}) {p.version=4}
+        if p.tracks.contains(where:{$0.midi?.regions != nil}) {p.version=max(p.version,4)}
+        if p.usesFX {p.version=5}
         p.trimLoopArea()
         rebuildRegions()
         if !selection.isEmpty {selection.formIntersection(p.tracks[selected].midi?.notes.map{$0.id} ?? [])}
@@ -149,6 +167,7 @@ class Editor:NSView {
         window?.title="\(file?.deletingPathExtension().lastPathComponent ?? p.name)  —  Cabin Studio"
         window?.isDocumentEdited=dirty
         typing?.needsDisplay=true
+        refreshPlugins()
         invalidate()
     }
     func invalidate(){
@@ -168,7 +187,7 @@ class Editor:NSView {
         guard let q=(redo ? future:history).last else{return}
         do {try audio.load(q.project)}catch{errorPanel(error);return}
         if redo {history.append(snapshot);future.removeLast()}else{future.append(snapshot);history.removeLast()}
-        drag=nil;noteDrag=nil;regionDrag=nil;marquee=nil;trackBox=nil;loopDrag=nil
+        drag=nil;noteDrag=nil;regionDrag=nil;marquee=nil;trackBox=nil;loopDrag=nil;cycleFrom=nil
         regionKeys=[];selection=[];p=q.project;sync()
         if p.tracks.indices.contains(q.lane) && (!q.notes.isEmpty || !q.regions.isEmpty) {
             if selected != q.lane {selectLane(q.lane)}
@@ -222,8 +241,10 @@ class Editor:NSView {
             display.panels |= display.refine;display.refine=0;display.motionCost=0
             needsDisplay=true
         }
+        applyControllers()
         if display.pending {requestPreview()}
         if until>0 && until<clock {until=0;repaint(.footer)}
+        if clock>=meterTime {meterTime=clock+1.0/24;tickMeters()}
         lastTick=clock
     }
     func seek(_ beat:Double){
@@ -246,7 +267,7 @@ class Editor:NSView {
         transport(audio.mixer,pos,playing);typing?.needsDisplay=true;invalidate()
     }
     func stop(){playing=false;record=false;seek(0)}
-    func arm(){if record {release()};record.toggle();if record && !playing{play()};typing?.needsDisplay=true;redraw()}
+    func arm(){if record {release()};record.toggle();if record && !playing{play();if countIn {leadIn(audio.mixer,4);message("Count-in")}};typing?.needsDisplay=true;redraw()}
     func trigger(_ r:Int,_ v:Double){
         if !folded.isEmpty {
             let before=folded.count
@@ -258,14 +279,15 @@ class Editor:NSView {
             if p.tracks[r].audibleBass {
                 if !record {keyBass(audio.mixer,1,Float(hertz(bassKeys[r])),Float(v*p.tracks[r].volume),Float(0.42*60/p.tempo),0)}
             }else if let drum=p.tracks[r].kitVoice {
-                strike(audio.mixer,Int32(drum),Float(v*p.tracks[r].volume))
+                strikePan(audio.mixer,Int32(drum),Float(v*p.tracks[r].volume),0,0.25,Float(p.tracks[r].pan ?? 0))
             }else if p.tracks[r].patch>=0 && !record {
                 keyBass(audio.mixer,1,Float(hertz(drumRoots[r])),Float(v*p.tracks[r].volume),Float(0.25*60/p.tempo),Int32(p.tracks[r].patch))
             }
+            panBass(audio.mixer,1,Float(p.tracks[r].pan ?? 0))
             live[r]=now
             if p.tracks[r].instrument>=6 && !record {padFlashes.append((r,now,v,strikeSerial(r,drumRoots[r]) ?? Int(now*7)))}
         }
-        if record && playing {
+        if recording {
             let raw=Int((positionOf(audio.mixer)*4).rounded())
             var step=p.loops ? raw%(p.bars*16):min(raw,Int(ceil(p.length*4))-1)
             if let a=p.cycle,raw==Int(a.end*4) {step=Int(a.start*4)}
@@ -280,10 +302,11 @@ class Editor:NSView {
             if let r=p.tracks.firstIndex(where:{$0.instrument==riftID}) {openDock(r);redraw()}else{addHelix(riftID)}
             return
         }
-        let rows=all ? Array(p.tracks.indices):[selected]
+        guard i != riftID || p.rack(stripTrack).isEmpty else{message("Move or remove the effects on \(p.tracks[stripTrack].name) before turning it into Rift");return}
+        let rows=all ? p.tracks.indices.filter{!p.tracks[$0].isFX}:[stripTrack]
         edit {q in for r in rows {q.tracks[r].instrument=i}}
         if i==helixID || i==latticeID || i==rosetteID || i==loomID || i==riftID {
-            openDock(selected)
+            openDock(stripTrack)
             message(i==rosetteID || i==loomID || i==riftID ? instruments[i]+" · Silent · Play a drum kit or the pads · Click a row label to remap":instruments[i]+" · Silent · Hold pads to combine effects · Click a row label to remap")
         }
         if i==8 {selectLane(selected);message(typing==nil ? "Seismic · Q W E for three octaves on a MIDI lane · Audio follows your song":"Seismic · Choose Synth or MIDI to play with Musical Typing")}
@@ -322,12 +345,13 @@ class Editor:NSView {
         do{try q.validate();try audio.load(q)}catch{errorPanel(error);return}
         wheelDelta = .zero;trackFraction=0;pitchFraction=0;endPreview=nil
         typing?.reset()
-        stop();drag=nil;noteFocus=false;marquee=nil;noteDrag=nil;trackBox=nil;regionDrag=nil;activeRegion=nil;trackTop=0;history=[];future=[];file=source;selected=0;automate=false;all=true
+        stop();drag=nil;noteFocus=false;marquee=nil;noteDrag=nil;trackBox=nil;regionDrag=nil;activeRegion=nil;trackTop=0;history=[];future=[];file=source;selected=0;automate=false;all=false
         compactMixer=false;dock=true;pitchRows=0;selection=[];selectTool=true;stageSplit=nil;splitHeight=nil
         arranging=true;maximized=false;openControls=[];folded=[];marked=[]
         viewStart=0;viewLength=0;follow=true;roll=true
         rollStart=0;rollLength=0;rollFollow=true;manualRow=nil;endInPiano=false
-        gestureInPiano=nil;dismissTravel=0;scrollLockUntil=0
+        gestureInPiano=nil;dismissTravel=0;scrollLockUntil=0;rackTop=0;learning=nil
+        for panel in plugins.values {panel.close()}
         p=q.forEditing();saved=p
         if p.tracks.contains(where:{$0.visualFX}) {
             for g in p.groups where g.name=="Drum kit" && p.members(g.id).allSatisfy({p.tracks[$0].mute}) {folded.insert(g.id)}
@@ -336,11 +360,15 @@ class Editor:NSView {
             openControls=Set(q.tracks.indices.filter{q.tracks[$0].curves != nil || !q.tracks[$0].envelope.isEmpty})
         }
         sync()
-        if !p.groups.isEmpty || p.tracks.count>3 {all=false}
         let first=p.tracks.count>3 && p.name != "Supernova" && p.name != "Eventide" ? 3:0
         openDock(first)
         if let source {Library.remember(source)}
         closeHome()
+    }
+    func remember(_ url:URL) {
+        guard !CommandLine.arguments.contains("--screens") else{return}
+        let list=[url.path]+(UserDefaults.standard.stringArray(forKey:"RecentProjects") ?? []).filter{$0 != url.path}
+        UserDefaults.standard.set(Array(list.prefix(12)),forKey:"RecentProjects");recentChanged?()
     }
     func demo() {do {replace(try Project.song())}catch{errorPanel(error)}}
     @discardableResult func save(_ saveAs:Bool=false)->Bool {
@@ -354,7 +382,7 @@ class Editor:NSView {
         guard let url=dest else{return false}
         do {
             try JSONEncoder().encode(p).write(to:url,options:.atomic)
-            saved=p;file=url;Library.remember(url);sync();message("Saved \(url.lastPathComponent)");return true
+            saved=p;file=url;Library.remember(url);remember(url);sync();message("Saved \(url.lastPathComponent)");return true
         }catch{errorPanel(error);return false}
     }
     func open(_ media:Bool=false) {
@@ -365,7 +393,7 @@ class Editor:NSView {
     func load(_ url:URL){
         do {
             switch url.pathExtension.lowercased() {
-            case "cabin","json":replace(try JSONDecoder().decode(Project.self,from:Data(contentsOf:url)),url)
+            case "cabin","json":replace(try JSONDecoder().decode(Project.self,from:Data(contentsOf:url)),url);if file==url {remember(url)}
             case "mid","midi":try insert(readMIDI(url))
             default:
                 let auto=untouched
@@ -449,6 +477,7 @@ class Editor:NSView {
         if e.keyCode==53 && endPreview != nil {endPreview=nil;drag=nil;constrainWindow();redraw();return}
         if !perform && (e.keyCode==51 || e.keyCode==117) {deleteNotes();return}
         if e.modifierFlags.contains(.command){super.keyDown(with:e);return}
+        if !perform,(123...126).contains(e.keyCode),arrow(e.keyCode,e.modifierFlags) {return}
         guard !e.isARepeat else{return}
         if typing?.handle(e)==true {return}
         let key=e.charactersIgnoringModifiers?.lowercased() ?? ""
@@ -478,7 +507,6 @@ class Editor:NSView {
             return
         }
         if let r=keys.firstIndex(of:key.uppercased()) {trigger(r,e.modifierFlags.contains(.shift) ? 0.48:1);return}
-        if let i=Int(key),(1...instruments.count).contains(i){choose(i-1);return}
         switch e.keyCode {
         case 53:if perform {togglePerformance()}else{stop()}
         case 36,76:seek(0)
@@ -490,6 +518,8 @@ class Editor:NSView {
             case "r":arm()
             case "f":togglePerformance()
             case "l":toggleLoop()
+            case "k":toggleClick()
+            case "t":tapTempo()
             case "[":seek(Double(max(0,bar-1)*4))
             case "]":seek(Double(min(p.bars-1,bar+1)*4))
             default:super.keyDown(with:e)
@@ -543,7 +573,7 @@ class Editor:NSView {
         drag?.action(pointer,false)
         if marquee != nil && docked {refreshTimeline(true)}else if !knobDrag {redraw()}
     }
-    override func mouseUp(with e:NSEvent){finishTrackBox();finishRegion();finishEndDrag();finishLoopDrag();window?.invalidateCursorRects(for:self);release("bassPad");release("helixPad");if let moving {finishDrop(moving,at:convert(e.locationInWindow,from:nil))};drag=nil;noteDrag=nil;marquee=nil;redraw()}
+    override func mouseUp(with e:NSEvent){finishCycle();markerDrag=nil;finishTrackBox();finishRegion();finishEndDrag();finishLoopDrag();window?.invalidateCursorRects(for:self);release("bassPad");release("helixPad");finishSlot(convert(e.locationInWindow,from:nil));if let moving {finishDrop(moving,at:convert(e.locationInWindow,from:nil))};drag=nil;noteDrag=nil;marquee=nil;redraw()}
     let rasterUI = !CommandLine.arguments.contains("--screens")
     override var wantsUpdateLayer:Bool {rasterUI}
     override var isOpaque:Bool {true}

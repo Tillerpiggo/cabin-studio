@@ -194,7 +194,7 @@ extension Editor {
         let hint=hoverHint
         drawnHint=hint
         box(R(x:0,y:height-26,width:width,height:26),ground)
-        let hintKeys=typing != nil ? "Musical Typing    ·    Z X   Octave    ·    C V   Velocity    ·    Tab   Sustain    ·    R   Record    ·    ⌘K   Close keyboard":"⌘K   Keyboard     /     " + (p.tracks[selected].visualFX ? instruments[p.tracks[selected].instrument]+"  ·  Visual only     /     Z X C V B N M , . / Q W   Play     ·     R   Record     ·     Click a row name to assign an effect":docked ? "⌥ Scroll   ↔ Time  ↕ Height    ·    ⇧ Scroll   Pan    ·    Scroll down on Piano header to hide    ·    0   Fit MIDI":arranging ? "⌥ Scroll   ↔ Time  ↕ Height    ·    ⇧ Scroll   Pan    ·    Tab   Piano roll    ·    0   Fit song    ·    G   Expand":isPart ? "Z X C V B N M   Play MIDI      ·      R   Record      ·      Scroll   Pitches      ·      ⌥ Drag   Copy":"Space   Play / pause      ·      A  S  D   Strike pads      ·      R   Record      ·      F   Perform")
+        let hintKeys=typing != nil ? "Musical Typing    ·    Z X   Octave    ·    C V   Velocity    ·    Tab   Sustain    ·    R   Record    ·    ⌘K   Close keyboard":"⌘K   Keyboard     /     " + (p.tracks[selected].visualFX ? p.tracks[selected].instrumentName+"  ·  Visual only     /     Z X C V B N M , . / Q W   Play     ·     R   Record     ·     Click a row name to assign an effect":docked ? "⌥ Scroll   ↔ Time  ↕ Height    ·    ⇧ Scroll   Pan    ·    Scroll down on Piano header to hide    ·    0   Fit MIDI":arranging ? "⌥ Scroll   ↔ Time  ↕ Height    ·    ⇧ Scroll   Pan    ·    Tab   Piano roll    ·    0   Fit song    ·    G   Expand":isPart ? "Z X C V B N M   Play MIDI      ·      R   Record      ·      Scroll   Pitches      ·      ⌥ Drag   Copy":"Space   Play / pause      ·      A  S  D   Strike pads      ·      R   Record      ·      F   Perform")
         let helper=until>now ? notice:hint ?? hintKeys
         text(helper,18,height-13,11,until>now ? violet:dim,.medium,0,false,width-230)
         box(R(x:width-147,y:height-16,width:6,height:6),midi.count>0 ? tones[2]:dim,3)
@@ -220,7 +220,9 @@ extension Editor {
         if p.tracks[selected].instrument==8 {
             drawSeismic(rect,a)
         }
-        tap(rect,"Click the stage for fullscreen  ·  ⌘F or Esc to return"){self.togglePerformance()}
+        zone(rect,"Double-click the stage for fullscreen  ·  ⌘F or Esc to return"){_,first in
+            if first {self.drag=nil;if self.clicks==2 {self.togglePerformance()}}
+        }
     }
     func toolbar(){
         box(R(x:0,y:0,width:width,height:top),panelFill)
@@ -229,11 +231,13 @@ extension Editor {
         drawLogo()
         tap(Editor.logoArea,"All projects"){self.toggleHome()}
         let x=round(width/2)-201.0
+        icon("slider.vertical.3",x-62,31,"Mixer  ·  ⇧⌘X",mixerPanel==nil ? soft:violet,mixerPanel==nil ? nil:0x302c46){self.toggleMixer()}
+        icon("metronome",x-24,31,"Metronome  ·  K  ·  Count-in is in the tempo menu",clickOn ? violet:soft,clickOn ? 0x302c46:nil){self.toggleClick()}
         icon("backward.end.fill",x+15,31,"Return to the first beat  ·  Enter"){self.seek(0)}
         icon(playing ? "pause.fill":"play.fill",x+57,31,"Play / pause  ·  Space",ground,violet,38){self.play()}
         icon("stop.fill",x+98,31,"Stop and rewind  ·  Esc"){self.stop()}
         icon(record ? "record.circle.fill":"circle.fill",x+133,31,"Record quantized pad and MIDI hits  ·  R",red,record ? 0x492832:nil){self.arm()}
-        icon("repeat",x+170,31,(p.loopArea==nil ? "Loop arrangement":"Loop the highlighted area")+"  ·  L  ·  ⌃ drag a ruler to choose an area",p.loops ? violet:dim,p.loops ? 0x302c46:nil){self.toggleLoop()}
+        icon("repeat",x+170,31,(p.loopArea==nil ? "Loop arrangement":"Loop the highlighted area")+"  ·  L  ·  Drag along the top of the ruler to choose an area",p.loops ? violet:dim,p.loops ? 0x302c46:nil){self.toggleLoop()}
         let time=R(x:x+201,y:12,width:212,height:38)
         box(time,ground,7);outline(time,border,7)
         let step=Int(pos*4+0.0001)
@@ -259,139 +263,39 @@ extension Editor {
         let h=bottom-top
         box(R(x:0,y:top,width:side,height:h),panelFill)
         box(R(x:side-1,y:top,width:1,height:h),border)
-        let inset=h<321 ? 8.0:43.0
-        if inset>10 {title("Instruments",17,top+23)}
-        let w=(side-32)/2
-        pill(R(x:15,y:top+inset,width:w-2,height:25),"All tracks","Change the instrument on every track",all){self.all=true}
-        pill(R(x:17+w,y:top+inset,width:w-2,height:25),"Selected","Apply instruments only to the selected voice",!all){self.all=false}
-        let row=min(82,floor((h-inset-44)/Double(instruments.count)))
-        let size=min(row-12,60)
-        for i in instruments.indices {
-            let r=R(x:9,y:top+inset+36+Double(i)*row,width:side-18,height:row-3)
-            let on=all ? p.tracks.allSatisfy{$0.instrument==i}:p.tracks[selected].instrument==i
-            let hover=hot(r)
+        let wide=side-30,part=wide*0.41
+        pill(R(x:15,y:top+10,width:part-3,height:25),"Instruments","Browse instruments",shelf==0){self.shelf=0;self.redraw()}
+        pill(R(x:15+part,y:top+10,width:wide*0.32-3,height:25),"Effects","Browse effects you play with MIDI",shelf==1){self.shelf=1;self.redraw()}
+        if shelf==0 {
+            pill(R(x:15+part+wide*0.32,y:top+10,width:wide*0.27,height:25),all ? "All tracks":"1 track",all ? "Instruments load on every track · Click for the selected track only":"Instruments load on the selected track · Click to change every track",all,tones[1]){self.all.toggle();self.redraw()}
+        }
+        let count=shelf==0 ? instruments.count:fxKinds.count
+        let row=min(shelf==0 ? 82:64,floor((h-54)/Double(count))),size=min(row-12,shelf==0 ? 60:44)
+        let r0=stripTrack
+        for i in 0..<count {
+            let r=R(x:9,y:top+46+Double(i)*row,width:side-18,height:row-3)
+            let on=shelf==0 && (all ? p.tracks.allSatisfy{$0.isFX || $0.instrument==i}:p.tracks[r0].instrument==i)
             if on {box(r,violet,8,0.115);outline(r,violet,8,0.42)}
-            else if hover {box(r,button,8)}
-            thumbnail(i,R(x:17,y:r.midY-size/2,width:size,height:size),5)
-            let x=28+size
-            text(instruments[i],x,r.midY-(row>=35 ? 8:0),12.5,on ? 0xd6ceff:white,.semibold)
-            if row>=35 {text(families[i],x,r.midY+9,10.5,dim)}
-            text(i>=helixID ? "FX":"\(i+1)",r.maxX-13,r.midY,10,on ? violet:dim,.medium,0.5,true)
-            tap(r,i==riftID && all ? "Rift · Visual only · Adds a track that warps everything else on stage":i>=helixID ? instruments[i]+" · Visual only · Load on "+(all ? "all tracks":p.tracks[selected].name):"Load \(instruments[i]) on \(all ? "all voices":p.tracks[selected].name)  ·  \(i+1)"){self.choose(i)}
-        }
-    }
-    func slider(_ y:Double,_ label:String,_ v:Double,_ maxV:Double,_ tint:Int,_ help:String,_ apply:@escaping(Double)->Void){
-        let x=width-right+18, start=x+75, end=width-67
-        text(label,x,y,12,soft)
-        let a=clamp(v/maxV,0,1)
-        box(R(x:start,y:y-2,width:end-start,height:4),0x393b45,2)
-        box(R(x:start,y:y-2,width:(end-start)*a,height:4),tint,2)
-        let r=R(x:start-7,y:y-9,width:end-start+14,height:18)
-        let d=hot(r) ? 6.0:4.5
-        box(R(x:start+(end-start)*a-d,y:y-d,width:2*d,height:2*d),white,d)
-        text("\(Int((v*100).rounded()))%",width-16,y,11,soft,.medium,1,true)
-        zone(r,help){pt,first in
-            if first{self.checkpoint()}
-            apply(round(100*maxV*clamp((pt.x-start)/(end-start),0,1))/100)
-            self.syncKnob()
-        }
-    }
-    func inspector(){
-        let x=width-right,y=top,h=bottom-top, r=selected, tr=p.tracks[r], c=accentColor
-        box(R(x:x,y:y,width:right,height:h),panelFill);box(R(x:x,y:y,width:1,height:h),border)
-        if tr.midi != nil {
-            let q=R(x:x+14,y:y+10,width:right-128,height:25)
-            pill(q,tr.visualFX ? "Visual only  ·  Map ⌄":"♫  "+tr.soundTitle+" ⌄",tr.visualFX ? "Assign MIDI effects":"MIDI note sound",tr.visualFX || tr.sounding,c){
-                self.soundMenu(P(x:q.minX,y:q.maxY))
+            else if hot(r) {box(r,button,8)}
+            let art=R(x:17,y:r.midY-size/2,width:size,height:size),x=28+size
+            if shelf==0 {thumbnail(i,art,5)}else{
+                let c=tones[fxKinds[i].color]
+                box(art,c,7,0.18);outline(art,c,7,0.4);symbol(fxKinds[i].icon,art.midX,art.midY,max(11,size*0.42),c)
             }
-        }else{title("Inspector",x+18,y+23)}
-        pill(R(x:width-73,y:y+10,width:56,height:25),"Reset","Reset this voice’s controls"){self.edit{q in
-            var blank=Track(name:tr.name,color:r%tones.count,instrument:tr.instrument,mute:tr.mute,solo:tr.solo,hits:tr.hits,envelope:tr.envelope,midi:tr.midi,parent:tr.parent,laneOrder:tr.laneOrder,curves:tr.curves)
-            blank.bassMode=tr.bassMode;blank.loomPlay=tr.loomPlay;blank.riftBuild=tr.riftBuild;blank.shapeMap=tr.shapeMap
-            q.tracks[r]=blank
-        }}
-        box(R(x:x+18,y:y+46,width:9,height:9),c,5)
-        text(tr.name,x+36,y+50,14,white,.semibold,0,false,right-165)
-        if isPart {
-            icon("trash",width-95,y+22,"Delete selected MIDI track · Undo available",red,nil,24){self.removePart()}
+            let name=shelf==0 ? instruments[i]:fxKinds[i].name,family=shelf==0 ? families[i]:fxKinds[i].family+" · "+fxKinds[i].actions.prefix(3).joined(separator:", ")
+            text(name,x,r.midY-(row>=35 ? 8:0),12.5,on ? 0xd6ceff:white,.semibold)
+            if row>=35 {text(family,x,r.midY+9,10.5,dim,.medium,0,false,r.maxX-x-30)}
+            if shelf==1 {symbol("plus",r.maxX-15,r.midY,11,soft)}
+            else if i>=helixID {text("Pads",r.maxX-13,r.midY,10,on ? violet:dim,.medium,1)}
+            if shelf==1 {tap(r,"Insert \(name) on \(p.tracks[r0].name)"){self.addEffect(i,on:self.selected)}}
+            else {tap(r,i==riftID && all ? "Rift · Visual only · Adds a track that warps everything else on stage":(i>=helixID ? name+" · Visual only · Load on ":"Load \(name) on ")+(all ? "all tracks":p.tracks[r0].name)){self.choose(i)}}
         }
-        tap(R(x:x+12,y:y+38,width:right-24,height:25),"Rename MIDI track and set input"){self.settings()}
-        text(instruments[tr.instrument],width-17,y+51,11,dim,.medium,1)
-        let compact=h<330
-        if compact {
-            pill(R(x:width-78,y:y+66,width:62,height:23),compactMixer ? "Track":"Master","Switch between track and master controls",compactMixer){
-                self.compactMixer.toggle()
+        if shelf==1 {
+            let y=top+46+Double(count)*row+10
+            if y+34<bottom {
+                text("Each effect gets its own MIDI lane",17,y+6,11,soft,.medium,0,false,side-30)
+                text("under the instrument it changes.",17,y+21,11,soft,.medium,0,false,side-30)
             }
-        }
-        for j in tones.indices {
-            let q=R(x:x+16+floor((right-(compact ? 117:50))/6)*Double(j),y:y+68,width:20,height:20)
-            box(q.insetBy(dx:3,dy:3),tones[j],8)
-            let hover=hot(q)
-            if j==tr.color || hover {outline(q,tones[j],10)}
-            tap(q,"Voice color"){self.edit{$0.tracks[r].color=j}}
-        }
-        let nova=tr.instrument==6,tide=tr.instrument==7,bass=tr.instrument==8
-        let offset=nova || tide || bass || tr.visualFX ? (tr.instrument==loomID || tr.instrument==riftID ? 56.0:28.0):0
-        let gap=compact ? min(31,floor((h-119-offset)/4)):min(40,floor((h-133-offset)/9.3))
-        if !compact || !compactMixer {
-            if tr.visualFX {
-                let w=(right-30)/3
-                for i in 0..<3 {
-                    pill(R(x:x+16+w*Double(i),y:y+93,width:w-4,height:22),(tr.instrument==riftID ? riftLooks:tr.instrument==loomID ? loomPapers:tr.instrument==rosetteID ? ["Cream","Indigo","Onyx"]:tr.instrument==latticeID ? ["Vault","Globes","Portal"]:["Silk","Petals","Facets"])[i],tr.instrument==riftID ? ["Bend the picture and leave its colors alone","Outlines light up in the voice color while a hit rings","Scan lines and noise while a hit rings"][i]:tr.drumPads ? "Paper stock":"Base geometry · Combine with notes",(tr.helixMode ?? 0)==i,c){self.edit{$0.tracks[r].helixMode=i}}
-                }
-                if tr.instrument==riftID {
-                    let half=(right-30)/2
-                    for i in 0..<2 {
-                        pill(R(x:x+16+half*Double(i),y:y+121,width:half-4,height:22),riftModes[i],["Each hit springs back to the clean picture","Hits leave damage behind until a crash clears it"][i],tr.riftBuilds==(i==1),c){
-                            self.edit{$0.tracks[r].riftBuild=i==1 ? true:nil}
-                        }
-                    }
-                }
-                if tr.instrument==loomID {
-                    // The menus spell these out. The pills have room for a word.
-                    let labels=[["Full kit","K + S","Poses"][tr.loomPlayMode],["Inner","Eyes","Both"][tr.loomInnerMode],loomTurns[tr.loomTurnSteps]]
-                    let hints=["How the drums play the threads","Where every second kick draws the threads","How far the two layers turn against each other on each hit"]
-                    for i in 0..<3 {
-                        let q=R(x:x+16+w*Double(i),y:y+121,width:w-4,height:22)
-                        pill(q,labels[i]+" ⌄",hints[i]){self.loomMenu(i,P(x:q.minX,y:q.maxY))}
-                    }
-                }
-            }else if bass {
-                let w=(right-38)/3
-                for i in 0..<3 {
-                    let hint=["Play audible bass and drive the lake","Follow notes silently","Follow low frequencies in the backing audio"][i]
-                    pill(R(x:x+16+w*Double(i),y:y+93,width:w-3,height:22),bassNames[i],hint,tr.bassSource==i,c){
-                        self.edit{$0.tracks[r].bassMode=i}
-                        if i==2 && self.audio.clip==nil {self.message("Drop a song or press ⌘I to drive the lake with audio")}
-                    }
-                }
-            }else if nova || tide {
-                let w=(right-38)/3
-                for i in 0..<3 {
-                    pill(R(x:x+16+w*Double(i),y:y+93,width:w-3,height:22),tide ? ["Swell","Flare","Drops"][i]:["Blast","Vortex","Crown"][i],tide ? "Water shockwave, eclipse pulse or rain impact":"Particle motion · Metal GPU",(tr.burstMode ?? (tide ? min(2,r):0))==i,c){self.edit{$0.tracks[r].burstMode=i}}
-                }
-            }
-            let rows:[(String,WritableKeyPath<Track,Double>,Double,String)]=[
-                ("Height",\.height,2,"Scale each arc’s height and the depth of the other shapes"),
-                ("Weight",\.width,2,"Adjust tube thickness or stroke weight"),
-                ("Bounce",\.drive,1.5,"Change the acceleration into each hit"),
-                ("Travel",\.gap,1.5,"Set the opening around the vanishing point"),
-                (isPart ? "Intensity":"Level",\.volume,1,isPart ? "Track level for MIDI sound and visuals":"Set this pad’s drum volume")]
-            for (j,row) in rows.enumerated(){
-                let label = !bass && isPart && j==4 && tr.patch>=0 ? "Level":bass && j==4 ? ["Volume","Intensity","Input"][tr.bassSource]:tr.parameterTitle(row.0)
-                let hint=tr.instrument==riftID ? ["How hard every hit bends the picture","How far colors come apart along a bend","How fast the picture springs back","How much of the stage a hit reaches","Blend with the untouched picture"][j]:tr.instrument==loomID ? ["Size of the figure","Thread thickness","Number of threads in each corner","How far the edges swing in and out","Thread opacity"][j]:tr.instrument==rosetteID ? ["Size of every figure","Pen width","How fast finished figures turn","How far the pens fan apart","Ink density"][j]:tr.instrument==latticeID ? ["Effect sensitivity","Line weight","Motion speed","Spacing of mirrored centers","Visual brightness"][j]:tr.visualFX ? ["Effect sensitivity","Stack thickness","Spiral speed","Space between arms","Visual brightness"][j]:tide && j<4 ? ["Impact strength","Light emitted on impact","Surface chop","Impact decay"][j]:row.3
-                slider(y+104+offset+gap*Double(j),label,tr[keyPath:row.1],row.2,c,bass ? (j<4 ? bassHints[j]:["Bass synth volume","MIDI sensitivity","Audio analysis sensitivity"][tr.bassSource]):nova && j<4 ? ["Explosion size","Particle size and brightness","Turbulence","Ember lifetime"][j]:hint){self.p.tracks[r][keyPath:row.1]=$0}
-            }
-        }
-        if compact && !compactMixer {return}
-        let z=compact ? y+106:y+114+offset+gap*5
-        box(R(x:x+17,y:z-14,width:right-34,height:1),border)
-        title("Master",x+18,z+2)
-        let fx:[(String,WritableKeyPath<Project,Double>,String)]=[
-            ("Glow",\.glow,"Add soft light around bright shapes"),("Spin",\.spin,"Rotate and crop the whole stage in time"),
-            ("Kit",\.kit,"Mix the sequenced drums"),("Audio",\.backing,"Mix the backing audio")]
-        for (j,row) in fx.enumerated(){
-            slider(z+gap*Double(j+1),row.0,p[keyPath:row.1],1,violet,row.2){self.p[keyPath:row.1]=$0}
         }
     }
 }

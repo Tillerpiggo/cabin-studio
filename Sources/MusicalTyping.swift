@@ -59,7 +59,7 @@ final class TypingKeys:NSView {
     var base:Int {
         let track=lane
         if let id=track.midi?.id,let offset=octaves[id] {return offset}
-        if track.visualFX {return track.drumPads ? 36:60}
+        if track.visualFX {return track.drumPads ? 36:track.padKey(0)}
         if track.instrument==8 {return editor!.selected<3 ? bassKeys[editor!.selected]:24}
         if track.kitVoice != nil || track.patch==0 {return 36}
         return 60
@@ -161,7 +161,7 @@ final class TypingKeys:NSView {
         let held=Set(e.held.filter{$0.lane==tr.midi?.id}.map{$0.event.pitch})
         box(bounds,panelFill)
         box(R(x:16,y:15,width:9,height:9),tint,5)
-        let instrument=instruments[tr.instrument]
+        let instrument=tr.instrumentName
         let title=tr.name==instrument ? tr.name:tr.name+"  /  "+instrument
         text(title,34,19,14,white,.semibold,0,false,w*0.43-38)
         let state = !e.p.enabled(e.selected) ? "Muted or excluded by solo":tr.instrument==8 && tr.bassSource==2 ? "Choose Synth or MIDI":tr.soundTitle
