@@ -99,6 +99,40 @@ Size, Weight, Threads and Bow set the figure, thread thickness, threads in each
 corner and how far the edges swing. Intensity sets opacity.
 Notes in the timeline arrive exactly on the beat. Pads played live move at once.
 
+BREAK WHATEVER IS PLAYING    /    RIFT
+
+Choose File → Load Rift · Drum-Played Damage, or File → Add Rift Drum Visual
+Track (⇧⌘W) in your own project. Rift is silent and draws no scene of its own.
+It bends the finished picture of every other track, so put it on top of any
+project. With nothing else on stage it bends a test card. Clicking Rift in the
+library with All tracks chosen adds it and keeps your other instruments.
+
+Pad   Drum         MIDI            Does
+ Z    Kick         35 36           Implode. The stage falls into a black hole
+                                   and springs back out.
+ X    Snare        38 40           Blast. It blows up behind a shock wave.
+ C    Side stick   37              Slice. A cut slides the halves apart.
+ V    Clap         39              Split. Red, green and blue come apart.
+ B    Closed hat   42 44           Scramble. Blocks jump and corrupt.
+ N    Open hat     46              Tear. Tape tracking lets go.
+ M    Low tom      41 43           Whirl. Twists about the middle.
+ ,    Mid tom      45 47           Wring. Twists like a wet cloth.
+ .    High tom     48 50           Bubbles. Six glass balls swell and pop.
+ /    Crash        49 52 55 57     Shatter. The picture freezes and breaks
+                                   like glass. The scene runs on behind it.
+ Q    Ride         51 59           Stutter. Repeats the last quarter beat.
+ W    Bell         53 54 56        Tunnel. The picture inside itself.
+
+Hold a pad, or draw a longer note, to hold its effect. A held crash hangs the
+glass in the air. Velocity sets the strength. Combine as many as you like.
+Snap back lets every hit spring away. Build up leaves some damage behind each
+hit until a crash clears it. Damage from pads you do not record fades after
+about 30 beats. Scramble, Tear and Stutter flash quickly.
+Clean, Neon and Tape choose a finish that shows only while a hit rings.
+Force sets how hard hits bend, Color how far colors come apart, Spring how
+fast the picture returns, Reach how much of the stage moves, and Mix blends
+with the untouched picture. Rift changes the picture only, never the sound.
+
 TO ADD A VISUAL PART TO YOUR OWN PROJECT
 
 Choose File → Add Lattice Visual Track (⇧⌘Y) or Add Helix Visual Track
@@ -601,6 +635,7 @@ FX  Helix              Stacked ribbons, petals and spirals
 FX  Lattice            Mirror vaults, wireframe globes and radial portals
 FX  Rosette            Gear-and-pen drawings played from a drum kit
 FX  Loom               String art that retracts and turns on the beat
+FX  Rift               Sucks in, blows up, twists and shatters the stage
 
 All tracks swaps the whole instrument. Choose Selected and click a lane name
 to change just one voice. For a layered scene, keep Rush on Kick, put Clover on

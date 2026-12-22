@@ -41,7 +41,8 @@ static void scramble(thread Bend &b,float share,int seed,float reach) {
         }
         b.at+=(floor(jump*8)-3.5)/8*float2(0.9,0.35);
         b.edge=1;
-        b.code=kind<0.24 ? 0:kind<0.50 ? 1:kind<0.62 ? 2:kind<0.76 ? 3:0;
+        // Only small blocks turn negative. Large ones would flash white.
+        b.code=kind<0.24 ? 0:kind<0.50 ? 1:kind<0.62 ? (level==2 ? 2:1):kind<0.76 ? 3:0;
         return;
     }
 }
@@ -209,7 +210,9 @@ kernel void bendPicture(texture2d<float,access::write> out [[texture(0)]],textur
             // Seven steps from red to violet along the smear.
             float3 sum=0,weight=0;
             for(int k=0;k<7;k++) {
-                float s=float(k)/3-1;
+                // Each of the four samples starts at its own place, so the
+                // steps blend instead of leaving separate images.
+                float s=(float(k)+(float(i)-1.5)/4)/3-1;
                 float3 w=max(0.0,1-abs(float3(s+0.67,s,s-0.67))/float3(0.72,0.62,0.72));
                 sum+=w*fetch(picture,q+b[i].smear*s,lod+0.5,u,split);weight+=w;
             }
@@ -225,7 +228,8 @@ kernel void bendPicture(texture2d<float,access::write> out [[texture(0)]],textur
             float gx=dot(fetch(picture,q+float2(e,0),lod,u,false)-fetch(picture,q-float2(e,0),lod,u,false),l);
             float gy=dot(fetch(picture,q+float2(0,e),lod,u,false)-fetch(picture,q-float2(0,e),lod,u,false),l);
             float line=saturate(length(float2(gx,gy))*2.4);
-            c=mix(c,c*0.22+mix(u[7].rgb,float3(1),line*0.35)*line*1.35,power);
+            float3 vivid=u[7].rgb*u[7].rgb;vivid=vivid*vivid/max(0.05,max(vivid.r*vivid.r,max(vivid.g*vivid.g,vivid.b*vivid.b)));
+            c=mix(c,c*0.30+mix(vivid,float3(1),line*line*0.30)*line*1.55,power);
         }
         total+=c*b[i].gain+b[i].glow*u[8].z;
     }
@@ -289,9 +293,9 @@ fragment float4 paintPane(Pane p [[stage_in]],constant float4 &glass [[buffer(1)
     float3 c=picture.sample(still,p.at*0.5+0.5).rgb;
     float w=max(fwidth(p.edge),1e-4);
     // A bright bevel round each pane, and a sheen as it tumbles.
-    float bevel=saturate(1-p.edge/(w*2.2));
+    float bevel=saturate(1-p.edge/(w*1.5));
     float broken=saturate(p.light*3);
     c=c*(1+0.55*p.light)+0.16*max(0.0,p.light-0.45);
-    c+=mix(float3(1),glass.rgb,0.45)*bevel*(0.22+0.75*broken);
+    c+=mix(float3(1),glass.rgb,0.45)*bevel*(0.16+0.60*broken);
     return float4(saturate(c),1)*p.fade;
 }

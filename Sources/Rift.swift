@@ -157,7 +157,9 @@ extension Scene {
                 let d=damage(x);left=d
                 // Cuts and glass balls stay as they landed.
                 hits.removeAll{$0.kind==2 || $0.kind==8}
-                hits+=d.hits.filter{$0.kind==2}.suffix(7)+d.hits.filter{$0.kind==8}.suffix(3)
+                // Each written note leaves one, however often the loop repeats.
+                let marks=d.hits.filter{!looping || $0.age<length-1e-9}
+                hits+=marks.filter{$0.kind==2}.suffix(7)+marks.filter{$0.kind==8}.suffix(3)
             }
             for h in hits {
                 let y=max(0,h.age-h.length)*speed
@@ -197,7 +199,7 @@ extension Scene {
                 case 10:
                     // Play the last quarter beat again and again.
                     let chop=0.25,stay=max(0.5,h.length)
-                    if h.age<stay {
+                    if h.age<=stay+1e-6 {
                         let turn=floor(h.age/chop+1e-9)
                         clock=(h.live && audition ? base:x-h.age)-chop+(h.age-turn*chop)
                         zoom=1/(1+0.09*min(1.6,h.v)*(1+min(5,turn)));a[10]=1
@@ -282,7 +284,7 @@ extension Scene {
 // Cracks run out from the point of impact and across it. Panes near the middle
 // leave first. All panes share corners, so at first they still form the picture.
 private func riftPanes(_ hit:RiftHit,_ age:Double,_ reach:Double)->[RiftCorner] {
-    let spokes=17,rings=[0.09,0.22,0.40,0.63,0.92,1.30,3.1]
+    let spokes=13,rings=[0.13,0.31,0.56,0.90,1.35,3.2]
     let heart=SIMD2((hit.dice(1)-0.5)*0.55,(hit.dice(2)-0.5)*0.45)
     func corner(_ r:Int,_ s:Int)->SIMD2<Double> {
         if r==0 {return heart}
@@ -313,7 +315,7 @@ private func riftPanes(_ hit:RiftHit,_ age:Double,_ reach:Double)->[RiftCorner] 
         guard shape.count>=3 else{return}
         let g=shape.reduce(SIMD2<Double>(),+)/Double(shape.count),d=g-heart,far=(d*d).sum().squareRoot()
         func dice(_ i:Int)->Double {hit.dice(1000+id*13+i)}
-        let time=max(0,age-0.03-0.20*far*(0.7+0.6*dice(0))),out=far>1e-6 ? d/far:SIMD2(0,0)
+        let time=0.72*max(0,age-0.03-0.24*far*(0.7+0.6*dice(0))),out=far>1e-6 ? d/far:SIMD2(0,0)
         let push=(0.45+0.9*dice(1))*(0.6+0.4*hit.v)*reach.squareRoot()
         let move=SIMD2(out.x*push*time+(dice(2)-0.5)*0.35*time,out.y*push*time+(dice(3)-0.5)*0.35*time+1.25*time*time)
         let depth=(0.55+2.1*dice(4)*dice(4)+0.7/(1+4*far))*time*(0.6+0.4*hit.v)
@@ -341,9 +343,15 @@ private func riftPanes(_ hit:RiftHit,_ age:Double,_ reach:Double)->[RiftCorner] 
     for r in 0..<rings.count {
         for s in 0..<spokes {
             let a=corner(r,s),b=corner(r+1,s),c=corner(r+1,s+1),d=corner(r,s+1),id=4*(r*spokes+s)
-            if r==0 {pane([a,b,c],id)}
-            else if hit.dice(3000+id)<0.38 {pane([a,b,c,d],id)}
-            else if hit.dice(4000+id)<0.5 {pane([a,b,c],id);pane([a,c,d],id+1)}
+            if r==0 {pane([a,b,c],id);continue}
+            // A dented pane splits from its dent, or its halves would overlap.
+            func parts(_ p:SIMD2<Double>,_ q:SIMD2<Double>,_ x:SIMD2<Double>,_ y:SIMD2<Double>)->Bool {
+                let l=q-p,m=x-p,n=y-p
+                return (l.x*m.y-l.y*m.x)*(l.x*n.y-l.y*n.x)<0
+            }
+            let one=parts(a,c,b,d),two=parts(b,d,a,c)
+            if one && two && hit.dice(3000+id)<0.5 {pane([a,b,c,d],id)}
+            else if one && (!two || hit.dice(4000+id)<0.5) {pane([a,b,c],id);pane([a,c,d],id+1)}
             else{pane([a,b,d],id);pane([b,c,d],id+1)}
         }
     }
@@ -533,7 +541,7 @@ func checkRift() throws {
     one.tracks[r].midi?.notes=[Pitch(pitch:51,start:8,duration:1,velocity:1),Pitch(pitch:49,start:12,duration:0.2,velocity:1)]
     let timed=Scene(one)
     func at(_ t:Double)->RiftFrame {timed.riftFrame(t,[:],[:])!}
-    for (t,clock) in [(7.9,7.9),(8.1,7.85),(8.35,7.85),(8.9,7.9),(9.1,9.1)] {precondition(abs(at(t).clock-clock)<1e-9,"stutter at \(t)")}
+    for (t,clock) in [(7.9,7.9),(8.1,7.85),(8.35,7.85),(8.9,7.9),(9,7.75),(9.1,9.1)] {precondition(abs(at(t).clock-clock)<1e-9,"stutter at \(t)")}
     precondition(at(12.5).clock==12.5 && abs(at(12.5).broken!.clock-12)<0.001 && at(16).broken==nil)
     // The panes cover the stage exactly, wherever it is struck.
     for beat in 0..<24 {
@@ -563,7 +571,8 @@ func checkRift() throws {
         var q=pile;q.tracks[r].midi?.notes.removeAll{$0.pitch==49 && !crash || $0.start==0}
         let a=level(q,31.99999),b=level(q,0)
         let jump=zip(a.dropFirst(),b.dropFirst()).reduce(Float(0)){most,pair in let d=pair.0-pair.1;return max(most,d.max(),-d.min())}
-        print("Damage across the loop",crash ? "with":"without","a crash",jump);precondition(jump<0.002)
+        print("Damage across the loop",crash ? "with":"without","a crash",jump)
+        guard jump<0.002 else{throw Problem("The loop point jumps by \(jump)")}
     }
 
     // The three original lanes can play it, and each look and mode renders.
