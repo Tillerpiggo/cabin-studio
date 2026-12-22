@@ -1,4 +1,4 @@
-CABIN STUDIO 2.16    /    Play the picture
+CABIN STUDIO 2.17    /    Play the picture
 
 PLAY THE SELECTED TRACK    /    ⌘K
 
@@ -354,9 +354,48 @@ notes, automation and backing audio. Edit → Delete Bar removes a specific
 bar and its contents. Ordinary projects support 512 bars. The bundled
 Confluence Rush score retains its exact movie duration.
 
+ADD EFFECTS TO A TRACK
+
+Open File → Load Afterimage · Effects Rack for Echo, Symmetry and Invert on a
+Helix track. Click + Add effect in the panel on the right, or choose an Insert
+command in the menu bar. The panel has the instrument at the top, its effects
+below in order, and a level fader. Drag an effect to change the order.
+
+Echo       Repeats that drift, turn and shift in hue
+Invert     Flips the colors
+Reverb     A glowing space around the picture
+Distort    Drives and breaks up the picture
+Symmetry   Mirrors the picture like a kaleidoscope
+
+Each effect gets its own MIDI lane under its track. Notes in that lane play
+the effect, so draw, record or move them as on any other lane. The power
+button turns an effect off. The arrow button opens its window (⇧⌘E), with
+presets and every control. Drag a control, hold Shift for fine changes,
+double-click to type a value, or right-click to automate it.
+
+Rift already bends every other track, so it takes no effects of its own. Its
+Look and Damage options are in its window. Effects change the picture, never
+the sound. Export MIDI Notes writes effect lanes as ordinary tracks.
+
+⇧⌘X shows or hides the mixer, with level and pan for every track.
+
+MARK, COPY AND NUDGE
+
+⌘' adds a marker at the playhead. Click a marker to go there, drag it to move
+it, or double-click it to rename it. ⌘X, ⌘C and ⌘V cut, copy and paste the
+selected notes or regions at the playhead. ⌘D duplicates them. ⌘U snaps the
+selected notes to the grid. With notes selected, ↑ and ↓ transpose and ← and →
+nudge by one grid step. Hold Shift for an octave or a bar. With no notes
+selected, the arrows change tracks and move the playhead.
+
+K turns the metronome on or off. Tap T with the beat to set the tempo.
+
 LOOP PART OF THE SONG
 
-Hold Control and drag along the bar ruler in Tracks or Piano. The highlighted
+Drag along the top strip of the Tracks bar ruler, or hold Control and drag
+anywhere on the ruler in Tracks or Piano. In the strip, drag the area to move
+it, drag an edge to resize it, or click it to turn it on or off. Right-click
+the ruler for Loop Selected Regions and Remove Loop Area. The highlighted
 area snaps to beats and playback repeats it. Play starts inside the area. If
 you click past it, playback continues to the end of the song and then returns.
 Control-drag an edge to adjust one side. Escape cancels a drag. L turns the
@@ -591,8 +630,9 @@ layer. Each part plays its own notes alongside the drums.
    unmatched input. Pick Selected or a channel on a drum lane to record
    tuned notes from a controller.
 5. ⌘S saves the notes, source metadata, input, instruments and controls in the
-   project. Cabin Studio 2.16 reads previous .cabin projects. It saves projects with
-   region edits in document version 4. Use ⇧⌘S to keep a separate copy
+   project. Cabin Studio 2.17 reads previous .cabin projects. It saves projects with
+   region edits in document version 4 and projects with effects in version 5,
+   which needs 2.17. Use ⇧⌘S to keep a separate copy
    for 2.4 or earlier.
 
 Drop a .mid or .midi file on the editor, or choose ⌘I. Notes start relative to
@@ -664,8 +704,8 @@ WRITE A PART
   across bars and holds its first and last values beyond the end points.
 • Drag the arrangement strip to scrub. Drag the beat ruler for finer positioning.
   The display reads bar, beat, sixteenth. Click BPM for options.
-• Use Edit → Append Bar for a new bar or ⌘D to duplicate the current bar at the end. Copy and
-  paste whole bars with ⌘C and ⌘V. Use ⌘[ or ⌘] to rotate the current voice
+• Use Edit → Append Bar for a new bar or Edit → Duplicate Bar to repeat the
+  current bar at the end. Edit → Copy Bar and Paste Bar work on whole bars. Use ⌘[ or ⌘] to rotate the current voice
   one step within the bar. Edit → Clear Selected Lane in Bar removes
   the notes beginning in that bar. Edit → Delete Bar removes a bar and closes the gap.
 • Use the pattern name above the grid for four starting rhythms, the song or

@@ -1,11 +1,11 @@
-# Cabin Studio 2.16
+# Cabin Studio 2.17
 
 Native Apple Silicon macOS 14+ visual sequencer. Build using Apple command line
 tools and Swift 6.2 in Swift 5 language mode. No packages, web view, external
 rendering tools or network services are required.
 
 Run `./build.sh` from this folder. The signed local bundle appears in
-`build/Cabin Studio 2.16.app`. For a working song demo keep the personal copy of
+`build/Cabin Studio 2.17.app`. For a working song demo keep the personal copy of
 `Resources/arealsong_mix.mp3` included in this archive. It is ignored by Git.
 
 Read [the guide](Resources/Guide.txt) for controls and limitations.
@@ -52,6 +52,16 @@ press and release functions as live MIDI in Parts.swift. The panel follows
 the active track and remembers octave changes per track during the session.
 The Split Region at Playhead shortcut is now ⇧⌘K.
 
+## Effects and mixing
+
+FX.swift defines the five effects and runs a track's inserts on its layer
+before the layers are combined. An effect is a track with its own MIDI lane
+that points at its host. Rack.swift draws the channel strip, Plugin.swift the
+device windows and presets, and MixerView.swift the mixer. Daw.swift holds
+markers, the clipboard, quantize, nudging, MIDI Learn and the ruler's loop
+strip. Rift takes no inserts because it bends every other layer. Projects with
+effects save as version 5. Run --fx-check and --screens --rack-ui for the tests.
+
 ## Speed
 
 Version 2.15 draws the same picture with less work. Panes.swift caches each
@@ -67,7 +77,7 @@ prints the stages of a launch.
 
 ## Loop area and excerpts
 
-LoopArea.swift holds the Control-drag loop area, the Export area choice in the
+LoopArea.swift holds the loop area and its Control-drag, the Export area choice in the
 save panel and their tests. Project.loopArea is optional, so older projects
 open unchanged. It only affects the transport: Project.looping still decides
 whether the ends of the song join on the stage and in movies. Mixer.cpp jumps
@@ -82,8 +92,8 @@ From the source folder, after building, run these in a logged-in macOS session
 with audio output and access to system media services.
 
 ```sh
-"build/Cabin Studio 2.16.app/Contents/MacOS/CabinStudio" --test
-"build/Cabin Studio 2.16.app/Contents/MacOS/CabinStudio" --screens
+"build/Cabin Studio 2.17.app/Contents/MacOS/CabinStudio" --test
+"build/Cabin Studio 2.17.app/Contents/MacOS/CabinStudio" --screens
 ```
 
 The first exercises project round trips, MIDI parsing, transient analysis,
@@ -100,7 +110,7 @@ project round trips and mirror symmetry, run the following after building. The R
 the page within one frame, and play a virtual CoreMIDI drum kit.
 
 ```sh
-app="build/Cabin Studio 2.16.app/Contents/MacOS/CabinStudio"
+app="build/Cabin Studio 2.17.app/Contents/MacOS/CabinStudio"
 "$app" --helix-check --movie
 "$app" --helix-check --lattice --movie
 "$app" --rosette-check --movie
