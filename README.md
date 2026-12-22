@@ -1,0 +1,274 @@
+# Cabin Studio 2.16
+
+Native Apple Silicon macOS 14+ visual sequencer. Build using Apple command line
+tools and Swift 6.2 in Swift 5 language mode. No packages, web view, external
+rendering tools or network services are required.
+
+Run `./build.sh` from this folder. The signed local bundle appears in
+`build/Cabin Studio 2.16.app`. For a working song demo keep the personal copy of
+`Resources/arealsong_mix.mp3` included in this archive. It is ignored by Git.
+
+Read [the guide](Resources/Guide.txt) for controls and limitations.
+
+The default session is Lattice. Pass `--helix`, `--rosette` or `--loom` for the other visual demos.
+All are procedurally generated from MIDI events. Each lane stores optional
+per-pitch overrides. Concurrent lanes of one type feed the same field.
+Helix.swift evaluates the live or scheduled envelopes and shares a Metal
+renderer between the interactive stage and movie export. Helix.metal draws
+instanced plates. Lattice.metal folds coordinates and traces sphere grids.
+HelixControls.swift implements the pad UI and independent note assignments.
+
+Rosette.swift turns General MIDI drum notes into hypotrochoid figures. The page
+is rebuilt from the notes behind the playhead on every frame, so there is no
+saved canvas and scrubbing matches export. Rosette.metal evaluates the curves
+in a vertex shader as optical density, then a compute pass renders ink, paper
+and foil. Live strikes carry a serial number in their note id so that repeated
+hits choose different gears while the transport is stopped.
+
+Loom.swift draws curve stitching whose threads keep to fixed lines and only
+change length. Timeline hits are known ahead, so a half cosine between two hits
+arrives on the second one. Live hits start at once on a quarter sine. A pose is
+a blend of amounts toward each thread's outer end, inner end and tangent point,
+which is why nothing can pass its limit. Two layers turn half a sector per hit
+in opposite directions. Loom.metal keeps ink, accent and gold in separate
+channels so the Negative wipe can recolor them.
+
+Press ⌘K to open Musical Typing. MusicalTyping.swift contains the floating
+panel, physical key mapping, sustain and pointer handling. It feeds the same
+press and release functions as live MIDI in Parts.swift. The panel follows
+the active track and remembers octave changes per track during the session.
+The Split Region at Playhead shortcut is now ⇧⌘K.
+
+## Speed
+
+Version 2.15 draws the same picture with less work. Panes.swift caches each
+editor pane as a pixel-aligned plate, so a hover or knob drag repaints only the
+pane it touches. Film.cpp holds the multicore glow and spin kernels. Movie.swift
+renders a window of frames at once and appends them in order. Session.swift
+decodes long audio in overlapping sections and opens the audio device and MIDI
+away from the main thread, so the window never waits for them.
+
+`--bench [--only load,render,edit,export] [--project "Helix"]` prints timings,
+`--bench --dump DIR` writes raw frames for comparing builds, and `--trace`
+prints the stages of a launch.
+
+## Checks
+
+From the source folder, after building, run these in a logged-in macOS session
+with audio output and access to system media services.
+
+```sh
+"build/Cabin Studio 2.16.app/Contents/MacOS/CabinStudio" --test
+"build/Cabin Studio 2.16.app/Contents/MacOS/CabinStudio" --screens
+```
+
+The first exercises project round trips, MIDI parsing, transient analysis,
+offline rendering, and AVFoundation export of drums and backing music. The
+second opens a hidden AppKit window, mutes its own mixer, tests the transport,
+recording and edits, and captures the layouts. Generated files go into build/.
+For just the keyboard tests and screenshots use --screens --typing-ui.
+Use --screens --divider-ui for the Piano divider tests. They compare
+key and note geometry, pointer targets and lane height across three zoom
+settings, including fractional scroll positions and the MIDI limits.
+
+To render both eight-bar demos to build/ and check silence, MIDI mapping,
+project round trips and mirror symmetry, run the following after building. The Rosette lines check that every drum changes
+the page within one frame, and play a virtual CoreMIDI drum kit.
+
+```sh
+app="build/Cabin Studio 2.16.app/Contents/MacOS/CabinStudio"
+"$app" --helix-check --movie
+"$app" --helix-check --lattice --movie
+"$app" --rosette-check --movie
+"$app" --loom-check --movie
+"$app" --screens --rosette-ui
+"$app" --screens --loom-ui
+```
+
+## Design
+
+- Session.swift holds the Codable document, prepared score, PCM decoder, MIDI
+  input and the CoreMIDI adapter. The mapped song uses the supplied
+  depth.dat records. The last two entries beyond the render window preserve
+  the original look-ahead.
+- Mixer.cpp synthesizes the kit, mixes stereo audio and advances a 48 kHz
+  transport. AVAudioSourceNode and offline export use the same callback.
+- Rush.cpp adapts the supplied rush.cpp and folds both axes into the original
+  four-way mirror in BGRA. Canvas.swift layers the additional instruments,
+  glow and rotation. The live editor matches the stage at 480, 600, 720 or 960 pixels. Performance and export use
+  1080. The document stores notes and parameters, never animation frames.
+- Controls.swift and Timeline.swift draw the AppKit editor. Editor.swift and
+  Arrange.swift contain actions, undo history and analysis. Movie.swift
+  schedules H.264 video and AAC audio independently with AVAssetWriter.
+- Library.swift is the projects screen behind the logo. It lists .cabin files
+  directly in Documents and Downloads plus any opened or saved elsewhere, and
+  draws each still from the project itself. Nothing is written beside the files.
+  Check it with --screens --home-ui.
+- The public [Cabin Visuals README](https://github.com/JulianMcOmie/cabin-visuals)
+  informed the workflow. The existing web project is separate.
+
+## Visual MIDI and tempo
+
+Parts.swift imports individual MIDI track/channel groups, retains beat timing
+and chords, and routes selected or channel-specific live recording. Roll.swift
+draws the pitch editor and scrolling track list. MIDI parts can play Keys, Glass, Pad or Bass, or be visual only. Additional pitch events enter the same
+Scene renderer as offline video. Version 1 projects decode with optional MIDI
+metadata absent. The generated Glass Garden demo has two pitched parts.
+
+Tempo.cpp measures positive multiband log-energy changes and tests autocorrelation
+at several beat multiples. Tempo.swift handles the estimate, user override and
+half/double choices. A weak or ambiguous onset train may require manual input.
+
+The integration tests include generated multichannel MIDI, recorded chords,
+a 19-track document, generated click and syncopated rhythms, quiet audio, a
+90 BPM WAV import, the supplied mix and short layered MP4 encoding. Pass
+`--legacy /path/to/original.cabin` after `--test` to compare a saved unedited
+version 1 Confluence Rush project to the bundled score.
+
+## Arrangement, stacks and GPU rendering
+
+Arrangement.swift draws the full song on a cached shared beat axis and handles
+navigation. Stacks.swift separates the display tree from stable drum and MIDI
+indices. Group mute and solo resolve before scene and audio evaluation. Each
+visible curve is a beat-indexed envelope shared by playback and movie export.
+
+Nova.swift compiles Resources/Nova.metal at runtime with Metal. A deterministic
+point pass projects 3D particles with drag, turbulence and depth blur. A compute
+pass integrates dust in the expanding volume. Metal Performance Shaders scale
+and blur floating-point radiance for bloom before compositing over the stage.
+The 18 strongest overlapping bursts are rendered. Each has a budget of up to
+86,000 point sprites. Metal is required for Supernova. No downloadable shader
+toolchain is needed. Run the app executable with --nova for sample frames
+and a standalone render benchmark. --test also writes the full demo MP4.
+
+
+## Eventide
+
+Tide.swift and Resources/Tide.metal share the Metal queue, noise volume and
+HDR surfaces with Supernova. Relief and ridges cache the static terrain per
+resolution. The sky pass lights it, optionally sampling Nova’s linear spark
+and dust buffers behind the ridge. Lake evaluates waves, impacts and Fresnel
+reflection. A separate additive spray pass precedes MPS bloom and filmic
+tone mapping. Up to 12 concurrent surface strikes are shown. All Eventide
+lanes share one environment. Other non-particle instruments draw in front.
+
+Run the executable with `--tide` from this folder for a project round trip,
+mute and reflection tests, render samples and a mixed scene benchmark. Add
+`--film` to export build/Eventide.mp4. The scene requires a Metal GPU.
+The original backing score is included as Resources/Eventide.wav. The
+optional offline synthesizer in Sources/Score.cpp can recreate that file.
+
+
+## Seismic
+
+Seismic.swift derives three overlapping wave responses from MIDI pitches,
+drum steps or a cached stereo short-time Fourier transform in Spectrum.cpp.
+The analysis uses a 1200 Hz anti-aliased analysis stream and 120 frames per
+second. Audio mode measures band centroids, so the readout is approximate
+for complex signals. Mixer.cpp adds a 24-voice scheduled bass synthesizer
+and 24 live voices, with deterministic oscillators for timeline seeking.
+Tide.metal finds visible intersections on the displaced water, evaluates
+normals, and launches spray over the peaks. Pitch scales wave number and
+the rate of visible oscillation. The surface model is stylized.
+
+Use the executable with --bass for oscillator, project, sweep and rendering
+checks. Add --film for the 20-second demo and an 8-second 25–200 Hz sweep.
+
+
+## MIDI audio and resizable editor
+
+Dock.swift lays out the arrangement and full-range roll on the same beat axis.
+NoteEdit.swift provides UUID selection, group edits, Delete and MIDI export
+through AudioToolbox at 960 ticks per quarter note. The project is the source
+of both the note schedule and the rendered visuals. Mixer.cpp schedules patches
+on a 48 kHz transport. The Eventide preset plays its melody as notes over a
+bed made with the optional Score.cpp generator invoked with --bed.
+
+Tide.metal varies intersection density with viewing angle and excited frequency.
+Four rotated samples per pixel and mip-filtered HDR reflection reduce stair
+steps and sparkling. Run --bass --film to export the demo and sweep. The
+--screens test also renders an edited 440 Hz note to Audio-edited.mp4 and
+exercises resizing, selection, deletion, undo and project/MIDI round trips.
+
+## Piano roll on every track
+
+The editor upgrades legacy hit maps to per-lane MIDI parts in memory when
+opening a project. Saving uses document version 3 until a region edit requires version 4. Percussion.swift keeps
+the calibrated Rush metadata and look-ahead hits beyond the audible timeline.
+Kit voices resample each drum around keys 36, 38 and 42. Note length changes
+the decay. Stacked lanes and the full roll share the same live notes, playhead
+and selection. The single-bar grid is only available via the View menu.
+Run --screens to test both editors, pixel comparisons at seven Rush frames,
+percussion edits and MIDI, project and movie exports.
+
+
+## Continuous editing
+
+Navigation.swift keeps two independently pannable, zoomable viewports separate
+from the song length. The grid continues one quarter of the fitted span
+beyond the end, with a marker in each ruler. Option-scroll uses both axes.
+The arrangement renders MIDI blocks with miniature notes. The lower editor
+uses velocity colors and per-note velocity lines.
+Track and pitch offsets are fractional. Trackpad deltas include native
+momentum. A timed decay smooths discrete mouse-wheel input. Playback renders
+at most one preview asynchronously while the editor navigates independently.
+--screens exercises panning and zoom during playback, song end gestures,
+automatic extension while editing and recording, undo and the fixed score.
+
+
+## MIDI editing
+
+The green Regions strip in Piano shares region edits with Tracks. Drag the
+lower-right grip in Tracks or the right edge in Piano to change length.
+RegionLength.swift computes one constrained delta for the whole selection
+and does not erase existing notes. The upper-right arrow in Tracks loops.
+NoteEdit.swift uses note UUIDs to keep a selection stable through edits.
+An Option-drag allocates one new ID per selected note on the first movement.
+Undo snapshots store the document, active lane, note IDs, selected regions
+and keyboard focus. The --screens tests use native mouse and key events.
+
+## MIDI regions
+
+Regions.swift stores nonoverlapping beat ranges with a source duration and
+a playback length. Existing tracks infer phrases from occupied bars. Loop
+expansion is shared by Scene, piano-roll hit testing and MIDI export. Editing
+a repeated note updates the source by UUID. Option-drag creates new note IDs.
+Marquee.swift anchors selection to time and visible track rows. Group moves
+share one offset constrained by the free space in each destination. A group
+edit creates one undo entry. Piano defaults to box selection with Command
+as a temporary pencil on blank cells.
+NoteGrid.swift holds the snap grid, an editor preference stored outside the
+project. Positions are whole steps divided by steps per beat, and edits settle
+onto 1/48 beat, so triplets end exactly on bar lines. Run --screens --grid-ui
+to test every subdivision.
+The --screens suite drives AppKit pointer events through box selection in
+both panes, Command drawing, multi-lane move and copy, deletion, single moves,
+transfer and loop handles, then checks note edits, undo, a saved project,
+reimported MIDI and an exported movie.
+
+
+## Live display
+
+LiveDisplay.swift gives the stage, transport clock, two playheads and two
+editing panes their own Core Animation layers. In the interactive app, the
+editor draws the changing pane into a small pool of BGRA IOSurfaces. It
+skips the current surface and surfaces the display server still uses.
+During a scroll the preview runs at utility priority. Sustained pressure
+allows the moving pane to draw at 1x until 130 ms after the last gesture.
+A late frame can also reduce the stage budget to 30 fps while navigating.
+The editor leaves the playheads, counter, bass meter and key highlights
+on independent layers.
+
+The stage worker takes immutable scene snapshots. One frame can be in
+flight at a time and transport changes invalidate stale work. A pure Metal
+scene with no master glow or rotation writes into a CAMetalLayer drawable.
+Mixed scenes and a second stage window use one shared CGImage. GPU waits
+and final readback in that path run on the worker. The separate movie
+renderer retains its 1080 square output and four water samples per pixel.
+
+From the source directory, run the built executable with --latency for a
+muted, windowed playback test. It exercises Seismic, Supernova and the
+mapped Rush score. The log includes the work to scroll and display a pane,
+the interval between input callbacks, and completed preview counts. Run
+--screens for the repeatable offscreen editor and export suite. Its captured
+still frames are rendered synchronously for pixel comparison.

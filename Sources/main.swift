@@ -1,0 +1,205 @@
+import AppKit
+
+final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValidation {
+    var window:NSWindow!
+    var editor:Editor!
+    var initialFile:URL?
+    func application(_ sender:NSApplication,openFile filename:String)->Bool {
+        let url=URL(fileURLWithPath:filename)
+        if let editor {editor.load(url)}else{initialFile=url}
+        return true
+    }
+    var commands=[Action]()
+    func menus(){
+        let bar=NSMenu()
+        func group(_ label:String)->NSMenu {
+            let item=NSMenuItem();bar.addItem(item)
+            let sub=NSMenu(title:label);item.submenu=sub;return sub
+        }
+        func add(_ menu:NSMenu,_ name:String,_ key:String="",_ action:@escaping Action){
+            let item=menu.addItem(withTitle:name,action:#selector(execute(_:)),keyEquivalent:key)
+            item.target=self;item.tag=commands.count;commands.append(action)
+        }
+        let app=group("Cabin Studio"), file=group("File"), edit=group("Edit"), view=group("Transport"), help=group("Help")
+        let e=editor!
+        add(app,"About Cabin Studio"){NSApp.orderFrontStandardAboutPanel(nil)}
+        app.addItem(.separator())
+        app.addItem(withTitle:"Hide Cabin Studio",action:#selector(NSApplication.hide(_:)),keyEquivalent:"h")
+        app.addItem(withTitle:"Quit Cabin Studio",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
+        add(file,"New Project","n"){e.replace(Project(name:"Untitled"))}
+        add(file,"Open…","o"){e.open()}
+        add(file,"Save","s"){e.save()}
+        add(file,"Save As…","S"){e.save(true)}
+        file.addItem(.separator())
+        add(file,"Add Rift Drum Visual Track","W"){e.addHelix(riftID)}
+        add(file,"Add Loom Drum Visual Track","L"){e.addHelix(loomID)}
+        add(file,"Add Rosette Drum Visual Track","R"){e.addHelix(rosetteID)}
+        add(file,"Add Lattice Visual Track","Y"){e.addHelix(latticeID)}
+        add(file,"Add Helix Visual Track","U"){e.addHelix()}
+        add(file,"Add Seismic Bass Track","b"){e.addSeismic()}
+        add(file,"Add MIDI Track","t"){e.addPart()}
+        add(file,"Detect Audio Tempo…"){e.reanalyze()}
+        add(file,"Import Audio or MIDI…","i"){e.open(true)}
+        add(file,"Map Attacks from Audio…"){e.analyze()}
+        add(file,"Export MIDI Notes…","M"){e.exportNotes()}
+        add(file,"Export Movie…","e"){e.export()}
+        file.addItem(.separator())
+        for i in 0..<4 {add(file,"Load "+Project.beat(i).name){e.replace(.beat(i))}}
+        add(file,"Load Rift · Drum-Played Damage"){e.replace(.riftDemo())}
+        add(file,"Load Loom · Drum-Played Thread"){e.replace(.loomDemo())}
+        add(file,"Load Rosette · Drum-Played Ink"){e.replace(.rosetteDemo())}
+        add(file,"Load Lattice · Mirror Stage"){e.replace(.latticeDemo())}
+        add(file,"Load Helix · Stacked Shapes"){e.replace(.helixDemo())}
+        add(file,"Load Seismic · Bass Demo"){e.replace(.seismic())}
+        add(file,"Load Eventide · Water Scene"){e.replace(.eventide())}
+        add(file,"Load Supernova · Particle Demo"){e.replace(.supernova())}
+        add(file,"Load Afterglow · Track Stacks"){e.replace(.stackedDemo())}
+        add(file,"Load Glass Garden · MIDI Demo"){e.replace(.glassGarden())}
+        add(file,"Load Confluence Rush"){e.demo()}
+        add(edit,"Undo","z"){e.restore()}
+        add(edit,"Redo","Z"){e.restore(true)}
+        edit.addItem(.separator())
+        add(edit,"Select All MIDI Notes","a"){e.selectAllNotes()}
+        add(edit,"Delete Selected Notes or Regions"){e.deleteNotes()}
+        add(edit,"MIDI Track Settings…"){e.settings()}
+        add(edit,"Delete MIDI Track"){e.removePart()}
+        add(edit,"Group Selected Tracks","g"){e.newStack()}
+        add(edit,"Split Region at Playhead","K"){e.splitAtHead()}
+        add(edit,"Copy Bar","c"){e.copyBar()}
+        add(edit,"Paste Bar","v"){e.pasteBar()}
+        add(edit,"Rotate Voice Left","["){e.nudge(-1)}
+        add(edit,"Rotate Voice Right","]"){e.nudge(1)}
+        add(edit,"Delete Bar"){e.deleteBar()}
+        add(edit,"Duplicate Bar","d"){e.addBar(true)}
+        add(edit,"Set Project Length…"){e.setLength()}
+        add(edit,"Append Bar"){e.addBar(false)}
+        add(edit,"Clear Selected Lane in Bar"){e.clearBar()}
+        let tracks=group("View")
+        add(tracks,"Show / Hide Musical Typing","k"){e.toggleTyping()}
+        add(tracks,"Fit Entire Song"){e.fitSong()}
+        add(tracks,"Fit MIDI or Song","0"){if e.docked {e.fitPart()}else{e.fitSong()}}
+        add(tracks,"Stage in Separate Window","J"){e.togglePreview()}
+        add(tracks,"Show / Hide Piano Roll","p"){e.toggleDock()}
+        add(tracks,"Single Bar Editor"){e.showDetail(e.selected)}
+        add(tracks,"Expand / Restore Tracks"){e.expandTracks()}
+        add(tracks,"Finer MIDI Grid","1"){e.stepGrid(1)}
+        add(tracks,"Coarser MIDI Grid","2"){e.stepGrid(-1)}
+        add(tracks,"Triplet MIDI Grid On / Off","3"){e.toggleTriplets()}
+        add(tracks,"Zoom In","="){e.zoomTimeline(2)}
+        add(tracks,"Zoom Out","-"){e.zoomTimeline(0.5)}
+        add(view,"Play / Pause"){e.play()}
+        add(view,"Stop"){e.stop()}
+        add(view,"Record Notes"){e.arm()}
+        add(view,"Loop"){e.edit{$0.looping.toggle()}}
+        add(view,"Performance Mode","f"){e.togglePerformance()}
+        add(help,"Studio Guide","/"){
+            if let url=Bundle.main.url(forResource:"Guide",withExtension:"txt") {NSWorkspace.shared.open(url)}
+        }
+        NSApp.mainMenu=bar
+    }
+    @objc func execute(_ item:NSMenuItem){commands[item.tag]()}
+    // The projects screen covers the editor, so commands that edit wait for it to close.
+    func validateMenuItem(_ item:NSMenuItem)->Bool {
+        guard editor.home != nil else{return true}
+        switch item.menu?.title {
+        case "Cabin Studio","Help":return true
+        case "File":return ["New Project","Open…"].contains(item.title) || item.title.hasPrefix("Load ")
+        default:return false
+        }
+    }
+    func applicationDidFinishLaunching(_ n:Notification){
+        let args=CommandLine.arguments
+        let test=args.contains("--screens") || tracing
+        trace("didFinishLaunching")
+        let area=NSScreen.main?.visibleFrame ?? R(x:0,y:0,width:1440,height:900)
+        let rect=R(x:0,y:0,width:test ? 1400:min(1460,area.width-44),height:test ? 880:min(940,area.height-58))
+        window=NSWindow(contentRect:rect,styleMask:[.titled,.resizable,.closable,.miniaturizable],backing:.buffered,defer:false)
+        window.appearance=NSAppearance(named:.darkAqua)
+        window.colorSpace = .sRGB
+        window.backgroundColor=ink(panelFill)
+        window.titlebarAppearsTransparent=true;window.titlebarSeparatorStyle = .none
+        window.setFrameAutosaveName(test ? "CabinStudio.tests":"CabinStudio.editor")
+        window.contentMinSize=NSSize(width:1024,height:704);window.center()
+        window.isReleasedWhenClosed=false;window.delegate=self
+        editor=Editor(frame:rect);window.contentView=editor;editor.wantsLayer=true
+        menus();editor.setup()
+        window.makeFirstResponder(editor)
+        if args.contains("--latency") {
+            editor.audio.wait()
+            editor.audio.engine.mainMixerNode.outputVolume=0
+            window.setContentSize(NSSize(width:1440,height:950))
+            window.order(.below,relativeTo:0)
+            do {try benchmarkNavigation(editor)}catch{print(error);exit(1)}
+            return
+        }
+        if test && !tracing {
+            do {try screens(editor);exit(0)}catch{print(error);exit(1)}
+        }
+        if let initialFile {editor.load(initialFile)}else if args.contains("--rush") {editor.demo()}else if args.contains("--stacks") {editor.replace(.stackedDemo());editor.seek(10.42)}else if args.contains("--rosette"){editor.replace(.rosetteDemo())}else if args.contains("--rift"){editor.replace(.riftDemo())}else if args.contains("--loom"){editor.replace(.loomDemo())}else if args.contains("--helix"){editor.replace(.helixDemo())}else{editor.replace(.latticeDemo())}
+        trace("project loaded")
+        if tracing {window.order(.below,relativeTo:0)}else{window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)}
+        trace("window ordered in")
+        DispatchQueue.main.async{trace("event loop responsive")}
+        if tracing && args.contains("--play") {
+            // Press play before the output opens. The playhead must start by itself.
+            let early=editor.audio.opening;editor.play()
+            Timer.scheduledTimer(withTimeInterval:0.02,repeats:true){ [self] _ in
+                if editor.pos>0.1 {trace("playhead moving, pressed early: \(early)",quit:true)}
+            }
+        }
+    }
+    func windowDidResignKey(_ sender:Notification){editor.typing?.reset();if !editor.held.isEmpty {editor.release()}}
+    func windowWillClose(_ sender:Notification){editor.typingPanel?.close()}
+    func windowDidExitFullScreen(_ notification:Notification){editor.perform=false;editor.invalidate()}
+    func windowShouldClose(_ sender:NSWindow)->Bool{quitOK()}
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{!CommandLine.arguments.contains("--screens")}
+    func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {
+        window?.isVisible != true || quitOK() ? .terminateNow:.terminateCancel
+    }
+    func quitOK()->Bool {
+        if editor.movie != nil {
+            let a=NSAlert();a.messageText="A movie is still rendering."
+            a.addButton(withTitle:"Keep Exporting");a.addButton(withTitle:"Cancel Export and Quit")
+            if a.runModal() != .alertSecondButtonReturn{return false}
+            editor.movie?.cancel()
+        }
+        return editor.dismissOK()
+    }
+}
+if CommandLine.arguments.contains("--rosette-check"){
+    do{try checkRosette();exit(0)}catch{print(error);exit(1)}
+}
+if CommandLine.arguments.contains("--rift-check"){
+    do{try checkRift();exit(0)}catch{print(error);exit(1)}
+}
+if CommandLine.arguments.contains("--loom-check"){
+    do{try checkLoom();exit(0)}catch{print(error);exit(1)}
+}
+if CommandLine.arguments.contains("--helix-check"){
+    do{try checkHelix();exit(0)}catch{print(error);exit(1)}
+}
+if CommandLine.arguments.contains("--bass"){
+    do{try testBass();exit(0)}catch{print(error);exit(1)}
+}
+if CommandLine.arguments.contains("--tide"){
+    do{try testTide();exit(0)}catch{print(error);exit(1)}
+}
+if CommandLine.arguments.contains("--nova"){
+    do{try testGPU();exit(0)}catch{print(error);exit(1)}
+}
+if CommandLine.arguments.contains("--bench"){
+    do{try bench();exit(0)}catch{print(error);exit(1)}
+}
+if CommandLine.arguments.contains("--test"){
+    do {try tests();exit(0)}catch{print(error);exit(1)}
+}
+trace("main")
+// Shader compilation dominates the first launch. Start it before AppKit.
+if !CommandLine.arguments.contains("--screens") {
+    DispatchQueue.global(qos:.userInitiated).async{_=Helix.engine}
+}
+let app=NSApplication.shared
+let host=Host()
+app.setActivationPolicy(.regular)
+app.delegate=host
+app.run()

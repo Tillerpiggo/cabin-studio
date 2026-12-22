@@ -1,0 +1,674 @@
+CABIN STUDIO 2.16    /    Play the picture
+
+PLAY THE SELECTED TRACK    /    ⌘K
+
+Press ⌘K or choose View → Show / Hide Musical Typing. Move or resize the
+floating keyboard, then click any instrument track in the main window.
+Play chords with your computer keyboard or drag across the piano keys.
+The window shows the selected track, sound and pitches you are holding.
+Helix and Lattice show the effect assigned to each key and stay silent.
+For Seismic, choose Synth to hear bass or MIDI to play the water silently.
+
+White keys     A S D F G H J K L ; '
+Black keys     W E   T Y U   O P
+Z / X          Lower / raise the octave for the selected track
+C / V          Lower / raise velocity. Hold Shift for a softer touch.
+Tab            Toggle sustain. Press again to release sustained notes.
+R              Start or finish recording to the selected track
+Space          Play / pause
+⌘K             Close the keyboard and restore regular pad shortcuts
+
+While Musical Typing is open, use ⌘F for performance mode and ⌘P for
+the piano roll. Close it to use the pad shortcuts described below.
+Split Region at Playhead has moved to ⇧⌘K.
+
+PLAY THE MIRROR STAGE
+
+Press Space to play Lattice. Press F for fullscreen. To try the effects
+yourself, pause, hold C for wireframe globes, add V to fold them into a
+radial pattern, and tap W for a halo. Release and try B + Q for a rainbow
+tunnel. The Vault, Globes and Portal buttons change the starting geometry.
+
+Choose File → Load Helix · Stacked Shapes for a second silent performance.
+Hold C and the period key for gold petals. Try M + Q for three iridescent
+spirals, then V + N for rippling twins. Try Silk, Petals or Facets as a base.
+Both eight-bar demos use editable MIDI notes. They contain bright flashes.
+
+DRAW WITH A DRUM KIT    /    ROSETTE
+
+Choose File → Load Rosette · Drum-Played Ink, or File → Add Rosette Drum
+Visual Track (⇧⌘R) in your own project. Rosette is a gear-and-pen drawing
+machine that stays silent. Any General MIDI drum kit plays it without setup.
+Each hit draws a figure at once in thick wet ink, which then fans out into
+fine lace. Harder hits are larger and bolder. New ink partly covers old ink.
+
+Pad   Drum         MIDI            Draws
+ Z    Kick         35 36           Rosette. A new gear every time. The last
+                                   ones grow outward and fade.
+ X    Snare        38 40           Star. It also clicks the page round a notch.
+ C    Side stick   37              Stroke. One pen, one bold line.
+ V    Clap         39              Echo. Three passes over the last rosette.
+ B    Closed hat   42 44           Beads. Placed round the rim by beat, so a
+                                   bar of hats draws its own rhythm.
+ N    Open hat     46              Ripple. A ring of coils that opens.
+ M    Low tom      41 43           Trefoil. Three wheels thrown outward.
+ ,    Mid tom      45 47           Quintet. Five wheels.
+ .    High tom     48 50           Garland. Eight small wheels.
+ /    Crash        49 52 55 57     New sheet. Sweeps the page clear and
+                                   changes both the paper and the inks.
+ Q    Ride         51 59           Weave. Each hit adds a thread to a band.
+ W    Bell         53 54 56        Gold. Foil in the middle.
+
+Cream, Indigo and Onyx choose the paper. The voice color picks the first set
+of inks. Size, Nib, Drift and Lace set figure size, pen width, turning speed
+and how far the pens fan apart. Intensity sets ink density. Other keys repeat
+the twelve figures, and any row can be reassigned as described below.
+To draw an existing beat, click Kick, Snare or Hi-hat and load Rosette on it.
+Other instruments in the project appear on top of the paper.
+
+STRING ART ON THE BEAT    /    LOOM
+
+Choose File → Load Loom · Drum-Played Thread, or File → Add Loom Drum Visual
+Track (⇧⌘L) in your own project. Loom is a silent hexagon of straight threads.
+The threads never bend or slide. They only draw back along their own lines.
+Kicks draw them to their outer ends, then their inner ends, by turns. Snares
+bring back the whole figure. Two layers turn opposite ways and line up on every
+hit, and the edges swing out and in over each bar. Softer kicks draw back less.
+
+Pad   Drum         MIDI            Does
+ Z    Kick         35 36           Retract. Outer ends, then inner ends.
+ X    Snare        38 40           Weave. The whole figure.
+ C    Side stick   37              Eyes. Retracts to the curves of the eyes.
+ V    Clap         39              Comb. Every other thread draws back.
+ B    Closed hat   42 44           Nudge. A small twist between the layers.
+ N    Open hat     46              Bow. The edges swing wide.
+ M    Low tom      41 43           Triangle. Hold for longer.
+ ,    Mid tom      45 47           Square.
+ .    High tom     48 50           Octagon.
+ /    Crash        49 52 55 57     Negative. Swaps ground and thread for a while.
+ Q    Ride         51 59           Shimmer. A glint runs across the threads.
+ W    Bell         53 54 56        Gold.
+
+Paper, Blueprint and Black choose the ground. The voice color tints threads as
+they draw back. The three menus below them set how Loom is played:
+  Full kit, Kick + snare, or Poses. In Poses each pad holds its own position
+  until the next one: Outer ends, Full, Inner ends, Eye curves and so on.
+  Inner ends, Eye curves or Alternate, for every second kick.
+  Turn off, or 1 to 3 steps of turning on each hit.
+Size, Weight, Threads and Bow set the figure, thread thickness, threads in each
+corner and how far the edges swing. Intensity sets opacity.
+Notes in the timeline arrive exactly on the beat. Pads played live move at once.
+
+TO ADD A VISUAL PART TO YOUR OWN PROJECT
+
+Choose File → Add Lattice Visual Track (⇧⌘Y) or Add Helix Visual Track
+(⇧⌘U). Both instruments are silent. Other tracks and backing audio keep
+playing. To use existing notes, click the lane, choose Selected above the
+library and click Lattice or Helix. This silences that lane's sound.
+
+Click and hold a pad, play a MIDI keyboard, or use the computer keys below.
+Play several together. Velocity sets strength. Hold to sustain a change,
+or tap for an accent. Shift gives a softer touch on the computer keys.
+R starts recording. Press R again to finish. ⌘S saves your notes and map.
+
+Key   MIDI    Note    Lattice       Helix
+ Z     60      C4     Strike        Pulse
+ X     61      C♯4    Rotate        Twist
+ C     62      D4     Globes        Petals
+ V     63      D♯4    Radial        Twin
+ B     64      E4     Portal        Fold
+ N     65      F4     Bend          Ripple
+ M     66      F♯4    Tiles         Trio
+ ,     67      G4     Crystal       Hexagon
+ .     68      G♯4    Gold          Ember
+ /     69      A4     UV            Glacier
+ Q     70      A♯4    Rainbow       Spectrum
+ W     71      B4     Halo          Rim light
+
+Click an effect name left of the piano keys to reassign that row. Map rows
+→ All MIDI rows reaches every pitch from 0 to 127. The initial map repeats
+each octave. Each change affects only that pitch on that track. Use Off to
+ignore a row. Map rows → Reset row assignments restores this track's defaults.
+The piano keys audition the effects. ⌘-drag on the grid to draw a long note.
+
+Several tracks of the same instrument control one shared scene. A stronger
+hit wins when two notes drive the same effect. Lattice and Helix draw over
+each other. Use Intensity to balance the two. Use Depth for sensitivity,
+Width for line or ribbon thickness, Speed for motion and Spacing for spread.
+Both demos use the square Cabin stage. They render live on the Mac GPU.
+
+EDIT THE TIMELINE
+
+Drag from empty space to select in either grid. In Tracks this selects
+whole MIDI regions across lanes. In Piano it selects individual notes.
+⌘-click empty space to add a region above or a note below. ⌘-drag in
+Piano to set the length of a new note. Select stays active.
+Hold Option and drag a note or region to copy the selection. The copies
+stay selected. Press Delete to remove the selection. ⌘Z restores it.
+
+Tracks and Piano open together and scroll separately. Hold Option and
+scroll sideways to zoom time, vertically to change row height, or diagonally
+to do both. Scroll down over the Piano toolbar to hide it. Tab brings it back.
+Both grids leave empty bars to the right for writing past the gold End marker.
+Click any track name to see its notes below, including the three percussion lanes. Clicking
+a name keeps the playhead in place. Click the grid above to seek as well.
+Press 0 to fit the notes or Fit Song to see the entire timeline. Press G
+for more editing space. Tab or ⌘P toggles only the piano roll.
+
+In Seismic, Undertow plays the kick, Solar wind the snare and Sea glass
+the hi-hat. The highlighted piano key shows the original tuning. Drag a
+note vertically to tune that drum in semitones, horizontally to move it.
+Drag its right edge to adjust decay. Kit sounds are one-shots. Shift-drag
+for velocity. Delete removes selected notes. ⌘Z undoes. ⌘S saves.
+Choose another Sound in the piano roll to use a synth or just the visual.
+For silent kit tracks, check Master → Kit. A loaded recording stays intact.
+
+Choose File → Load Seismic · Bass Demo and press Space. Press F for the stage. Enter rewinds to beat one.
+Tap A, S and D over the loop. Hold Shift to strike more softly. Press R to record
+to the nearest sixteenth. Press R again to stop recording while playback continues.
+
+For the original piece, choose File → Load Confluence Rush, then Space and F.
+The mix and score live inside the app. Leave the tempo at 120 for the original
+timing. The Kit fader is at zero so the programmed drums stay out of the mix.
+You can still audition a live drum with the pads. Press F or Escape to return.
+
+SEISMIC    /    9
+
+Start with the Sub bass track selected. Hold Q, W and E in turn, or press
+and hold the three pads beside the stage. Try them while stopped first.
+The main number shows the strongest active frequency. The meters show
+the response in each overlapping band.
+
+    Q    C1     32.7 Hz    Surge   Broad, rolling walls of water
+    W    C2     65.4 Hz    Cross   Intersecting ridges
+    E    C3    130.8 Hz    Spray   Tight peaks and jets of spray
+
+Press F for fullscreen. Z X C V B N M and a MIDI controller play other
+pitches. Press R to toggle recording. Notes retain pitch,
+velocity and duration. Scroll in the piano roll to another
+octave. The bass synth and lake play when you click the piano keys.
+
+File → Add Seismic Bass Track (⌘B) adds a lane alongside the existing tracks.
+It starts in Audio mode with a backing file and Synth otherwise. Use 9 to
+assign Seismic to an existing lane. Choose a source in the inspector.
+
+• Synth plays audible bass and drives the surface. Volume adjusts the
+  synth independently of the kit. Start with a comfortable listening level.
+• MIDI uses the same notes silently. Intensity controls the visual strength.
+• Audio follows the backing track’s low end. It uses the stereo file, not
+  the microphone or the synthesized kit. The readout estimates the center
+  of the strongest bass band. Input scales sensitivity. Audio mode ignores
+  this lane’s notes and keeps them available when you switch back.
+
+Drop a song onto the unedited Seismic demo to follow its bass automatically.
+For a clean start, open a new project, drop in a song and press ⌘B.
+Audio analysis targets roughly 20–220 Hz. The three water responses blend
+as pitch changes. Seismic scales the vibration speed down for display.
+Frequencies above the bass range use the tightest surface pattern.
+
+Quake sets displacement. Foam controls light on crests and spray. Speed
+controls wave motion. Release changes how long the water keeps shaking.
+These controls can be automated from the track menu. The lake works on
+its own or alongside Eventide and Supernova. Muting Seismic removes its
+response and its synth. The demo contains bright, rapidly moving details.
+
+EVENTIDE    /    8
+
+Press F then Space for the eight-bar water scene. The original score loops
+at 96 BPM. File → Load Eventide restores the demo. Choose Selected and press
+8 to add the lake to an existing arrangement. All active Eventide lanes
+share one sky and water surface.
+
+• A plays Swell. Send a pressure wave through the reflected eclipse.
+• S plays Flare. A note lights the disk, the mountains and their reflection.
+• D plays Drops. Small impacts scatter glowing spray. Select Echoes to
+  play impacts with Z X C V B N M or a MIDI keyboard. Pitch moves them
+  from left to right. Velocity changes the brightness and size of the splash.
+• The Meteor shower lane plays Supernova in the sky. The peaks obscure
+  distant sparks and the lake reflects them. Mute the lane for a calmer view.
+  Soloing it cuts the water lanes and brings Supernova to the full stage.
+
+Choose a mode and a color on each lane. Force controls impact strength,
+Light sets its emission, Wind changes the chop and Decay controls the tail.
+Wind is averaged across active water tracks, weighted by Force and MIDI
+intensity. Right-click a lane to automate these controls. Up to 12 recent
+water impacts are drawn at once. Bright flashes are part of this scene.
+
+The stereo bed and drum kit have separate faders. The Echoes piano roll
+plays the glass melody. Edit the notes to change what you see and hear.
+The backing plays at its original speed.
+The 20-second environmental cycle matches the demo. Different loop lengths
+can cut the wave motion at the repeat point.
+
+SUPERNOVA    /    7
+
+Choose File → Load Supernova for the standalone particle demo.
+
+Every hit launches a new burst computed on the Mac’s Metal GPU. A triggers
+the central blast, S the orbiting vortex and D the smaller jets in the Supernova
+project. Click the instrument name on the left or press 7 to assign it to a
+different lane. Pick Blast, Vortex or Crown in the inspector. Radius changes
+the size of the explosion, Grain sets the size of the sparks, Swirl adds
+turbulence and Decay stretches the lifetime. Choose a color for the plasma.
+The hot embers keep their gold highlights. Stronger notes launch brighter,
+wider bursts. MIDI pitch also changes the launch position.
+
+The instrument renders the strongest 18 overlapping bursts. Scrubbing and
+export reconstruct the particles from the score. Record your live taps if
+you want them in the movie. The effect includes flashes of light.
+
+MIDI REGIONS
+
+Use the green MIDI regions in Tracks. The piano roll below still edits notes.
+Existing music starts with a block for each run of bars containing notes.
+New notes in an empty bar create a block automatically. ⌘-click or
+double-click a blank spot on an editable track to create an empty region.
+
+• Drag from blank space, including the margin past End, across the blocks
+  you want. The box selects each whole region it touches. Hold near an
+  edge to scroll. Shift-drag adds regions and can start on a block.
+  Shift-click a block to toggle it. Escape cancels a box or clears a selection.
+• Drag any selected body to move the group together. Option-drag copies
+  the group. The notes keep their spacing and copies are independent.
+  Delete removes all selected regions. One ⌘Z undoes the entire edit.
+
+• Drag the body of a block to move it. Drag vertically to change tracks.
+  The destination plays the notes with its own sound and visual settings.
+  Track automation stays on its original lane.
+• Hold Option while dragging for an independent copy. A drop snaps to
+  nearby free space. Existing regions are never overwritten.
+• Drag the lower-right grip to resize a region. A plain region gains blank
+  space. A loop keeps its original cycle. Dragging left stops at the last
+  note or the source of a loop. Dragging right stops at the next block.
+  Select several regions to resize them by the same amount in one edit.
+• In Piano, the green Regions strip sits just above the notes. Drag its
+  right grip or the vertical boundary below it to resize. A note takes
+  priority where its end coincides with a boundary. The strip follows
+  Piano zoom. Click a block there to select it, move it, Option-drag it to
+  copy, or press Delete to remove it. Click a single block to focus it
+  after clearing an existing multi-selection with Escape.
+• Drag the circular arrow at the top right to loop. Drag left to shorten
+  the repeats. Double-click the arrow to remove all repeats. A loop stops
+  at the next region. Hold near the edge for horizontal scrolling.
+• Edit notes in any repetition in Piano. Every linked repetition follows.
+  Right-click → Make Repeats Independent separates them for individual edits.
+• Right-click → Split Region Here cuts a phrase at the pointer. ⇧⌘K splits
+  at the playhead. Splitting a loop makes its repetitions independent.
+• Select a region and press Delete to remove it. Esc cancels a drag.
+  ⌘Z undoes a move, copy, loop or split. Double-click the body to show Piano.
+
+Saving retains the regions and links. Open projects with regions in 2.7
+or later. Older versions do not understand linked loops. MIDI and movie
+exports include every repetition. Pasting or deleting a bar within a loop
+writes out its repeated notes so unrelated bars retain their music.
+
+EXTEND THE TIMELINE
+
+Drag the gold End marker in either ruler. Hold near the edge to keep
+scrolling, then release to set the new length. Double-click End to type
+a bar count. The bars menu to the left of the ruler adds 1, 4, 8, 16 or
+32 bars. The + Bar button adds one bar, or four with Shift.
+
+Fit leaves a fifth of each expandable grid beyond End. ⌘-click a MIDI
+lane there to add a blank region and extend the song in one edit. In the piano roll, draw, move or
+stretch notes there and the project grows with the edit. ⌘Z undoes the
+note and its extension together. During recording with Loop off, the grid
+adds a bar as the playhead approaches the end. Loop on repeats the song.
+
+Drag End left to remove unused trailing bars. It stops before existing
+notes, automation and backing audio. Edit → Delete Bar removes a specific
+bar and its contents. Ordinary projects support 512 bars. The bundled
+Confluence Rush score retains its exact movie duration.
+
+SEE THE WHOLE SONG
+
+• Click Fit Song to see every bar. G expands the timeline to fill the
+  window. G again restores the stage. All lanes share the same bar and time
+  ruler. The waveform stays at the top while you scroll vertically.
+• Click a lane to select and seek. Drag the ruler to scrub. Double-click any
+  lane to open its full piano roll if it was hidden.
+• Each pane has its own scrollbars and zoom. Pinch over either grid to zoom
+  time. The arrows in the toolbars toggle playhead follow in each pane.
+  Panning turns follow off in the pane you move.
+
+LIVE PREVIEW
+
+The editor prioritizes scrolling and editing. The stage renders separately
+and follows the audio clock. When the GPU is busy, the preview skips stale
+frames. Its resolution follows the displayed size and can step down during
+navigation. Under load the moving pane can draw at 1× and the preview can
+drop to 30 fps. Retina detail returns when motion ends. F and the detached
+stage use 1080 × 1080. Movie export keeps
+full resolution, including water reflections and particle lighting.
+
+RESIZE AND NAVIGATE
+
+Drag the divider above Piano to move the grid with its header. The top
+pitch and the heights of notes, keys and track lanes stay fixed. Dragging
+up reveals more pitches at the bottom. Beyond MIDI 0 the space stays empty.
+Use Option-scroll vertically to zoom or Fit MIDI to frame the notes again.
+
+Drag the bottom edge of the stage, the divider above Piano Roll, or the
+inside edge of either sidebar. Double-click a divider to reset it. Drag
+the corners of the main window to resize it. On short screens, use Master
+in the inspector to switch between track controls and the master mix.
+
+⇧⌘J opens or hides a separate resizable stage window. You can move it
+to another screen and expand Tracks with G in the main window.
+
+Double-click a MIDI lane, click Piano, or press ⌘P to show the piano roll
+under the arrangement. Double-click a region to frame it in Piano. Tracks
+and Piano share the playhead. Fit MIDI or 0 fits the notes and occupied bars
+in Piano. Fit Song resets Tracks. Scroll down over the Piano header or keep
+scrolling down past the lowest pitch to close the roll. You can also drag the
+divider down to the bottom. Press Tab to reopen.
+Hold Option and scroll vertically to change track height. Fit Song resets it.
+The older single-bar grid is optional under View → Single Bar Editor.
+Press Tab or click Piano there to get back to the full roll.
+
+    Scroll up or down       Move through tracks or pitches under the pointer
+    Scroll sideways         Move through time
+    Shift + scroll          Move through time with a mouse wheel
+    Option + scroll ↔       Zoom time around the pointer
+    Option + scroll ↕       Zoom track heights or pitch rows
+    Option + diagonal       Zoom both axes together
+    Shift + Option + wheel  Zoom time with a vertical mouse wheel
+    Command + scroll        Zoom track heights or pitch rows
+    Pinch                   Zoom time
+    Time / Pitch − and +    Adjust either axis
+    Drag right scrollbar    Move through tracks or pitches
+    Drag bar ruler          Move the playhead
+
+The MIDI grid control sits left of the Piano bar ruler. It sets the length of
+a new note and the step used to move and resize notes. Choose from 1/4 to 1/64,
+straight or triplet (T). The grid applies to every track and is remembered.
+
+    + or ⌘1                 Finer grid
+    − or ⌘2                 Coarser grid
+    ⌘3                      Triplets on or off
+    Click the value         Choose any grid
+
+Grid lines thin out when they get crowded. Notes still snap to the chosen
+grid, so zoom in on time to see every line. Existing notes stay where they are.
+
+In Piano, blue and teal indicate soft notes. Green, yellow, orange and red
+show increasing velocity. The line inside a note shows how hard it was
+played. Shift-drag up or down to change velocity. Use the Velocity button
+to switch to track color on wide windows.
+
+Click a note to select it, hear it and see its hit on the stage while stopped.
+Moving or copying a note plays the hit again where it lands. Selected notes
+turn white.
+Select is the default. PLAY THE SELECTED TRACK    /    ⌘K
+
+Press ⌘K or choose View → Show / Hide Musical Typing. Move or resize the
+floating keyboard, then click any instrument track in the main window.
+Play chords with your computer keyboard or drag across the piano keys.
+The window shows the selected track, sound and pitches you are holding.
+Helix and Lattice show the effect assigned to each key and stay silent.
+For Seismic, choose Synth to hear bass or MIDI to play the water silently.
+
+White keys     A S D F G H J K L ; '
+Black keys     W E   T Y U   O P
+Z / X          Lower / raise the octave for the selected track
+C / V          Lower / raise velocity. Hold Shift for a softer touch.
+Tab            Toggle sustain. Press again to release sustained notes.
+R              Start or finish recording to the selected track
+Space          Play / pause
+⌘K             Close the keyboard and restore regular pad shortcuts
+
+While Musical Typing is open, use ⌘F for performance mode and ⌘P for
+the piano roll. Close it to use the pad shortcuts described below.
+Split Region at Playhead has moved to ⇧⌘K.
+
+PLAY THE MIRROR STAGE
+
+Press Space to play Lattice. Press F for fullscreen. To try the effects
+yourself, pause, hold C for wireframe globes, add V to fold them into a
+radial pattern, and tap W for a halo. Release and try B + Q for a rainbow
+tunnel. The Vault, Globes and Portal buttons change the starting geometry.
+
+Choose File → Load Helix · Stacked Shapes for a second silent performance.
+Hold C and the period key for gold petals. Try M + Q for three iridescent
+spirals, then V + N for rippling twins. Try Silk, Petals or Facets as a base.
+Both eight-bar demos use editable MIDI notes. They contain bright flashes.
+
+TO ADD A VISUAL PART TO YOUR OWN PROJECT
+
+Choose File → Add Lattice Visual Track (⇧⌘Y) or Add Helix Visual Track
+(⇧⌘U). Both instruments are silent. Other tracks and backing audio keep
+playing. To use existing notes, click the lane, choose Selected above the
+library and click Lattice or Helix. This silences that lane's sound.
+
+Click and hold a pad, play a MIDI keyboard, or use the computer keys below.
+Play several together. Velocity sets strength. Hold to sustain a change,
+or tap for an accent. Shift gives a softer touch on the computer keys.
+R starts recording. Press R again to finish. ⌘S saves your notes and map.
+
+Key   MIDI    Note    Lattice       Helix
+ Z     60      C4     Strike        Pulse
+ X     61      C♯4    Rotate        Twist
+ C     62      D4     Globes        Petals
+ V     63      D♯4    Radial        Twin
+ B     64      E4     Portal        Fold
+ N     65      F4     Bend          Ripple
+ M     66      F♯4    Tiles         Trio
+ ,     67      G4     Crystal       Hexagon
+ .     68      G♯4    Gold          Ember
+ /     69      A4     UV            Glacier
+ Q     70      A♯4    Rainbow       Spectrum
+ W     71      B4     Halo          Rim light
+
+Click an effect name left of the piano keys to reassign that row. Map rows
+→ All MIDI rows reaches every pitch from 0 to 127. The initial map repeats
+each octave. Each change affects only that pitch on that track. Use Off to
+ignore a row. Map rows → Reset row assignments restores this track's defaults.
+The piano keys audition the effects. ⌘-drag on the grid to draw a long note.
+
+Several tracks of the same instrument control one shared scene. A stronger
+hit wins when two notes drive the same effect. Lattice and Helix draw over
+each other. Use Intensity to balance the two. Use Depth for sensitivity,
+Width for line or ribbon thickness, Speed for motion and Spacing for spread.
+Both demos use the square Cabin stage. They render live on the Mac GPU.
+
+EDIT THE TIMELINE
+
+Drag from empty space to select notes in a box.
+Shift-drag from blank space to add more. ⌘-click an existing note to toggle
+its selection. ⌘A selects the entire MIDI lane.
+⌘-click empty space to write a note one grid step long, or ⌘-drag right to write a longer
+note. For repeated entry, click Draw. Click Select to return to the default.
+Delete or Forward Delete removes selected notes. Escape clears selection.
+Drag the body of any selected note to move the group. Option-drag copies
+it with independent notes and selects the copies. Drag a note’s right edge
+to lengthen or shorten all selected notes by the same amount. Shift-drag
+vertically for velocity. Use ⌘Z to undo and ⇧⌘Z to redo.
+The selected region stays highlighted while editing its notes. Delete in
+the note grid removes only the selected notes, even if you press it twice.
+Select the region body in either pane to switch Delete back to regions.
+
+Sound chooses Keys, Glass, Pad, Bass or Visual only. New and imported MIDI
+parts play Keys by default, including older visual lanes without a saved
+sound. Set Visual only to silence a part while retaining its picture.
+Seismic uses its own Synth, MIDI and Audio choices. Choose Synth to hear
+notes. In Audio mode it follows the backing instead of playing notes.
+
+⌘S saves your project, including note edits and sound choices. Choosing
+File → Export MIDI Notes writes the MIDI lanes, including the drums on
+channel 10, and project tempo. Audio, automation and visual settings stay
+in Cabin. The kit uses MIDI keys 36, 38 and 42 as its original tuning.
+External drum machines may assign different sounds to transposed notes. Imported files stay unchanged. MIDI edits change the
+synthesized layer and exported movie audio. A separate audio recording
+remains a stereo recording.
+
+STACKS AND AUTOMATION
+
+Open File → Load Afterglow for two stacks and a height curve over 16 bars.
+Shift-click track names and choose + Stack or ⌘G. You can also drag one track
+name onto another to group them. Drop onto a folder to nest, or near a row
+edge to reorder. Drag a folder to move all its tracks. Double-click its name
+to rename it. Right-click for Move Out of Stack or Ungroup Stack.
+
+Click the folder to collapse it. The summary row still shows its children’s
+activity, and they keep playing. M and S on a folder apply to all descendants.
+Stacks control visuals, drums and MIDI synths. Backing audio stays
+independent. Save in 2.16 to retain folders, routing and curves.
+
+Click the chevron beside a track for height automation. Right-click a track
+name for Weight, Bounce and Travel curves. Draw directly in the child row,
+or Shift-drag to erase. These multiply the inspector values from zero to
+double. For Supernova the lanes control Radius, Grain, Swirl and Decay in
+that order. Auto toggles automation rows without closing the piano roll.
+
+PLAY AN INDEPENDENT MIDI PART
+
+Choose File → Load Glass Garden · MIDI Demo to hear a four-bar loop with two
+independent visual parts above the drum pattern. Click Tracks for an overview.
+Double-click Aurora or Sparks to edit its piano roll. Toggle M and S to check each
+layer. Each part plays its own notes alongside the drums.
+
+1. Click + Track or press ⌘T. Choose an instrument on the left. Selected
+   changes only this track. All tracks assigns the instrument to every lane.
+   Choose a sound in the piano roll and adjust its level in the inspector.
+   Auto shows height automation. The trash icon removes the selected MIDI
+   track. ⌘Z restores it.
+2. ⌘-click an empty cell to add a note. ⌘-drag right for a longer note.
+   Stack notes vertically to play chords. Drag a block to move it or drag its
+   right edge to resize it. Shift-drag up or down to adjust velocity. Option-drag
+   to copy. Select and press Delete to erase. Use the Pitch controls to change row height. Scroll over the
+   piano roll for finer changes. Scroll over track names or use the arrows
+   above the track list to reach hidden tracks.
+3. Play Z X C V B N M or click a piano key. The keyboard begins at the lowest
+   visible pitch. Press R to record. Live MIDI parts preserve their onset times,
+   velocity and held lengths. A S D still select and play the three drums.
+4. Right-click a MIDI track → Rename & MIDI Input to choose its channel.
+   Selected listens on any channel while that track is selected. A numbered
+   input always listens to that channel. Several matching lanes can record the
+   same performance. The first three tracks default to Drum pads for
+   unmatched input. Pick Selected or a channel on a drum lane to record
+   tuned notes from a controller.
+5. ⌘S saves the notes, source metadata, input, instruments and controls in the
+   project. Cabin Studio 2.16 reads previous .cabin projects. It saves projects with
+   region edits in document version 4. Use ⇧⌘S to keep a separate copy
+   for 2.4 or earlier.
+
+Drop a .mid or .midi file on the editor, or choose ⌘I. Notes start relative to
+bar 1. Each source track and channel becomes its own visual track. Import keeps
+the current backing audio, tempo and existing notes. A fresh empty project
+uses the file’s starting tempo when available. Notes retain beat positions,
+lengths, velocities and simultaneous pitches. Controller changes, sustain
+pedal messages and tempo maps are omitted. The grid stays in 4/4. Switch to
+Tracks for an overview if imported pitches are outside the current piano view.
+
+AUTOMATIC TEMPO
+
+Drop audio on any project. The app estimates the pulse from the first three
+minutes and changes the project BPM to match, even if you had set it by hand.
+Undo restores the old BPM and removes the new audio. A fresh pattern is also
+extended to cover the track and its Kit fader drops to zero. Audio plays at its
+original speed. A file under four seconds, a very quiet signal or an uncertain
+pulse may yield no estimate. The current tempo then stays in place.
+
+The badge next to the waveform shows the estimate. The top BPM display shows
+the active grid. In an edited or opened project, your notes keep their beat
+positions and follow the new BPM. If you change the BPM later, click the badge
+to apply the estimate again. Click the top BPM menu
+for half tempo, double tempo, a typed override or another analysis. File →
+Detect Audio Tempo also reruns detection. The meter can be ambiguous with
+syncopation and changing tempos. Listen against the grid and pick the pulse
+you want. Changes to BPM preserve existing bars, so a slower grid can leave
+bars after the audio ends. Edit → Delete Bar removes a selected bar.
+
+HEAR THE NEXT HIT
+
+In Rush, the gap between hits shapes each arc. A long gap lets it grow. Each
+voice has its own acceleration and snaps closed at the center as the crossing
+at the outside leaves the stage. Try deleting every other mint step and watch
+the curve change before the next hit. Add a step just ahead of the snare.
+
+PLAY THE LIBRARY
+
+1   Confluence Rush    Four mirrored arms of tapered, shaded tubes
+2   Sine Stack         Interlaced ribbons sharing a horizontal axis
+3   Orrery             Five rotating paths with moving satellites
+4   Clover             Petals that close and open with the rhythm
+5   Starfall           Points spiraling toward the viewer
+6   Prism              A family of nested perspective cubes
+7   Supernova          Metal particles, volumetric gas and glowing trails
+8   Eventide           Reflecting lake, solar flares and water impacts
+9   Seismic            Bass synth, MIDI and audio-reactive water
+FX  Helix              Stacked ribbons, petals and spirals
+FX  Lattice            Mirror vaults, wireframe globes and radial portals
+FX  Rosette            Gear-and-pen drawings played from a drum kit
+FX  Loom               String art that retracts and turns on the beat
+
+All tracks swaps the whole instrument. Choose Selected and click a lane name
+to change just one voice. For a layered scene, keep Rush on Kick, put Clover on
+Snare, then Starfall on Hi-hat. Add a little Glow. Click a color to recolor that
+voice. Height sets amplitude, Weight changes thickness, Bounce shapes motion,
+Travel controls how far it opens, and Level trims pad sound. Spin rotates the
+stage and zooms to fill the square.
+
+WRITE A PART
+
+• The piano roll supports every instrument lane. M mutes a lane and S
+  solos it. The backing mix is a separate stereo track. If you choose
+  View → Single Bar Editor on a drum track you can paint or erase steps.
+  Erasing a step there removes all notes beginning in its sixteenth.
+• Click Auto. Draw height multipliers on the selected lane, from zero at
+  the bottom to double at the top. Shift erases points. The line interpolates
+  across bars and holds its first and last values beyond the end points.
+• Drag the arrangement strip to scrub. Drag the beat ruler for finer positioning.
+  The display reads bar, beat, sixteenth. Click BPM for options.
+• Use Edit → Append Bar for a new bar or ⌘D to duplicate the current bar at the end. Copy and
+  paste whole bars with ⌘C and ⌘V. Use ⌘[ or ⌘] to rotate the current voice
+  one step within the bar. Edit → Clear Selected Lane in Bar removes
+  the notes beginning in that bar. Edit → Delete Bar removes a bar and closes the gap.
+• Use the pattern name above the grid for four starting rhythms, the song or
+  a blank session. The song has a fixed 159-bar grid ending partway through
+  the last bar, with the original tail and fade. To return to its original state,
+  reload Confluence Rush from File.
+
+BRING YOUR OWN MUSIC
+
+Import audio with ⌘I or drag it in. Playback starts at the beginning of the
+file. Pattern timelines support up to 512 bars. The original mapped song has
+a fixed end. If audio is longer than the timeline, only the portion inside it
+plays. Audio is decoded into RAM. Files must be shorter than 30 minutes.
+
+File → Map Attacks from Audio estimates low, mid and high transients and
+replaces the three drum patterns. Added MIDI tracks stay intact. This action
+is separate from tempo detection. Use ⌘Z to undo it.
+
+On the drum lanes, MIDI notes 35/36 play Kick, 37–40 play Snare and
+42/44/46/49/51 play Hi-hat. Other pitches cycle through the three voices.
+
+ALL YOUR PROJECTS
+
+Click the Cabin logo to see every saved project as a picture of its own
+visuals, newest first. Point at one to watch it move silently. Click it to open
+it. Click the logo again or press Esc to go back to where you were. Playback
+pauses while the projects are showing.
+Projects saved directly in Documents or Downloads appear by themselves.
+Projects kept anywhere else appear once you have opened or saved them.
+
+SAVE AND PERFORM
+
+⌘S saves a .cabin project. ⇧⌘S saves a copy. For imported audio the project
+stores the absolute file path, so keep the recording in place. The supplied
+song uses the built-in audio. Save changes before quitting.
+⌘E renders the entire arrangement once to an MP4 with 1080 × 1080 H.264 video
+at 60 fps. With only Helix or Lattice active and no backing file, the MP4
+contains video alone. Other projects include stereo AAC audio.
+The renderer takes a snapshot at the start.
+Live taps must be recorded to appear in the movie. Click the progress button
+to cancel. Export needs free disk space, roughly 120 MB per minute or 240 MB for the Metal instruments.
+
+Space   Play / pause              Enter   Return to start
+Esc     Stop and rewind           L       Loop the arrangement
+← / →   Move one step             [ / ]   Previous / next bar
+F       Fullscreen stage          ⌘/      Open this guide
+⌘Z      Undo                      ⇧⌘Z     Redo
+
+This personal build includes your song. Keep the application and source
+archive private if you do not want to share the recording.

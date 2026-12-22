@@ -1,0 +1,17 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export MACOSX_DEPLOYMENT_TARGET=14.0
+export CLANG_MODULE_CACHE_PATH="$PWD/build/Modules"
+app="build/Cabin Studio 2.17.app"
+mkdir -p "$app/Contents/"{MacOS,Resources}
+for name in Rush Mixer Tempo Spectrum Film; do
+  if [[ ! -f build/$name.o || Sources/$name.cpp -nt build/$name.o || Sources/Bridge.h -nt build/$name.o ]]; then
+    clang++ -O3 -std=c++17 -c Sources/$name.cpp -o build/$name.o
+  fi
+done
+cp -X Resources/* "$app/Contents/Resources/"
+cp -X Info.plist "$app/Contents/"
+swiftc -swift-version 5 ${FLAGS:--O -whole-module-optimization} -import-objc-header Sources/Bridge.h Sources/*.swift build/{Rush,Mixer,Tempo,Spectrum,Film}.o -lc++ -o "$app/Contents/MacOS/CabinStudio"
+xattr -cr "$app"
+codesign --force --sign - "$app"
