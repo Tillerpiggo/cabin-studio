@@ -53,7 +53,7 @@ extension Editor {
             if option==0 {q.tracks[r].loomPlay=value}else if option==1 {q.tracks[r].loomInner=value}else{q.tracks[r].loomTurn=value}
         }
     }
-    func mapMenu(_ point:P) {
+    func mapMenu(_ point:P,_ view:NSView?=nil) {
         let menu=NSMenu()
         let lane=p.tracks[selected]
         func add(_ key:Int,_ group:NSMenu) {
@@ -62,7 +62,7 @@ extension Editor {
             let item=group.addItem(withTitle:label,action:nil,keyEquivalent:"")
             item.submenu=effectMenu(key)
         }
-        menu.addItem(withTitle:lane.drumPads ? "Live pads  ·  General MIDI drums":"Live pads  ·  MIDI 60–71",action:nil,keyEquivalent:"")
+        menu.addItem(withTitle:lane.drumPads ? "Live pads  ·  General MIDI drums":"Live pads  ·  MIDI \(lane.padKey(0))–\(lane.padKey(11))",action:nil,keyEquivalent:"")
         for i in 0..<12 {add(lane.padKey(i),menu)}
         menu.addItem(.separator())
         let item=menu.addItem(withTitle:"All MIDI rows",action:nil,keyEquivalent:"")
@@ -76,7 +76,7 @@ extension Editor {
         }
         let reset=menu.addItem(withTitle:"Reset row assignments",action:#selector(resetEffects(_:)),keyEquivalent:"")
         reset.target=self
-        menu.popUp(positioning:nil,at:point,in:self)
+        menu.popUp(positioning:nil,at:view.map{$0.convert(point,from:nil)} ?? point,in:view ?? self)
     }
 
     func helixPads(_ rect:R,_ stage:R) {

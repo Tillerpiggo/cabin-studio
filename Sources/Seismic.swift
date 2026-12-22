@@ -118,7 +118,7 @@ extension Scene {
         var out=[BassNote]()
         for (r,tr) in project.tracks.enumerated() where tr.patch>=0 && project.enabled(r) {
             func add(_ pitch:Int,_ t:Double,_ d:Double,_ v:Double){
-                if t<project.length {out.append(BassNote(t:t,d:d,frequency:Float(hertz(pitch)),level:Float(v*tr.volume),patch:Int32(tr.patch)))}
+                if t<project.length {out.append(BassNote(t:t,d:d,frequency:Float(hertz(pitch)),level:Float(v*tr.level(t)),patch:Int32(tr.patch),pan:Float(tr.pan ?? 0)))}
             }
             if let part=tr.midi {
                 for e in part.notes where !ignore.contains(e.id) {add(e.pitch,e.start,e.duration,e.velocity)}

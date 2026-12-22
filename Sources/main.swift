@@ -28,6 +28,18 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         app.addItem(withTitle:"Quit Cabin Studio",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
         add(file,"New Project","n"){e.replace(Project(name:"Untitled"))}
         add(file,"Open…","o"){e.open()}
+        let recent=NSMenuItem(title:"Open Recent",action:nil,keyEquivalent:"");file.addItem(recent)
+        let list=NSMenu();recent.submenu=list
+        e.recentChanged={ [weak self] in
+            guard let self else{return}
+            list.removeAllItems()
+            for path in UserDefaults.standard.stringArray(forKey:"RecentProjects") ?? [] where FileManager.default.fileExists(atPath:path) {
+                add(list,(path as NSString).lastPathComponent){e.load(URL(fileURLWithPath:path))}
+            }
+            if list.items.isEmpty {list.addItem(withTitle:"No Recent Projects",action:nil,keyEquivalent:"")}
+            _=self
+        }
+        e.recentChanged?()
         add(file,"Save","s"){e.save()}
         add(file,"Save As…","S"){e.save(true)}
         file.addItem(.separator())
@@ -37,7 +49,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         add(file,"Add Lattice Visual Track","Y"){e.addHelix(latticeID)}
         add(file,"Add Helix Visual Track","U"){e.addHelix()}
         add(file,"Add Seismic Bass Track","b"){e.addSeismic()}
-        add(file,"Add MIDI Track","t"){e.addPart()}
+        file.addItem(.separator())
         add(file,"Detect Audio Tempo…"){e.reanalyze()}
         add(file,"Import Audio or MIDI…","i"){e.open(true)}
         add(file,"Map Attacks from Audio…"){e.analyze()}
@@ -46,6 +58,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         file.addItem(.separator())
         for i in 0..<4 {add(file,"Load "+Project.beat(i).name){e.replace(.beat(i))}}
         add(file,"Load Rift · Drum-Played Damage"){e.replace(.riftDemo())}
+        add(file,"Load Afterimage · Effects Rack"){e.replace(.fxDemo())}
         add(file,"Load Loom · Drum-Played Thread"){e.replace(.loomDemo())}
         add(file,"Load Rosette · Drum-Played Ink"){e.replace(.rosetteDemo())}
         add(file,"Load Lattice · Mirror Stage"){e.replace(.latticeDemo())}
@@ -59,22 +72,43 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         add(edit,"Undo","z"){e.restore()}
         add(edit,"Redo","Z"){e.restore(true)}
         edit.addItem(.separator())
-        add(edit,"Select All MIDI Notes","a"){e.selectAllNotes()}
+        // While a name is being typed, the usual text commands apply to it.
+        func typed(_ s:Selector)->Bool {
+            guard let t=NSApp.keyWindow?.firstResponder as? NSText else{return false}
+            return NSApp.sendAction(s,to:t,from:nil)
+        }
+        add(edit,"Cut","x"){if !typed(#selector(NSText.cut(_:))) {e.cutItems()}}
+        add(edit,"Copy","c"){if !typed(#selector(NSText.copy(_:))) {e.copyItems()}}
+        add(edit,"Paste at Playhead","v"){if !typed(#selector(NSText.paste(_:))) {e.pasteItems()}}
+        add(edit,"Duplicate","d"){e.duplicateItems()}
+        add(edit,"Select All MIDI Notes","a"){if !typed(#selector(NSText.selectAll(_:))) {e.selectAllNotes()}}
         add(edit,"Delete Selected Notes or Regions"){e.deleteNotes()}
-        add(edit,"MIDI Track Settings…"){e.settings()}
-        add(edit,"Delete MIDI Track"){e.removePart()}
-        add(edit,"Group Selected Tracks","g"){e.newStack()}
+        add(edit,"Quantize to Grid","u"){e.quantize()}
         add(edit,"Split Region at Playhead","K"){e.splitAtHead()}
-        add(edit,"Copy Bar","c"){e.copyBar()}
-        add(edit,"Paste Bar","v"){e.pasteBar()}
+        edit.addItem(.separator())
+        add(edit,"Copy Bar"){e.copyBar()}
+        add(edit,"Paste Bar"){e.pasteBar()}
         add(edit,"Rotate Voice Left","["){e.nudge(-1)}
         add(edit,"Rotate Voice Right","]"){e.nudge(1)}
         add(edit,"Delete Bar"){e.deleteBar()}
-        add(edit,"Duplicate Bar","d"){e.addBar(true)}
+        add(edit,"Duplicate Bar"){e.addBar(true)}
         add(edit,"Set Project Length…"){e.setLength()}
         add(edit,"Append Bar"){e.addBar(false)}
         add(edit,"Clear Selected Lane in Bar"){e.clearBar()}
+        let lanes=group("Track")
+        add(lanes,"New MIDI Track","t"){e.addPart()}
+        add(lanes,"Duplicate Track"){e.duplicateTrack(e.selected)}
+        add(lanes,"Rename Track"){e.renameInline(e.selected)}
+        add(lanes,"MIDI Input…"){e.settings()}
+        add(lanes,"Delete Track"){e.removePart()}
+        add(lanes,"Group Selected Tracks","g"){e.newStack()}
+        lanes.addItem(.separator())
+        for (i,k) in fxKinds.enumerated() {add(lanes,"Insert "+k.name){e.addEffect(i,on:e.selected)}}
+        lanes.addItem(.separator())
+        add(lanes,"Open Device Window","E"){e.openPlugin(e.selected)}
         let tracks=group("View")
+        add(tracks,"Show / Hide Mixer","X"){e.toggleMixer()}
+        add(tracks,"Show / Hide Velocity Lane"){e.velocityLane.toggle();e.invalidate()}
         add(tracks,"Show / Hide Musical Typing","k"){e.toggleTyping()}
         add(tracks,"Fit Entire Song"){e.fitSong()}
         add(tracks,"Fit MIDI or Song","0"){if e.docked {e.fitPart()}else{e.fitSong()}}
@@ -92,6 +126,14 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         add(view,"Record Notes"){e.arm()}
         add(view,"Loop"){e.toggleLoop()}
         add(view,"Remove Loop Area"){e.clearLoopArea()}
+        add(view,"Loop Selected Regions"){e.cycleSelection()}
+        add(view,"Metronome"){e.toggleClick()}
+        add(view,"Count-in Before Recording"){e.toggleCountIn()}
+        add(view,"Tap Tempo"){e.tapTempo()}
+        add(view,"Add Marker at Playhead","'"){e.addMarker(e.pos)}
+        add(view,"Next Marker"){e.jumpMarker(1)}
+        add(view,"Previous Marker"){e.jumpMarker(-1)}
+        add(view,"All Notes Off","."){e.panic()}
         add(view,"Performance Mode","f"){e.togglePerformance()}
         add(help,"Studio Guide","/"){
             if let url=Bundle.main.url(forResource:"Guide",withExtension:"txt") {NSWorkspace.shared.open(url)}
@@ -150,7 +192,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         }
     }
     func windowDidResignKey(_ sender:Notification){editor.typing?.reset();if !editor.held.isEmpty {editor.release()}}
-    func windowWillClose(_ sender:Notification){editor.typingPanel?.close()}
+    func windowWillClose(_ sender:Notification){editor.typingPanel?.close();editor.mixerPanel?.close();for panel in editor.plugins.values {panel.close()}}
     func windowDidExitFullScreen(_ notification:Notification){editor.perform=false;editor.invalidate()}
     func windowShouldClose(_ sender:NSWindow)->Bool{quitOK()}
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{!CommandLine.arguments.contains("--screens")}
@@ -166,6 +208,12 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         }
         return editor.dismissOK()
     }
+}
+if CommandLine.arguments.contains("--fx-check"){
+    do {try fxChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
+}
+if CommandLine.arguments.contains("--fx-sheets"){
+    do {try fxSheets();exit(0)}catch{print(error);exit(1)}
 }
 if CommandLine.arguments.contains("--rosette-check"){
     do{try checkRosette();exit(0)}catch{print(error);exit(1)}

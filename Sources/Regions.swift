@@ -296,15 +296,15 @@ extension Editor {
     func regionBand(_ h:Double)->Double {h>=30 ? (h>=48 ? 16:13):0}
     func drawPhrase(_ r:Int,_ c:MIDIRegion,_ rect:R,_ ghost:Bool=false){
         let active=regionKeys.contains(RegionKey(r,c))
-        let enabled=p.enabled(r)
-        let tint=ghost && regionDrag?.valid==false ? red:enabled ? (active ? 0xadf28b:0x63cb69):0x6b7775
+        let enabled=p.enabled(r),tone=tones[p.tracks[r].color]
+        let tint=ghost && regionDrag?.valid==false ? red:enabled ? (active ? mix(tone,white,0.30):mix(tone,ground,0.16)):0x6b7079
         let ctx=NSGraphicsContext.current!.cgContext
         ctx.saveGState();defer{ctx.restoreGState()}
         ctx.clip(to:rect)
         box(rect,tint,4,ghost ? 0.63:enabled ? 1:0.78)
         let band=regionBand(rect.height)
         if band>0 {
-            box(R(x:rect.minX,y:rect.minY,width:rect.width,height:band),active ? 0xd5ffa1:enabled ? 0x26743e:0x484f53,2)
+            box(R(x:rect.minX,y:rect.minY,width:rect.width,height:band),active ? mix(tone,white,0.62):enabled ? mix(tone,ground,0.62):0x484c55,2)
         }
         if c.repeats {
             let step=c.cycle*beatScale
@@ -321,7 +321,7 @@ extension Editor {
             let label=max(rect.minX,ghost ? timelineX:0)
             let limit=min(180,rect.maxX-label-33)
             if limit>30 {
-                box(R(x:label+6,y:Double(rect.minY)+band/2-3,width:6,height:6),tones[p.tracks[r].color],3)
+                box(R(x:label+6,y:Double(rect.minY)+band/2-3,width:6,height:6),active ? ground:tone,3)
                 text(p.tracks[r].name,label+17,rect.minY+band/2,band>14 ? 11:10,active ? ground:white,.semibold,0,false,limit)
             }
         }
@@ -334,7 +334,7 @@ extension Editor {
         for c in regionRows[r] where c.start<viewStart+visibleBeats && c.end>viewStart {
             let rect=regionRect(c,lane)
             let hover=hot(rect)
-            if regionKeys.contains(RegionKey(r,c)) {outline(rect,0xf2ffd9,4,1,1.6)}
+            if regionKeys.contains(RegionKey(r,c)) {outline(rect,white,4,1,1.6)}
             else if hover {outline(rect,white,4,0.88,1)}
             let target=rect.intersection(lane)
             zone(target,"Drag region to move · ⌥ drag to copy · Shift-drag to box-select · Right-click to split"){pt,first in
@@ -343,9 +343,9 @@ extension Editor {
             if rect.maxX<=lane.maxX+1 && rect.width>=7 {
                 let w=min(23,max(6,rect.width*0.42))
                 let handle=R(x:rect.maxX-w,y:rect.minY,width:w,height:min(16,rect.height*0.5))
-                let tint=0xe3ffdb
+                let tint=white
                 let grab=hot(handle)
-                box(handle,grab ? white:0x122d1c,3,grab ? 1:0.62)
+                box(handle,grab ? white:mix(tones[p.tracks[r].color],ground,0.80),3,grab ? 1:0.62)
                 if w>=14 {symbol("arrow.clockwise",handle.midX,handle.midY,10,grab ? ground:tint)}
                 else {box(R(x:handle.midX-1,y:handle.minY+3,width:2,height:handle.height-6),tint,1)}
                 let grip=R(x:rect.maxX-w,y:rect.midY,width:w,height:rect.height/2)

@@ -6,8 +6,8 @@ extern "C" {
 #endif
 typedef struct { int r; float t,d,peak,w; } E;
 typedef struct { float drive, gap, red,green,blue; } Style;
-typedef struct { double t; int row; float v; int tune; float duration; } Note;
-typedef struct {double t,d; float frequency,level; int patch;} BassNote;
+typedef struct { double t; int row; float v; int tune; float duration,pan; } Note;
+typedef struct {double t,d; float frequency,level; int patch; float pan;} BassNote;
 void setBass(void *p,const BassNote *notes,int count);
 void keyBass(void *p,unsigned long long token,float frequency,float level,float duration,int patch);
 void bassSpectrum(const float *pcm,int frames,double rate,float *out,int ticks);
@@ -24,6 +24,12 @@ void spinStage(const unsigned char *src,int stride,unsigned char *dst,int dstStr
 void *newMixer(void);
 void freeMixer(void *p);
 void updateMix(void *p,const Note *notes,int count,double bpm,double length,bool loop,float backing,float kit);
+void strikePan(void *p,int row,float velocity,int tune,float duration,float pan);
+void panBass(void *p,unsigned long long token,float pan);
+void setClick(void *p,bool on);
+void leadIn(void *p,double beats);
+double leadOf(void *p);
+void mixLevels(void *p,float *out);
 void soundtrack(void *p,const float *samples,int frames,double rate);
 void strikeTuned(void *p,int row,float velocity,int tune,float duration);
 void strike(void *p,int row,float velocity);

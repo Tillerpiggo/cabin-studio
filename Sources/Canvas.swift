@@ -42,6 +42,12 @@ extension Scene {
     }
     // Every instrument that draws, before the finishing passes.
     private func compose(_ time:Double,_ ctx:CGContext,live:[Double],midi:[UUID:[Pitch]],pads:[Int:[Pitch]]) {
+        if layers.isEmpty || !stackLayers(time,ctx,FXInput(live:live,midi:midi,pads:pads,clock:helixClock,audition:audition)) {
+            instrumentsOnly(time,ctx,live:live,midi:midi,pads:pads)
+        }
+    }
+    // Every instrument, before inserts, Rift and the master effects.
+    func instrumentsOnly(_ time:Double,_ ctx:CGContext,live:[Double],midi:[UUID:[Pitch]],pads:[Int:[Pitch]]) {
         let p=project,size=ctx.width,n=Double(size)
         let helix=visualData(helixID,time,midi,pads)
         let lattice=visualData(latticeID,time,midi,pads)
@@ -99,7 +105,7 @@ extension Scene {
         }
         let nova=p.tracks.contains(where:{$0.instrument==6})
         let waterData=p.tracks.contains(where:{$0.instrument==7 || $0.instrument==8}) ? water(time,live,midi,pads):nil
-        if ((helix==nil && lattice==nil && rosette==nil && loom==nil) || mixed) && (waterData==nil || !paths.isEmpty || Tide.engine==nil) {
+        if ((helix==nil && lattice==nil && rosette==nil && loom==nil) || mixed) && (waterData==nil || !paths.isEmpty || Tide.engine==nil) && !(bare && paths.isEmpty) {
             rush(ctx.data!.assumingMemoryBound(to:UInt8.self),Int32(size),Int32(ctx.bytesPerRow),paths,Int32(paths.count),Float(time),styles,p.score)
         }
         var sky=false

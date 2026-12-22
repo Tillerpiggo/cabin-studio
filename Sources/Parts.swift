@@ -99,10 +99,7 @@ extension Editor {
     }
     func removePart(){
         guard isPart else{return}
-        let r=selected
-        openControls=[];marked=[];edit{$0.tracks.remove(at:r);$0.prune()}
-        selectLane(min(r,p.tracks.count-1))
-        message("Removed MIDI track · ⌘Z to undo")
+        removeLane(selected)
     }
     func insert(_ file:Import)throws {
         guard file.end<=2048.00001, !p.score || file.end<=p.length+0.001 else{
@@ -170,13 +167,14 @@ extension Editor {
         strikes+=1
         let event=Pitch(id:strikeID(strikeSerial(r,pitch) ?? strikes),pitch:pitch,start:t,duration:0.25,velocity:v)
         typing?.needsDisplay=true
-        held.append(Held(lane:id,key:key,event:event,started:now,recorded:record && playing))
-        if record && playing {edit{$0.tracks[r].midi?.notes.append(event)}}
+        held.append(Held(lane:id,key:key,event:event,started:now,recorded:recording))
+        if recording {edit{$0.tracks[r].midi?.notes.append(event)}}
         if r<3 && p.enabled(r) {live[r]=now}
         if let voice=p.tracks[r].kitVoice,p.enabled(r) {
-            strikeTuned(audio.mixer,Int32(voice),Float(v*p.tracks[r].volume),Int32(pitch-drumRoots[r]),0.25)
+            strikePan(audio.mixer,Int32(voice),Float(v*p.tracks[r].volume),Int32(pitch-drumRoots[r]),0.25,Float(p.tracks[r].pan ?? 0))
         }else if p.tracks[r].patch>=0 && p.enabled(r) {
             keyBass(audio.mixer,bassToken(event.id),Float(hertz(pitch)),Float(v*p.tracks[r].volume),3600,Int32(p.tracks[r].patch))
+            panBass(audio.mixer,bassToken(event.id),Float(p.tracks[r].pan ?? 0))
         }
         invalidate()
     }

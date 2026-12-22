@@ -631,7 +631,15 @@ func riftUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     precondition(e.held.first?.event.pitch==36)
     e.release("helixPad");e.seek(16.5)
     // Both rows of options, the sliders, then undo.
-    for help in ["Hits leave damage","Outlines light up"] {let z=try zone(help);z.action(z.rect.origin,true)}
+    e.openPlugin(4)
+    guard let view=e.plugins[demo.tracks[4].midi!.id]?.view else{throw Problem("No Rift window")}
+    func paint(){let rep=view.bitmapImageRepForCachingDisplay(in:view.bounds)!;view.cacheDisplay(in:view.bounds,to:rep)}
+    for help in ["Hits leave damage","Outlines light up"] {
+        paint()
+        guard let z=view.zones.first(where:{$0.help.hasPrefix(help)}) else{throw Problem("No control: "+help)}
+        z.action(z.rect.origin,true)
+    }
+    for panel in e.plugins.values {panel.close()}
     precondition(e.p.tracks[4].riftBuilds && e.p.tracks[4].helixMode==1)
     try e.p.validate();try capture("RiftBuildUp")
     // Damage played by hand outlasts the usual six beats. A crash clears it.
@@ -646,6 +654,8 @@ func riftUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     e.choose(riftID)
     precondition(e.p.tracks.count==4 && e.p.tracks[3].instrument==riftID && e.p.tracks.prefix(3)==before.tracks.prefix(3) && e.selected==3)
     e.all=true;e.choose(riftID);precondition(e.p.tracks.count==4)
+    // It bends the finished picture, so it takes no inserts of its own.
+    e.addEffect(echoFX,on:3);precondition(e.p.tracks.count==4)
     e.arm();e.press(3,36,1,"a");e.release("a");e.press(3,49,0.8,"b");e.release("b");e.stop()
     precondition(e.p.tracks[3].midi!.notes.map(\.pitch)==[36,49] && e.scene.synthNotes([]).isEmpty)
     try e.p.validate()

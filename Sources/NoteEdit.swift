@@ -38,8 +38,8 @@ extension Editor {
             }else{q.tracks[r].midi?.sound=index == -2 ? nil:index}
         }
     }
-    func soundMenu(_ point:P){
-        if p.tracks[selected].visualFX {mapMenu(point);return}
+    func soundMenu(_ point:P,_ view:NSView?=nil){
+        if p.tracks[selected].visualFX {mapMenu(point,view);return}
         let menu=NSMenu()
         let track=p.tracks[selected]
         if selected<3 && track.instrument != 8 {
@@ -53,7 +53,7 @@ extension Editor {
             item.target=self;item.tag=i
             if track.kitVoice==nil && i==track.patch {item.state = .on}
         }
-        menu.popUp(positioning:nil,at:point,in:self)
+        menu.popUp(positioning:nil,at:view.map{$0.convert(point,from:nil)} ?? point,in:view ?? self)
     }
     @objc func pickSound(_ item:NSMenuItem){chooseSound(item.tag)}
     func listen(_ note:Pitch){
@@ -62,12 +62,13 @@ extension Editor {
         show(note)
         guard tr.sounding else{return}
         if let drum=tr.kitVoice {
-            strikeTuned(audio.mixer,Int32(drum),Float(note.velocity*tr.volume),Int32(note.pitch-drumRoots[drum]),Float(note.duration))
+            strikePan(audio.mixer,Int32(drum),Float(note.velocity*tr.volume),Int32(note.pitch-drumRoots[drum]),Float(note.duration),Float(tr.pan ?? 0))
             return
         }
         let token=bassToken(note.id)
         keyBass(audio.mixer,token,0,0,-1,0)
         keyBass(audio.mixer,token,Float(hertz(note.pitch)),Float(tr.volume*note.velocity),Float(clamp(note.duration*60/p.tempo,0.08,0.5)),Int32(tr.patch))
+        panBass(audio.mixer,token,Float(tr.pan ?? 0))
     }
     func selectAllNotes(){
         noteFocus=true

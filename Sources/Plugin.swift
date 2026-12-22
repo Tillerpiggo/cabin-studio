@@ -1,0 +1,425 @@
+import AppKit
+
+// A drawn window that keeps the keyboard with the editor. Plugin windows and
+// the mixer are both desks.
+class Desk:NSView,Board {
+    unowned let desk:Editor
+    var zones=[Zone](),menuZones=[(rect:R,open:(NSEvent)->Void)](),meterSpots=[(rect:R,track:Int?)]()
+    var pointer=P(x:-1,y:-1),shift=false,option=false,clicks=1
+    var drag:Zone?,printing=false,hint=""
+    let meters=MeterBank()
+    init(_ e:Editor,_ size:NSSize) {
+        desk=e
+        super.init(frame:R(origin:.zero,size:size))
+        wantsLayer=true
+    }
+    required init?(coder:NSCoder) {nil}
+    override var isFlipped:Bool {true}
+    override var isOpaque:Bool {true}
+    override var acceptsFirstResponder:Bool {true}
+    override func acceptsFirstMouse(for event:NSEvent?)->Bool {true}
+    func hot(_ r:R)->Bool {r.contains(pointer)}
+    func zone(_ r:R,_ help:String,resizeAt:((P)->Bool)?,_ action:@escaping(P,Bool)->Void) {
+        if !r.isEmpty {zones.append(Zone(rect:r,help:help,action:action,resizeAt:resizeAt))}
+    }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect:.zero,options:[.activeInActiveApp,.mouseMoved,.mouseEnteredAndExited,.inVisibleRect],owner:self))
+    }
+    private func read(_ e:NSEvent) {
+        pointer=convert(e.locationInWindow,from:nil)
+        shift=e.modifierFlags.contains(.shift);option=e.modifierFlags.contains(.option)
+    }
+    override func mouseMoved(with e:NSEvent) {
+        let old=zones.lastIndex{$0.rect.contains(pointer)}
+        read(e)
+        let new=zones.lastIndex{$0.rect.contains(pointer)}
+        if old != new {hint=new.map{zones[$0].help} ?? "";needsDisplay=true}
+    }
+    override func mouseExited(with e:NSEvent) {
+        if drag==nil {pointer=P(x:-1,y:-1);hint="";needsDisplay=true}
+    }
+    override func mouseDown(with e:NSEvent) {
+        read(e);clicks=e.clickCount
+        drag=zones.last{$0.rect.contains(pointer)}
+        drag?.action(pointer,true);needsDisplay=true
+    }
+    override func mouseDragged(with e:NSEvent) {read(e);drag?.action(pointer,false);needsDisplay=true}
+    override func mouseUp(with e:NSEvent) {
+        read(e);drag=nil;desk.release("plugin");finishSlot(pointer);needsDisplay=true
+    }
+    override func rightMouseDown(with e:NSEvent) {
+        read(e)
+        menuZones.last{$0.rect.contains(pointer)}?.open(e)
+    }
+    // Keys always play the instrument, whichever window is in front.
+    override func keyDown(with e:NSEvent) {desk.keyDown(with:e)}
+    override func keyUp(with e:NSEvent) {desk.keyUp(with:e)}
+    func paint() {}
+    override func draw(_ dirtyRect:R) {
+        zones.removeAll(keepingCapacity:true);menuZones.removeAll();meterSpots.removeAll();slotRects=[]
+        paint()
+        if printing {for m in meterSpots {drawLevel(m.rect,desk.level(m.track))}}
+    }
+    func tick() {
+        let spots=meterSpots.map{(rect:$0.rect,level:desk.level($0.track))}
+        meters.update(layer,spots){r in self.layer?.isGeometryFlipped==true ? r:self.convertToLayer(r)}
+    }
+}
+
+// Everything a preset stores: the knobs and the switches, not the notes.
+struct DeviceState:Codable,Equatable {
+    var values:[Double],extra:[String:Double]?
+    var helixMode:Int?,loomPlay:Int?,loomInner:Int?,loomTurn:Int?,burstMode:Int?,bassMode:Int?,riftBuild:Bool?
+}
+struct DevicePreset:Codable,Equatable {var name:String,state:DeviceState}
+extension Track {
+    var device:DeviceState {
+        get {DeviceState(values:knobPaths.map{self[keyPath:$0]},extra:extra,helixMode:helixMode,loomPlay:loomPlay,loomInner:loomInner,loomTurn:loomTurn,burstMode:burstMode,bassMode:bassMode,riftBuild:riftBuild)}
+        set {
+            for (j,v) in newValue.values.enumerated() where j<5 {self[keyPath:knobPaths[j]]=clamp(v,0,knobLimits[j])}
+            extra=newValue.extra;helixMode=newValue.helixMode;burstMode=newValue.burstMode;bassMode=newValue.bassMode
+            loomPlay=newValue.loomPlay;loomInner=newValue.loomInner;loomTurn=newValue.loomTurn;riftBuild=newValue.riftBuild
+        }
+    }
+    // A preset only names what it changes. The octave of the pads is not part
+    // of the sound, so it stays.
+    var factory:[DevicePreset] {
+        if let kind {
+            return kind.presets.map{f in
+                var d=device,e=f.extra
+                if let octave=extra?["octave"] {e["octave"]=octave}
+                d.values=f.values;d.extra=e.isEmpty ? nil:e
+                return DevicePreset(name:f.name,state:d)
+            }
+        }
+        return [("Default",[1,1,1,1,0.88]),("Delicate",[0.72,0.5,0.7,0.85,0.8]),("Heavy",[1.3,1.75,0.85,1.1,1]),
+                ("Hyper",[1.4,0.85,1.5,1.45,1]),("Slow bloom",[1.15,1.25,0.35,1.3,0.9])].map{
+            var d=device;d.values=Array($0.1.prefix(4))+[volume];return DevicePreset(name:$0.0,state:d)
+        }
+    }
+}
+enum PresetStore {
+    static let key="DevicePresets"
+    static var memory:[String:[DevicePreset]]?
+    static var all:[String:[DevicePreset]] {
+        get {
+            if let memory {return memory}
+            return UserDefaults.standard.data(forKey:key).flatMap{try? JSONDecoder().decode([String:[DevicePreset]].self,from:$0)} ?? [:]
+        }
+        set {
+            if memory != nil {memory=newValue;return}
+            if let data=try? JSONEncoder().encode(newValue) {UserDefaults.standard.set(data,forKey:key)}
+        }
+    }
+}
+
+final class PluginPanel:NSPanel {
+    override var canBecomeKey:Bool {true}
+    override var canBecomeMain:Bool {false}
+    let view:PluginView
+    init(_ e:Editor,_ id:UUID) {
+        view=PluginView(e,id)
+        super.init(contentRect:view.bounds,styleMask:[.titled,.closable,.nonactivatingPanel],backing:.buffered,defer:false)
+        isReleasedWhenClosed=false;isFloatingPanel=true;hidesOnDeactivate=true;becomesKeyOnlyIfNeeded=true
+        collectionBehavior=[.fullScreenAuxiliary,.moveToActiveSpace]
+        appearance=NSAppearance(named:.darkAqua);titlebarAppearsTransparent=true
+        backgroundColor=ink(panelFill);contentView=view
+    }
+    override func close() {
+        super.close()
+        view.desk.slotMap[ObjectIdentifier(view)]=nil
+        view.desk.pluginClosed(view.id)
+    }
+}
+extension Editor {
+    func openPlugin(_ r:Int) {
+        guard p.tracks.indices.contains(r),let id=p.tracks[r].midi?.id else{return}
+        if let panel=plugins[id] {panel.orderFront(nil);panel.view.refresh();redraw();return}
+        let panel=PluginPanel(self,id)
+        plugins[id]=panel
+        if let parent=window {
+            // Cascade from the middle of the stage, inside the screen.
+            let n=Double((plugins.count-1)%6)*26,frame=parent.frame
+            let visible=parent.screen?.visibleFrame ?? frame
+            panel.setFrameOrigin(P(x:clamp(frame.midX-panel.frame.width/2+n,visible.minX,visible.maxX-panel.frame.width),
+                                   y:clamp(frame.midY-panel.frame.height/2+60-n,visible.minY,visible.maxY-panel.frame.height)))
+        }
+        panel.view.refresh()
+        if !CommandLine.arguments.contains("--screens") {panel.orderFront(nil)}
+        redraw()
+    }
+    func pluginClosed(_ id:UUID) {plugins[id]=nil;redraw()}
+    func refreshPlugins() {
+        for (id,panel) in plugins {
+            if lane(id)==nil {panel.close()}else{panel.view.refresh()}
+        }
+        mixerPanel?.board.needsDisplay=true
+    }
+    func tickPanels() {
+        for panel in plugins.values where panel.isVisible {panel.view.tick()}
+        if let m=mixerPanel,m.isVisible {m.board.tick()}
+    }
+    // The live state a preview needs, shared by the stage and every window.
+    func liveScene(_ base:Scene)->Scene {
+        var s=base
+        s.audition = !playing;s.placed=placements
+        if !playing,let start=helixLiveStart {
+            let last=tails.compactMap(\.released).max() ?? now
+            let end=held.isEmpty ? min(now,last+0.55):now
+            s.helixClock=pos+(end-start)*p.tempo/60
+        }
+        return s
+    }
+}
+
+final class PluginView:Desk {
+    let id:UUID
+    // The other half of A/B, and which half is playing.
+    var other:DeviceState?,useB=false
+    private var scene:Scene?,revision=0,shown = -1,busy=false,lastBeat = -1.0
+    private let screen=CALayer(),cross=CALayer()
+    private static let worker=DispatchQueue(label:"studio.cabin.plugins",qos:.utility,autoreleaseFrequency:.workItem)
+    static let size=NSSize(width:668,height:404)
+    init(_ e:Editor,_ id:UUID) {
+        self.id=id
+        super.init(e,Self.size)
+        screen.backgroundColor=rgb(0x07080b);screen.cornerRadius=6;screen.masksToBounds=true
+        cross.bounds=R(x:0,y:0,width:15,height:15);cross.cornerRadius=7.5
+        cross.borderWidth=2;cross.borderColor=rgb(white);cross.backgroundColor=rgb(white,0.22)
+        cross.shadowOpacity=0.8;cross.shadowRadius=2;cross.shadowOffset = .zero
+        layer?.addSublayer(screen);layer?.addSublayer(cross)
+    }
+    required init?(coder:NSCoder) {nil}
+    var row:Int {desk.lane(id) ?? desk.selected}
+    var track:Track {desk.p.tracks[row]}
+    let monitor=R(x:14,y:52,width:240,height:240)
+    // The pad under the picture moves the first and third knob together.
+    var handle:P {
+        let t=track
+        return P(x:monitor.minX+monitor.width*clamp(t.drive/1.5,0,1),y:monitor.maxY-monitor.height*clamp(t.height/2,0,1))
+    }
+    func refresh() {
+        guard desk.lane(id) != nil else{return}
+        let r=row,p=desk.p,host=p.hostIndex(r) ?? r
+        // This device's own output: its instrument and the inserts up to it.
+        var keep:Set<Int>=[host]
+        if r != host {for i in p.rack(host) {keep.insert(i);if i==r {break}}}
+        var q=p.alone(keep)
+        for i in keep where i != host {q.tracks[i].mute=p.tracks[i].mute}
+        scene=Scene(q,desk.audio.clip)
+        revision+=1
+        window?.title=track.instrumentName+"  —  "+(track.isFX ? p.tracks[host].name:track.name)
+        needsDisplay=true
+    }
+    override func tick() {
+        super.tick()
+        let moving=desk.playing || !desk.held.isEmpty || !desk.tails.isEmpty || !desk.padFlashes.isEmpty
+        guard !busy,moving || shown != revision || lastBeat != desk.pos,let scene else{return}
+        busy=true;shown=revision;lastBeat=desk.pos
+        let s=desk.liveScene(scene),t=desk.pos,parts=desk.liveParts(),pads=desk.flashes()
+        let ages=desk.live.map{(desk.now-$0)*desk.p.tempo/60}
+        Self.worker.async { [weak self] in
+            let image=s.render(t,size:240,live:ages,midi:parts,pads:pads)
+            DispatchQueue.main.async {
+                guard let self else{return}
+                self.busy=false
+                CATransaction.begin();CATransaction.setDisableActions(true)
+                self.screen.contents=image;CATransaction.commit()
+            }
+        }
+        if moving && desk.p.tracks[row].curves != nil {needsDisplay=true}
+    }
+    override func mouseDown(with e:NSEvent) {
+        if desk.selected != row {desk.selectLane(row)}
+        super.mouseDown(with:e)
+    }
+    func change(_ action:(inout Track)->Void) {
+        let r=row
+        desk.edit{action(&$0.tracks[r]);if $0.tracks[r].extra != nil {$0.version=max($0.version,5)}}
+    }
+    func compare() {
+        let now=track.device
+        let next=other ?? now
+        other=now;useB.toggle()
+        if next != now {change{$0.device=next}}else{needsDisplay=true}
+    }
+    func matches(_ d:DevicePreset)->Bool {d.state==track.device}
+    var presets:[DevicePreset] {track.factory+(PresetStore.all[track.instrumentName] ?? [])}
+    func step(_ by:Int) {
+        let list=presets,at=list.firstIndex(where:matches)
+        let next=list[((at ?? (by>0 ? -1:0))+by+list.count)%list.count]
+        change{$0.device=next.state};desk.message(track.instrumentName+" · "+next.name)
+    }
+    func presetMenu(_ at:P) {
+        let mine=PresetStore.all[track.instrumentName] ?? [],kind=track.instrumentName
+        var list:[(String,Bool,Action?)]=track.factory.map{d in (d.name,matches(d),{self.change{$0.device=d.state}})}
+        if !mine.isEmpty {list.append(("",false,nil))}
+        for d in mine {list.append((d.name,matches(d),{self.change{$0.device=d.state}}))}
+        list.append(("",false,nil))
+        list.append(("Save Preset…",false,{
+            let a=NSAlert(),field=NSTextField(frame:R(x:0,y:0,width:240,height:25))
+            a.messageText="Save \(kind) preset";a.accessoryView=field;a.window.initialFirstResponder=field
+            a.addButton(withTitle:"Save");a.addButton(withTitle:"Cancel")
+            if a.runModal() == .alertFirstButtonReturn && !field.stringValue.isEmpty {self.savePreset(field.stringValue)}
+        }))
+        for d in mine {list.append(("Delete “\(d.name)”",false,{PresetStore.all[kind]?.removeAll{$0==d};self.needsDisplay=true}))}
+        desk.popUp(list,nil,self,at)
+    }
+    func savePreset(_ name:String) {
+        PresetStore.all[track.instrumentName,default:[]].removeAll{$0.name==name}
+        PresetStore.all[track.instrumentName,default:[]].append(DevicePreset(name:name,state:track.device))
+        needsDisplay=true
+    }
+    func scatter() {
+        change{t in
+            for j in 0..<4 {
+                let d=t.knobDefault(j),v=d+(Double.random(in:-1...1))*0.75*max(0.6,d)
+                t[keyPath:knobPaths[j]]=clamp((v*100).rounded()/100,j==0 ? 0.2:0,knobLimits[j])
+            }
+        }
+    }
+    // Rows of switches this device has, drawn under the knobs.
+    private func options(_ x:Double,_ y:Double,_ w:Double) {
+        let t=track,c=tones[t.color]
+        func row(_ y:Double,_ title:String,_ names:[String],_ help:String,_ on:Int,_ hints:[String]?=nil,_ pick:@escaping(Int)->Void) {
+            text(title,x,y+11,10.5,dim,.semibold)
+            let left=x+58,step=(w-58)/Double(names.count)
+            for (j,name) in names.enumerated() {
+                chip(R(x:left+step*Double(j),y:y,width:step-4,height:22),name,hints?[j] ?? help,j==on,c,names.count>5 ? 10:11){pick(j)}
+            }
+        }
+        if t.isFX {
+            row(y,"Gate",gateNames,"Hold follows note length · Latch stays until the next note · Hit ignores length",t.gate){j in self.change{$0.set("gate",j==0 ? nil:Double(j))}}
+            if t.fx==echoFX {
+                row(y+27,"Time",divisions.map(\.0),"Beats between repeats",Int(t.setting("division"))){j in self.change{$0.set("division",Double(j))}}
+            }else if t.fx==symmetryFX {
+                row(y+27,"Fold",foldStyles,"The octave you play chooses the fold: copies below C3, mirror from C3, grid from C4, tunnel from C5",t.octave){j in self.change{$0.set("octave",j==1 ? nil:Double(j))}}
+            }
+            let on=Int(t.setting("always")),b=R(x:x+58,y:y+54,width:w-62,height:22)
+            text("Drone",x,y+65,10.5,dim,.semibold)
+            chip(b,(on==0 ? "Off · Play it with MIDI":t.effectNames[on-1]+" · Always on")+"   ⌄","Keep one action running under the notes",on>0,c){
+                self.desk.popUp((0...12).map{j in (j==0 ? "Off":t.effectNames[j-1],j==on,{self.change{$0.set("always",j==0 ? nil:Double(j))}})},nil,self,P(x:b.minX,y:b.maxY))
+            }
+            return
+        }
+        if t.instrument==riftID {
+            row(y,"Look",riftLooks,"",t.helixMode ?? 0,["Bend the picture and leave its colors alone","Outlines light up in the voice color while a hit rings","Scan lines and noise while a hit rings"]){j in self.change{$0.helixMode=j}}
+            row(y+27,"Damage",riftModes,"",t.riftBuilds ? 1:0,["Each hit springs back to the clean picture","Hits leave damage behind until a crash clears it"]){j in self.change{$0.riftBuild=j==1 ? true:nil}}
+        }else if t.visualFX {
+            row(y,t.drumPads ? "Paper":"Shape",t.instrument==loomID ? loomPapers:t.instrument==rosetteID ? ["Cream","Indigo","Onyx"]:t.instrument==latticeID ? ["Vault","Globes","Portal"]:["Silk","Petals","Facets"],
+                t.drumPads ? "Paper stock":"Base geometry · Combine with notes",t.helixMode ?? 0){j in self.change{$0.helixMode=j}}
+            if t.instrument==loomID {
+                let all=[("Kit",loomPlays,t.loomPlayMode,"How the drums play the threads"),("Eyes",loomInners,t.loomInnerMode,"Where every second kick draws the threads"),("Turn",loomTurns,t.loomTurnSteps,"How far the two layers turn against each other on each hit")]
+                for (i,o) in all.enumerated() {
+                    let step=(w-58)/3,b=R(x:x+58+step*Double(i),y:y+27,width:step-4,height:22)
+                    chip(b,["Full kit","K + S","Poses"].indices.contains(o.2) && i==0 ? ["Full kit","K + S","Poses"][o.2]+" ⌄":i==1 ? ["Inner","Eyes","Both"][o.2]+" ⌄":o.1[o.2]+" ⌄",o.3){
+                        self.desk.popUp(o.1.enumerated().map{j,name in (name,j==o.2,{self.change{t in if i==0 {t.loomPlay=j}else if i==1 {t.loomInner=j}else{t.loomTurn=j}}})},nil,self,P(x:b.minX,y:b.maxY))
+                    }
+                }
+                text("Play",x,y+38,10.5,dim,.semibold)
+            }
+        }else if t.instrument==8 {
+            row(y,"Source",bassNames,"Play audible bass, follow notes silently, or follow the backing audio",t.bassSource){j in self.change{$0.bassMode=j}}
+        }else if t.instrument==6 || t.instrument==7 {
+            let tide=t.instrument==7,r=self.row
+            row(y,"Motion",tide ? ["Swell","Flare","Drops"]:["Blast","Vortex","Crown"],tide ? "Water shockwave, eclipse pulse or rain impact":"Particle motion · Metal GPU",t.burstMode ?? (tide ? min(2,r):0)){j in self.change{$0.burstMode=j}}
+        }
+        let b=R(x:x+58,y:y+54,width:w-62,height:22)
+        text(t.visualFX ? "Pads":"Sound",x,y+65,10.5,dim,.semibold)
+        chip(b,t.visualFX ? "Assign effects to notes  ⌄":t.soundTitle+"  ⌄",t.visualFX ? "Choose what each MIDI note does":"MIDI note sound",t.sounding,c){
+            self.desk.selectLane(self.row);self.desk.soundMenu(self.convert(P(x:b.minX,y:b.maxY),to:nil),self)
+        }
+    }
+    override func paint() {
+        guard desk.lane(id) != nil else{return}
+        let e=desk,r=row,t=track,c=tones[t.color],w=bounds.width,on = !t.mute
+        box(bounds,panelFill)
+        let g=CGGradient(colorsSpace:rgbSpace,colors:[rgb(c,0.17),rgb(c,0)] as CFArray,locations:[0,1])!
+        NSGraphicsContext.current!.cgContext.drawLinearGradient(g,start:.zero,end:P(x:0,y:84),options:[])
+        // Header: power, name, presets, A/B.
+        let power=R(x:14,y:9,width:32,height:28)
+        box(power,on ? c:button,7,on ? 0.24:1);if hot(power) {box(power,white,7,0.07)}
+        symbol("power",power.midX,power.midY,13,on ? c:dim)
+        press(power,on ? "Bypass":"Turn on"){self.change{$0.mute.toggle()}}
+        text(t.instrumentName,56,17,16,on ? white:dim,.bold,0,false,150)
+        let host=e.p.hostIndex(r)
+        text(host.map{"Insert \((e.p.rack($0).firstIndex(of:r) ?? 0)+1) on "+e.p.tracks[$0].name} ?? t.name,56,33,10.5,soft,.medium,0,false,150)
+        let bank=R(x:w-442,y:11,width:204,height:25)
+        box(bank,ground,6);outline(bank,border,6)
+        let known=presets.first(where:matches)?.name
+        text(known ?? "Edited",bank.midX,bank.midY,12,known==nil ? soft:white,.semibold,0.5,false,130)
+        symbol("chevron.left",bank.minX+13,bank.midY,10,soft);symbol("chevron.right",bank.maxX-13,bank.midY,10,soft)
+        press(bank,"Presets"){self.presetMenu(P(x:bank.minX,y:bank.maxY+2))}
+        press(R(x:bank.minX,y:bank.minY,width:26,height:25),"Previous preset"){self.step(-1)}
+        press(R(x:bank.maxX-26,y:bank.minY,width:26,height:25),"Next preset"){self.step(1)}
+        for j in 0...1 {
+            chip(R(x:w-230+Double(j)*28,y:11,width:26,height:25),["A","B"][j],"Compare two settings",(j==1)==useB,c,12){if (j==1) != self.useB {self.compare()}}
+        }
+        chip(R(x:w-170,y:11,width:52,height:25),"Copy","Copy these settings to the other side of A/B"){self.other=self.track.device;self.desk.message("A and B now match")}
+        let dice=R(x:w-114,y:11,width:30,height:25)
+        box(dice,button,5);if hot(dice) {box(dice,white,5,0.07)}
+        symbol("dice",dice.midX,dice.midY,13,soft);press(dice,"Surprise me"){self.scatter()}
+        chip(R(x:w-80,y:11,width:66,height:25),"Notes","Edit this lane in the piano roll"){e.openDock(self.row);e.window?.makeKeyAndOrderFront(nil)}
+
+        // Picture and XY pad.
+        box(monitor.insetBy(dx:-1,dy:-1),border,7)
+        if printing,let scene {picture(e.liveScene(scene).render(e.pos,size:240),monitor,6)}
+        CATransaction.begin();CATransaction.setDisableActions(true)
+        screen.isHidden=printing;cross.isHidden=printing
+        screen.frame=layer?.isGeometryFlipped==true ? monitor:convertToLayer(monitor)
+        cross.position=layer?.isGeometryFlipped==true ? handle:convertToLayer(R(origin:handle,size:.zero)).origin
+        CATransaction.commit()
+        if printing {outline(R(x:handle.x-7,y:handle.y-7,width:14,height:14),white,7,1,2)}
+        zone(monitor,"Drag to play \(t.knobTitle(0,r)) and \(t.knobTitle(2,r)) together",resizeAt:nil){pt,first in
+            if first {e.checkpoint()}
+            let i=self.row
+            e.p.tracks[i].height=(200*clamp((self.monitor.maxY-pt.y)/self.monitor.height,0,1)).rounded()/100
+            e.p.tracks[i].drive=(150*clamp((pt.x-self.monitor.minX)/self.monitor.width,0,1)).rounded()/100
+            e.syncKnob()
+        }
+
+        // Axis names sit on the frame, so a bright picture cannot hide them.
+        text("↕ "+t.knobTitle(0,r)+"     ↔ "+t.knobTitle(2,r),monitor.midX,monitor.minY-7,9.5,soft,.semibold,0.5)
+
+        // Knobs.
+        let left=274.0,area=w-left-14,count=t.isFX ? 6:5
+        let deck=R(x:left-4,y:52,width:area+8,height:148)
+        box(deck,0x101218,8,0.72);outline(deck,border,8)
+        let step=area/Double(count)
+        for j in 0..<5 {
+            dial(.track(id,j),P(x:left+step*(Double(j)+0.5),y:52+54),min(27,step/2-7),t.knobTitle(j,r),t.knobHint(j,r),c,11)
+        }
+        if t.isFX {
+            dial(.setting(id,"release"),P(x:left+step*5.5,y:52+54),min(27,step/2-7),"Tail","How long the effect takes to let go",tones[5],11)
+        }
+        text("Drag · Shift is fine · Double-click to type · Right-click to automate",deck.midX,deck.maxY-14,9.5,dim,.medium,0.5,false,area-6)
+        options(left,212,area)
+
+        // Twelve pads: the actions of an effect, or an octave of notes.
+        let pads=R(x:14,y:304,width:w-28,height:72),cell=(pads.width+5)/6
+        let names=t.effectNames,held=Set(e.held.filter{$0.lane==id}.map(\.event.pitch))
+        let sounding=e.playing ? Set((e.scene.project.tracks[r].midi?.notes ?? []).filter{$0.start<=e.pos && $0.end>e.pos}.map(\.pitch)):[]
+        for j in 0..<12 {
+            let key=t.visualFX ? t.padKey(j):(r<3 && t.kitVoice != nil ? drumRoots[r]+j:t.instrument==8 ? 24+j:60+j)
+            let effect=t.visualFX ? t.effect(key):0
+            let tint=t.visualFX ? helixColors[effect]:c
+            let b=R(x:pads.minX+Double(j%6)*cell,y:pads.minY+Double(j/6)*38,width:cell-5,height:34)
+            let lit=held.contains(key) || sounding.contains(key)
+            box(b,lit ? tint:0x20222b,6)
+            if !lit {box(b,tint,6,hot(b) ? 0.17:0.06);outline(b,tint,6,hot(b) ? 0.85:0.25)}
+            let cap=R(x:b.minX+5,y:b.midY-9,width:18,height:18)
+            box(cap,ground,4,0.9)
+            text(e.typing?.label(for:key) ?? String(helixKeys[j]).uppercased(),cap.midX,cap.midY,11.5,tint,.bold,0.5,true)
+            let name=t.visualFX ? names[effect]:pitchName(key),room=Double(b.width)-53
+            let long=Double((name as NSString).size(withAttributes:[.font:NSFont.systemFont(ofSize:11.5,weight:.semibold)]).width)
+            text(name,b.minX+28,b.midY,long>room ? max(9,floor(23*room/long)/2):11.5,lit ? ground:white,.semibold,0,false,room+2)
+            text(t.visualFX && t.drumPads ? rosetteDrums[j]:pitchName(key),b.maxX-6,b.midY,9.5,lit ? ground:dim,.medium,1,true)
+            zone(b,"Play "+(t.visualFX ? t.effectLabel(key):pitchName(key))+" · Shift for a softer hit · Records when armed",resizeAt:nil){_,first in
+                if first {e.selectLane(self.row);e.press(self.row,key,self.shift ? 0.46:1,"plugin")}
+            }
+        }
+        text(hint.isEmpty ? (e.learning != nil ? "Move a control on your MIDI device to link it":"The keys on the pads play whichever device is selected"):hint,14,390,10.5,dim,.medium,0,false,w-28)
+    }
+}

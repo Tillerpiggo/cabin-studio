@@ -116,7 +116,7 @@ extension Editor {
         }
         if timelineWidth>915 {
             icon("plus.rectangle",x+560,y,"Append an empty bar",p.score ? dim:soft,button,26){self.addBar(false)}
-            icon("square.on.square",x+592,y,"Duplicate current bar · ⌘D",p.score ? dim:soft,button,26){self.addBar(true)}
+            icon("square.on.square",x+592,y,"Duplicate current bar",p.score ? dim:soft,button,26){self.addBar(true)}
         }
         if timelineWidth>1050 {
             text("Bars \(Int(viewStart/4)+1)–\(min(displayedBars,Int(ceil((viewStart+visibleBeats)/4)))) / \(displayedBars)",x+625,y,11,soft,.medium,0,true)
@@ -175,6 +175,8 @@ extension Editor {
         zone(R(x:left,y:y,width:w,height:top-y),"Drag anywhere on the ruler or waveform to scrub · ⌃ drag the ruler to loop an area"){point,_ in
             self.seek(start+(point.x-left)/scale)
         }
+        cycleZone(R(x:left,y:y,width:w,height:16))
+        drawMarkers(R(x:left,y:y,width:w,height:top-y))
         ctx.saveGState()
         zoneClip=R(x:0,y:top,width:width,height:base-top)
         ctx.clip(to:zoneClip!)
@@ -364,7 +366,7 @@ extension Editor {
                         let last=Int(ceil(min(end,clip.end)))
                         if first>=last {continue}
                         for beat in first..<last where beat%4==0 || scale>45 {
-                            box(R(x:x(Double(beat)),y:lane.minY+band,width:0.8,height:lane.height-band),0x0b411b,0,beat%4==0 ? 0.26:0.10)
+                            box(R(x:x(Double(beat)),y:lane.minY+band,width:0.8,height:lane.height-band),mix(c,ground,0.75),0,beat%4==0 ? 0.26:0.10)
                         }
                     }
                 }
@@ -376,7 +378,7 @@ extension Editor {
                     let y=center+Double(hi+lo-2*e.pitch)*unit/2
                     let rect=R(x:x(e.start)+1.2,y:y-thickness/2,width:max(1.8,min(7,scale*0.21),e.duration*scale-1.45),height:thickness)
                     let highlight=r==selected && selection.contains(e.id)
-                    box(rect,highlight ? white:0x092b19,0.7,highlight ? 1:0.68+0.32*e.velocity)
+                    box(rect,highlight ? white:mix(c,ground,0.84),0.7,highlight ? 1:0.68+0.32*e.velocity)
                 }
             } else {
                 for (k,hit) in tr.hits {

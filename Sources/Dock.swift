@@ -16,7 +16,7 @@ extension Editor {
     }
     var dockY:Double {height-26-dockHeight}
     var stripHeight:Double {19}
-    var keyArea:R {R(x:timelineX,y:dockY+59+stripHeight,width:timelineWidth,height:max(40,dockHeight-74-stripHeight))}
+    var keyArea:R {R(x:timelineX,y:dockY+59+stripHeight,width:timelineWidth,height:max(40,dockHeight-74-stripHeight-velocityHeight))}
     var pitchExtent:Double {
         if let fixedPitches {return keyArea.height/fixedPitches.step}
         return clamp(pitchRows,1,128)
@@ -265,7 +265,8 @@ extension Editor {
         var labelSpacing=4.0
         while labelSpacing*step<42 {labelSpacing*=2}
         for j in 0...countLines {
-            let b=(floor(rollStart/spacing)+Double(j))*spacing,px=x+(b-rollStart)*step
+            let line=(floor(rollStart/spacing+1e-6)+Double(j))*spacing
+            let b=abs(line-line.rounded())<1e-6 ? line.rounded():line,px=x+(b-rollStart)*step
             if px<x || px>=grid.maxX || b>=editLimit {continue}
             let bar=b.truncatingRemainder(dividingBy:4)==0
             box(R(x:px,y:grid.minY,width:1,height:grid.height),white,0,bar ? 0.26:0.13)
@@ -277,13 +278,14 @@ extension Editor {
         loopShading(grid)
         drawEnd(grid.minY,grid.maxY,true)
         noteCanvas(grid,rollStart,rollVisible,rowTotal,noteGrid)
+        drawVelocities(grid)
         pianoRegions(grid)
         let head=x+(pos-rollStart)*step
         if printingFrame && head>=x && head<grid.maxX {
             box(R(x:head-0.6,y:y+38,width:1.2,height:grid.maxY-y-38),white,0,0.9)
             box(R(x:head-3.5,y:y+38,width:7,height:5),white,1.5)
         }
-        timeScrollBar(grid.maxY+4,true)
+        timeScrollBar(grid.maxY+4+velocityHeight,true)
         let vbar=R(x:grid.maxX+6,y:grid.minY,width:9,height:grid.height)
         box(vbar,ground,4)
         let bottomPitch=min(0,keyOffset)
