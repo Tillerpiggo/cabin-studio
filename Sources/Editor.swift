@@ -38,7 +38,7 @@ class Editor:NSView {
     var cachedSelection=Set<UUID>()
     var trackCache:Plate?, cacheLayout=[Double]()
     var tails=[Held](),padFlashes=[(row:Int,start:Double,velocity:Double,serial:Int)]()
-    var loomKicks=0
+    var loomKicks=0,murmurTurns=0
     var held=[Held](), trackTop=0,low=60, scrollTravel=0.0
     var previousLayout=[Double]()
     var libraryWidth:Double?,inspectorWidth:Double?
@@ -296,18 +296,19 @@ class Editor:NSView {
         invalidate()
     }
     func choose(_ i:Int){
-        // Rift bends the other instruments, so it joins them instead of taking
-        // their place. Selected still turns a single lane into Rift.
-        if i==riftID && all {
-            if let r=p.tracks.firstIndex(where:{$0.instrument==riftID}) {openDock(r);redraw()}else{addHelix(riftID)}
+        // Rift and Masque change the other instruments, so they join them instead
+        // of taking their place. Selected still turns a single lane into one.
+        let over=i==riftID || i==masqueID
+        if over && all {
+            if let r=p.tracks.firstIndex(where:{$0.instrument==i}) {openDock(r);redraw()}else{addHelix(i)}
             return
         }
-        guard i != riftID || p.rack(stripTrack).isEmpty else{message("Move or remove the effects on \(p.tracks[stripTrack].name) before turning it into Rift");return}
+        guard !over || p.rack(stripTrack).isEmpty else{message("Move or remove the effects on \(p.tracks[stripTrack].name) before turning it into \(instruments[i])");return}
         let rows=all ? p.tracks.indices.filter{!p.tracks[$0].isFX}:[stripTrack]
         edit {q in for r in rows {q.tracks[r].instrument=i}}
-        if i==helixID || i==latticeID || i==rosetteID || i==loomID || i==riftID {
+        if i==helixID || i==latticeID || i==rosetteID || i==loomID || i==murmurID || over {
             openDock(stripTrack)
-            message(i==rosetteID || i==loomID || i==riftID ? instruments[i]+" · Silent · Play a drum kit or the pads · Click a row label to remap":instruments[i]+" · Silent · Hold pads to combine effects · Click a row label to remap")
+            message(i>=rosetteID ? instruments[i]+" · Silent · Play a drum kit or the pads · Click a row label to remap":instruments[i]+" · Silent · Hold pads to combine effects · Click a row label to remap")
         }
         if i==8 {selectLane(selected);message(typing==nil ? "Seismic · Q W E for three octaves on a MIDI lane · Audio follows your song":"Seismic · Choose Synth or MIDI to play with Musical Typing")}
     }

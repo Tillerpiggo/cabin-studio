@@ -90,8 +90,10 @@ func screens(_ e:Editor)throws {
     if CommandLine.arguments.contains("--tempo-ui") {try audioTempoTests(e);return}
     if CommandLine.arguments.contains("--hits-ui") {try noteHitTests(e,capture);return}
     if CommandLine.arguments.contains("--grid-ui") {try gridTests(e,capture);return}
+    if CommandLine.arguments.contains("--masque-ui") {try masqueUI(e,capture);return}
     if CommandLine.arguments.contains("--rift-ui") {try riftUI(e,capture);return}
     if CommandLine.arguments.contains("--home-ui") {try homeUI(e);return}
+    if CommandLine.arguments.contains("--murmur-ui") {try murmurUI(e,capture);return}
     if CommandLine.arguments.contains("--loom-ui") {try loomUI(e,capture);return}
     if CommandLine.arguments.contains("--rosette-ui") {try rosetteUI(e,capture);return}
     if CommandLine.arguments.contains("--helix-ui") {try helixUI(e,capture);return}
@@ -341,6 +343,8 @@ func screens(_ e:Editor)throws {
     try rosetteUI(e,capture)
     try loomUI(e,capture)
     try riftUI(e,capture)
+    try murmurUI(e,capture)
+    try masqueUI(e,capture)
     try noteHitTests(e,capture)
     try typingTests(e)
     try dividerTests(e,capture)

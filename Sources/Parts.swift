@@ -180,6 +180,8 @@ extension Editor {
     }
     // Loom's kicks take turns between the two ends, so they are counted alone.
     func strikeSerial(_ r:Int,_ pitch:Int)->Int? {
+        // Each snare or crash on Murmur leads to the next shape.
+        if p.tracks[r].instrument==murmurID,[1,9].contains(p.tracks[r].effect(pitch)) {murmurTurns+=1;return murmurTurns%65536}
         guard p.tracks[r].instrument==loomID else{return nil}
         guard p.tracks[r].effect(pitch)==0 else{return 0}
         defer{loomKicks+=1}

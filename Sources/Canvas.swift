@@ -40,8 +40,16 @@ extension Scene {
         }else{compose(time,ctx,live:live,midi:midi,pads:pads)}
         return finish(time,ctx)
     }
-    // Every instrument that draws, before the finishing passes.
+    // Every instrument that draws, then the masks that restyle them. Rift bends
+    // the result, so a crash breaks the masks along with the picture.
     private func compose(_ time:Double,_ ctx:CGContext,live:[Double],midi:[UUID:[Pitch]],pads:[Int:[Pitch]]) {
+        guard let masque=masqueFrame(time,midi,pads),let engine=Masque.engine else{
+            gather(time,ctx,live:live,midi:midi,pads:pads);return
+        }
+        if !masque.bare {gather(time,ctx,live:live,midi:midi,pads:pads)}
+        if masque.bare || !masque.layers.isEmpty {drawn(engine.draw(masque,ctx))}
+    }
+    private func gather(_ time:Double,_ ctx:CGContext,live:[Double],midi:[UUID:[Pitch]],pads:[Int:[Pitch]]) {
         if layers.isEmpty || !stackLayers(time,ctx,FXInput(live:live,midi:midi,pads:pads,clock:helixClock,audition:audition)) {
             instrumentsOnly(time,ctx,live:live,midi:midi,pads:pads)
         }
@@ -53,6 +61,7 @@ extension Scene {
         let lattice=visualData(latticeID,time,midi,pads)
         let rosette=rosettePage(time,midi,pads)
         let loom=loomPage(time,midi,pads)
+        let swarm=murmurSky(time,midi,pads)
         let mixed = !visualOnly
         var paths=[E](), styles=[Style](), others=[(Int,Double,Double)]()
         var parts=[(Int,Pitch,Double)]()
@@ -105,7 +114,7 @@ extension Scene {
         }
         let nova=p.tracks.contains(where:{$0.instrument==6})
         let waterData=p.tracks.contains(where:{$0.instrument==7 || $0.instrument==8}) ? water(time,live,midi,pads):nil
-        if ((helix==nil && lattice==nil && rosette==nil && loom==nil) || mixed) && (waterData==nil || !paths.isEmpty || Tide.engine==nil) && !(bare && paths.isEmpty) {
+        if ((helix==nil && lattice==nil && rosette==nil && loom==nil && swarm==nil) || mixed) && (waterData==nil || !paths.isEmpty || Tide.engine==nil) && !(bare && paths.isEmpty) {
             rush(ctx.data!.assumingMemoryBound(to:UInt8.self),Int32(size),Int32(ctx.bytesPerRow),paths,Int32(paths.count),Float(time),styles,p.score)
         }
         var sky=false
@@ -140,9 +149,10 @@ extension Scene {
             let bursts=novaBursts(time,live,midi,pads)
             if !bursts.isEmpty,let engine=Nova.engine {drawn(engine.draw(bursts,ctx))}
         }
+        if let swarm,let engine=Murmur.engine {drawn(engine.draw(swarm,ctx,mixed || helix != nil || lattice != nil))}
         // Paper goes under the finished light-on-black picture, never over it.
-        if let rosette,let engine=Rosette.engine {drawn(engine.draw(rosette,ctx,mixed || helix != nil || lattice != nil))}
-        if let loom,let engine=Loom.engine {drawn(engine.draw(loom,ctx,mixed || helix != nil || lattice != nil || rosette != nil))}
+        if let rosette,let engine=Rosette.engine {drawn(engine.draw(rosette,ctx,mixed || helix != nil || lattice != nil || swarm != nil))}
+        if let loom,let engine=Loom.engine {drawn(engine.draw(loom,ctx,mixed || helix != nil || lattice != nil || rosette != nil || swarm != nil))}
     }
     private func finish(_ time:Double,_ ctx:CGContext)->CGContext {
         let p=project,size=ctx.width

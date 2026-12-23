@@ -179,9 +179,9 @@ extension Editor {
     }
     func presets(){
         let menu=NSMenu()
-        for i in 0...15 {
+        for i in 0...17 {
             if i==4 {menu.addItem(.separator())}
-            let titles=["Confluence Rush · Full song","Empty project","Glass Garden · MIDI demo","Afterglow · Track stacks","Supernova · Particle demo","Eventide · Water scene","Seismic · Bass demo","Helix · Stacked shapes","Lattice · Mirror stage","Rosette · Drum-played ink","Loom · Drum-played thread","Rift · Drum-played damage"]
+            let titles=["Confluence Rush · Full song","Empty project","Glass Garden · MIDI demo","Afterglow · Track stacks","Supernova · Particle demo","Eventide · Water scene","Seismic · Bass demo","Helix · Stacked shapes","Lattice · Mirror stage","Rosette · Drum-played ink","Loom · Drum-played thread","Rift · Drum-played damage","Murmur · A million particles","Masque · Dancing masks"]
             let label=i<4 ? Project.beat(i).name:titles[i-4]
             let item=menu.addItem(withTitle:label,action:#selector(preset(_:)),keyEquivalent:"")
             item.tag=i;item.target=self
@@ -189,6 +189,6 @@ extension Editor {
         menu.popUp(positioning:nil,at:P(x:12,y:bottom+39),in:self)
     }
     @objc func preset(_ item:NSMenuItem){
-        if item.tag==15 {replace(.riftDemo())}else if item.tag==14 {replace(.loomDemo())}else if item.tag==13 {replace(.rosetteDemo())}else if item.tag==12 {replace(.latticeDemo())}else if item.tag==11 {replace(.helixDemo())}else if item.tag==10 {replace(.seismic())}else if item.tag==9 {replace(.eventide())}else if item.tag==8 {replace(.supernova())}else if item.tag==7 {replace(.stackedDemo())}else if item.tag==6 {replace(.glassGarden())}else if item.tag==4 {demo()}else{replace(item.tag==5 ? Project(name:"Untitled"):Project.beat(item.tag))}
+        if item.tag==17 {replace(.masqueDemo())}else if item.tag==16 {replace(.murmurDemo())}else if item.tag==15 {replace(.riftDemo())}else if item.tag==14 {replace(.loomDemo())}else if item.tag==13 {replace(.rosetteDemo())}else if item.tag==12 {replace(.latticeDemo())}else if item.tag==11 {replace(.helixDemo())}else if item.tag==10 {replace(.seismic())}else if item.tag==9 {replace(.eventide())}else if item.tag==8 {replace(.supernova())}else if item.tag==7 {replace(.stackedDemo())}else if item.tag==6 {replace(.glassGarden())}else if item.tag==4 {demo()}else{replace(item.tag==5 ? Project(name:"Untitled"):Project.beat(item.tag))}
     }
 }

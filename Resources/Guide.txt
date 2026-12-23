@@ -133,6 +133,74 @@ Force sets how hard hits bend, Color how far colors come apart, Spring how
 fast the picture returns, Reach how much of the stage moves, and Mix blends
 with the untouched picture. Rift changes the picture only, never the sound.
 
+FLY A MILLION PARTICLES    /    MURMUR
+
+Choose File → Load Murmur · A Million Particles, or File → Add Murmur Drum
+Visual Track (⇧⌘I) in your own project. Murmur is a silent swarm that always
+holds a shape. Snares send every particle flying to the next one: a galaxy, a
+planet, a knot, an orb, a lotus, a helix, a butterfly or a triad.
+
+Pad   Drum         MIDI            Does
+ Z    Kick         35 36           Pulse. A shock runs out through the swarm.
+ X    Snare        38 40           Reform. Flies on to the next shape.
+ C    Side stick   37              Flick. Slips sideways in slices.
+ V    Clap         39              Split. Two halves pull apart and twist.
+ B    Closed hat   42 44           Glitter. Sparks flash across it.
+ N    Open hat     46              Silk. Edges fray into long flowing threads.
+ M    Low tom      41 43           Vortex. Winds up about the middle.
+ ,    Mid tom      45 47           Tumble. The whole shape rolls over once.
+ .    High tom     48 50           Halo. Particles gather into three rings.
+ /    Crash        49 52 55 57     Scatter. Bursts from the middle in jets,
+                                   then gathers into the next shape.
+ Q    Ride         51 59           Comet. A light runs along the shape.
+ W    Bell         53 54 56        Ember. The swarm glows like hot metal.
+
+Hold a pad, or draw a longer note, to hold Split, Silk, Vortex, Halo or Ember.
+Harder hits do more. Dusk, Prism and Pearl choose the light. Path chooses the
+shapes: Journey visits all eight, Cosmos keeps to galaxies, planets and orbs,
+Threads to attractors and a knot, and Hold always returns to the galaxy.
+Size sets the swarm, Grain the particles, Motion how fast it turns and changes,
+Silk how far particles stray and how long their wakes are. Intensity sets
+brightness. Crashes are bright and sudden.
+The full million is drawn at 1080 × 1080. Smaller previews draw fewer.
+
+DRESS WHATEVER IS PLAYING    /    MASQUE
+
+Choose File → Load Masque · Dancing Masks, or File → Add Masque Visual Track in
+your own project. Masque is silent. Each pad lays a moving pattern over the
+finished picture of every other track and restyles whatever is under it. The
+patterns carry the picture along, so it swells, turns and tumbles with them.
+With nothing else on stage it dresses a bullseye of its own.
+
+Pad  Note   Pattern
+ Z    C     Cut. The whole frame changes color on the beat and goes home on
+            the one.
+ X    C♯    Pinwheel. Rings of sunbursts tick against each other.
+ C    D     Vega. A checkerboard swells and caves in, after Vasarely.
+ V    D♯    Current. Riley's stripes thrown from side to side.
+ B    E     Moiré. Two sets of rings circle each other.
+ N    F     Starburst. Nested stars step outward and spring open.
+ M    F♯    Gallery. Escher's spiral, with the whole stage in every window.
+ ,    G     Maze. Tiles turn a quarter in a wave from the middle.
+ .    G♯    Barcode. Mirrored bars, after Ikeda's test pattern.
+ /    A     Circle limit. A tiling that shrinks forever toward its rim.
+ Q    A♯    Cubes. Tumbling blocks turn inside out.
+ W    B     Quasi. Seven waves that never repeat.
+
+The octave chooses the ink. Below C4 inverts, C4 swaps the palette on every
+beat, C5 prints halftone dots, C6 engraves black lines and C7 shows the stage
+from the other side with its colors rolled apart. Hold a note to keep its mask.
+Play chords: two masks in one ink cancel where they overlap, and masks in
+different inks stack. Up to six show at once.
+
+Step sets how often the patterns move, from 1/16 to a bar. They always move on
+the grid, so a held note dances in time. Palette chooses a set of four. Enter
+is how a mask comes and goes: Cut, Iris, Wipe, Blinds or Clock. Punch sets how
+hard each step lands, Detail how fine the pattern is, Drift how much it moves
+between steps, Carry how far it takes the picture along, and Mix blends with
+the untouched picture. Put Rift in the same project to break the masks too.
+Cut, and fast steps, flash the whole stage. Take care with sensitive viewers.
+
 TO ADD A VISUAL PART TO YOUR OWN PROJECT
 
 Choose File → Add Lattice Visual Track (⇧⌘Y) or Add Helix Visual Track
@@ -685,6 +753,8 @@ FX  Lattice            Mirror vaults, wireframe globes and radial portals
 FX  Rosette            Gear-and-pen drawings played from a drum kit
 FX  Loom               String art that retracts and turns on the beat
 FX  Rift               Sucks in, blows up, twists and shatters the stage
+FX  Murmur             A million particles that fly from shape to shape
+FX  Masque             Dancing masks that restyle the stage under them
 
 All tracks swaps the whole instrument. Choose Selected and click a lane name
 to change just one voice. For a layered scene, keep Rush on Kick, put Clover on

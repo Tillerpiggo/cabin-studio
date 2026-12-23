@@ -24,7 +24,7 @@ let masterHints=["Add soft light around bright shapes","Rotate and crop the whol
 
 extension Track {
     func knobTitle(_ j:Int,_ row:Int)->String {
-        if j<4 || instrument==riftID {return parameterTitle(parameters[j])}
+        if j<4 || instrument==riftID || instrument==masqueID {return parameterTitle(parameters[j])}
         if let kind {return kind.labels[4]}
         if instrument==8 {return ["Volume","Intensity","Input"][bassSource]}
         return row<3 || patch>=0 ? "Level":"Intensity"
@@ -33,6 +33,8 @@ extension Track {
         if let kind {return kind.hints[j]}
         switch instrument {
         case riftID:return ["How hard every hit bends the picture","How far colors come apart along a bend","How fast the picture springs back","How much of the stage a hit reaches","Blend with the untouched picture"][j]
+        case murmurID:return ["Size of the swarm","Particle size","How fast the swarm turns, flows and changes shape","How far particles stray from the shape, and the length of their wakes","Brightness"][j]
+        case masqueID:return ["How hard patterns jump and overshoot on each step","How fine the patterns are","How much patterns move between steps","How far a pattern carries the picture along with it","Blend with the untouched picture"][j]
         case loomID:return ["Size of the figure","Thread thickness","Number of threads in each corner","How far the edges swing in and out","Thread opacity"][j]
         case rosetteID:return ["Size of every figure","Pen width","How fast finished figures turn","How far the pens fan apart","Ink density"][j]
         case latticeID:return ["Effect sensitivity","Line weight","Motion speed","Spacing of mirrored centers","Visual brightness"][j]
@@ -310,8 +312,8 @@ extension Editor:Board {
     var desk:Editor {self}
     // Rift draws nothing itself. It bends what the other tracks have drawn.
     func takesEffects(_ host:Int)->Bool {
-        if p.tracks[host].instrument != riftID {return true}
-        message("Rift bends the finished picture · Add effects to the instruments under it");redraw()
+        if p.tracks[host].instrument != riftID && p.tracks[host].instrument != masqueID {return true}
+        message(instruments[p.tracks[host].instrument]+" changes the finished picture · Add effects to the instruments under it");redraw()
         return false
     }
     func moveEffect(_ lane:Int,to host:Int,at place:Int) {
@@ -486,8 +488,8 @@ extension Editor:Board {
             let b=R(x:left,y:first+Double(j)*23,width:columns,height:21)
             if j+rackTop<inserts.count {
                 slot(inserts[j+rackTop],b,inserts[j+rackTop]==selected)
-            }else if tr.instrument==riftID {
-                text("Bends every other track",b.minX+2,b.midY,11,dim,.medium)
+            }else if tr.instrument==riftID || tr.instrument==masqueID {
+                text(tr.instrument==riftID ? "Bends every other track":"Restyles every other track",b.minX+2,b.midY,11,dim,.medium)
             }else{
                 box(b,ground,5,0.55);if hot(b) {box(b,violet,5,0.13)}
                 outline(b,border,5)
@@ -526,7 +528,7 @@ extension Editor:Board {
 extension Track {
     mutating func resetControls() {
         for j in 0..<5 {self[keyPath:knobPaths[j]]=knobDefault(j)}
-        extra=nil;pan=nil;helixMode=nil;loomPlay=nil;loomInner=nil;loomTurn=nil;burstMode=nil;riftBuild=nil
+        extra=nil;pan=nil;helixMode=nil;loomPlay=nil;loomInner=nil;loomTurn=nil;burstMode=nil;riftBuild=nil;murmurPath=nil
     }
 }
 func drawLevel(_ m:R,_ level:Double) {

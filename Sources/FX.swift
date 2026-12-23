@@ -76,6 +76,7 @@ extension Track {
     func foldStyle(_ key:Int)->Int {key<60 ? 0:key<72 ? 1:key<84 ? 2:3}
     func effectLabel(_ key:Int)->String {
         let j=effect(key)
+        if instrument==masqueID && j<12 {return effectNames[j]+" · "+masqueInks[masqueInk(key)]}
         return fx==symmetryFX && j<12 ? foldStyles[foldStyle(key)]+" "+effectNames[j]:effectNames[j]
     }
     func setting(_ name:String)->Double {
@@ -87,8 +88,8 @@ extension Track {
         if extra?.isEmpty==true {extra=nil}
     }
     var division:Double {divisions[clamp(Int(setting("division")),0,divisions.count-1)].1}
-    // Where the pads sit: symmetry has a kind of fold in each octave.
-    var octave:Int {fx==symmetryFX ? clamp(Int(extra?["octave"] ?? 1),0,3):1}
+    // Where the pads sit: symmetry has a kind of fold in each octave, Masque an ink.
+    var octave:Int {fx==symmetryFX || instrument==masqueID ? clamp(Int(extra?["octave"] ?? 1),0,fx==symmetryFX ? 3:4):1}
     var gate:Int {clamp(Int(setting("gate")),0,2)}
     static func effect(_ kind:Int,on host:UUID)->Track {
         let k=fxKinds[kind],v=k.defaults
@@ -342,7 +343,7 @@ extension Scene {
         let p=project
         guard p.usesFX else{return}
         var hosted=Set<Int>()
-        for r in p.tracks.indices where !p.tracks[r].isFX && p.tracks[r].instrument != riftID && p.enabled(r) {
+        for r in p.tracks.indices where !p.tracks[r].isFX && p.tracks[r].instrument != riftID && p.tracks[r].instrument != masqueID && p.enabled(r) {
             let lanes=p.rack(r).filter{p.enabled($0)}
             if lanes.isEmpty {continue}
             hosted.insert(r)
