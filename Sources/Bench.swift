@@ -114,6 +114,10 @@ func bench()throws {
             for i in 0..<3 {q.tracks[i].instrument=combo[i]}
             projects.append(q)
         }
+        // Masks over a swarm: one engine reads what the other just drew.
+        var dressed=Project.murmurDemo();dressed.name="Masque over Murmur"
+        dressed.tracks+=Project.masqueDemo().tracks.filter{$0.instrument==masqueID}
+        projects.append(dressed)
         let n=60,size=1080
         for p in projects {
             let s=Scene(p.forEditing(),try p.audioURL.map{try Clip($0)}),lock=NSLock()
