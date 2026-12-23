@@ -288,7 +288,7 @@ extension Editor {
             if shelf==1 {symbol("plus",r.maxX-15,r.midY,11,soft)}
             else if i>=helixID {text("Pads",r.maxX-13,r.midY,min(10,row*0.76),on ? violet:dim,.medium,1)}
             if shelf==1 {tap(r,"Insert \(name) on \(p.tracks[r0].name)"){self.addEffect(i,on:self.selected)}}
-            else {tap(r,i==riftID && all ? "Rift · Visual only · Adds a track that warps everything else on stage":(i>=helixID ? name+" · Visual only · Load on ":"Load \(name) on ")+(all ? "all tracks":p.tracks[r0].name)){self.choose(i)}}
+            else {tap(r,i==riftID && all ? "Rift · Visual only · Adds a track that warps everything else on stage":i==masqueID && all ? "Masque · Visual only · Adds a track of dancing masks that restyle everything else on stage":(i>=helixID ? name+" · Visual only · Load on ":"Load \(name) on ")+(all ? "all tracks":p.tracks[r0].name)){self.choose(i)}}
         }
         if shelf==1 {
             let y=top+46+Double(count)*row+10

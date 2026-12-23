@@ -16,7 +16,7 @@ func measure(_ name:String,_ count:Int,_ body:(Int)->Void){
     fflush(stdout)
 }
 func benchProjects()throws->[Project] {
-    [try .song(),.beat(),.stackedDemo(),.glassGarden(),.supernova(),.eventide(),.seismic(),.helixDemo(),.latticeDemo(),.rosetteDemo(),.loomDemo(),.riftDemo(),.murmurDemo()]
+    [try .song(),.beat(),.stackedDemo(),.glassGarden(),.supernova(),.eventide(),.seismic(),.helixDemo(),.latticeDemo(),.rosetteDemo(),.loomDemo(),.riftDemo(),.murmurDemo(),.masqueDemo()]
 }
 // What the export timings write, and what their movies are compared with.
 func benchMovie(_ p:Project)throws->Scene {

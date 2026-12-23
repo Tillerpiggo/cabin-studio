@@ -40,8 +40,16 @@ extension Scene {
         }else{compose(time,ctx,live:live,midi:midi,pads:pads)}
         return finish(time,ctx)
     }
-    // Every instrument that draws, before the finishing passes.
+    // Every instrument that draws, then the masks that restyle them. Rift bends
+    // the result, so a crash breaks the masks along with the picture.
     private func compose(_ time:Double,_ ctx:CGContext,live:[Double],midi:[UUID:[Pitch]],pads:[Int:[Pitch]]) {
+        guard let masque=masqueFrame(time,midi,pads),let engine=Masque.engine else{
+            gather(time,ctx,live:live,midi:midi,pads:pads);return
+        }
+        if !masque.bare {gather(time,ctx,live:live,midi:midi,pads:pads)}
+        if masque.bare || !masque.layers.isEmpty {drawn(engine.draw(masque,ctx))}
+    }
+    private func gather(_ time:Double,_ ctx:CGContext,live:[Double],midi:[UUID:[Pitch]],pads:[Int:[Pitch]]) {
         if layers.isEmpty || !stackLayers(time,ctx,FXInput(live:live,midi:midi,pads:pads,clock:helixClock,audition:audition)) {
             instrumentsOnly(time,ctx,live:live,midi:midi,pads:pads)
         }

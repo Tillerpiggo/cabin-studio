@@ -10,7 +10,7 @@ Run `./build.sh` from this folder. The signed local bundle appears in
 
 Read [the guide](Resources/Guide.txt) for controls and limitations.
 
-The default session is Lattice. Pass `--helix`, `--rosette`, `--loom`, `--rift` or `--murmur` for the other visual demos.
+The default session is Lattice. Pass `--helix`, `--rosette`, `--loom`, `--rift`, `--murmur` or `--masque` for the other visual demos.
 All are procedurally generated from MIDI events. Each lane stores optional
 per-pitch overrides. Concurrent lanes of one type feed the same field.
 Helix.swift evaluates the live or scheduled envelopes and shares a Metal
@@ -52,6 +52,17 @@ each frame sends the GPU a small table with the hits, flights and camera at 12
 moments of the wake behind the playhead. Murmur.metal works out every particle
 from that table and the beat, so scrubbing, looping and export agree. Below
 1080 pixels the count falls with the picture's area, and thumbnails use 65,536.
+
+Masque.swift restyles the finished stage under masks that dance. Canvas.swift
+draws the instruments in gather(), Masque dresses them in compose(), and Rift
+bends the result. A note is a layer: its pitch class picks one of twelve
+patterns and its octave one of five inks. The step number comes from the song's
+grid, so repeated notes carry a pattern on and playback, scrubbing and export
+agree. Masque.metal answers two questions for each of eight samples per pixel:
+does the pattern cover this point, and where in the picture does it look?
+Layers of one ink cancel by exclusive or. Uncovered pixels are copied exactly,
+and an idle lane skips the pass. Settings live in the track's `extra` values.
+Run --masque-check for the tests and --masque-sheets for contact sheets.
 
 Press ⌘K to open Musical Typing. MusicalTyping.swift contains the floating
 panel, physical key mapping, sustain and pointer handling. It feeds the same
@@ -141,10 +152,12 @@ app="build/Cabin Studio 2.17.app/Contents/MacOS/CabinStudio"
 "$app" --loom-check --movie
 "$app" --rift-check --movie
 "$app" --murmur-check --movie
+"$app" --masque-check --movie
 "$app" --screens --rosette-ui
 "$app" --screens --loom-ui
 "$app" --screens --rift-ui
 "$app" --screens --murmur-ui
+"$app" --screens --masque-ui
 ```
 
 ## Design

@@ -220,7 +220,7 @@ func fxChecks()throws {
     func check(_ ok:Bool,_ what:String)throws {if !ok {throw Problem("FX: "+what)};print("ok  "+what);fflush(stdout)}
     func far(_ a:[UInt8],_ b:[UInt8])->Double {Double(zip(a,b).reduce(0){$0+abs(Int($1.0)-Int($1.1))})/Double(a.count)}
     let n=240
-    for host in instruments.indices where host != riftID {
+    for host in instruments.indices where host != riftID && host != masqueID {
         var plain=(host==loomID ? Project.loomDemo():host==rosetteID ? .rosetteDemo():host==murmurID ? .murmurDemo():host==helixID ? .helixDemo():host==latticeID ? .latticeDemo():.beat(1)).forEditing()
         if host<helixID {plain.tracks[0].instrument=host}
         let r=plain.tracks.firstIndex{$0.instrument==host}!

@@ -253,7 +253,7 @@ extension Scene {
     func renderDirect(_ layer:CAMetalLayer,_ t:Double,_ n:Int,_ ages:[Double],_ parts:[UUID:[Pitch]],_ pads:[Int:[Pitch]])->CAMetalDrawable? {
         precondition(!Thread.isMainThread)
         // Rift needs the finished stage first, so it takes the shared image.
-        if project.usesRift {return nil}
+        if project.usesRift || project.usesMasque {return nil}
         if !layers.isEmpty {return nil}
         if visualOnly,project.allRosette {
             guard let page=rosettePage(t,parts,pads),let engine=Rosette.engine,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
