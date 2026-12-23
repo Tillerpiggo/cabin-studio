@@ -62,6 +62,22 @@ markers, the clipboard, quantize, nudging, MIDI Learn and the ruler's loop
 strip. Rift takes no inserts because it bends every other layer. Projects with
 effects save as version 5. Run --fx-check and --screens --rack-ui for the tests.
 
+## Recording, the library and quantize
+
+Carry.swift holds dragging from the library and the recording countdown. The
+mixer keeps the time (leadIn, leadOf) and LiveDisplay has a layer for the
+number and one for the dragged item. Quantize.swift holds region quantize.
+MIDIRegion.quantize is the setting and Part.quantize is the one for regions
+that recording is about to make. Pitch.start is always the time that plays, and
+Pitch.feel is the distance back to where it was played, so readers and moves
+need no special case. All three are optional and older projects open unchanged.
+Run --screens --record-ui and --screens --quantize-ui for the tests.
+
+If a test build crashes, macOS asks about reopening windows at the next launch
+and the tests wait behind that question. Add -ApplePersistenceIgnoreState YES to
+skip it. Run --screens on its own, because its virtual MIDI kit reaches every
+open copy of the app.
+
 ## Speed
 
 Version 2.15 draws the same picture with less work. Panes.swift caches each

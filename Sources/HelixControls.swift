@@ -4,7 +4,7 @@ extension Editor {
     func addHelix(_ instrument:Int=helixID) {
         let index=p.tracks.count
         edit{q in
-            q.tracks.append(Track(name:instruments[instrument],color:instrument==helixID || instrument==riftID ? 4:instrument==loomID ? 6:0,instrument:instrument,volume:1,midi:Part(sound:-1)))
+            q.tracks.append(.visual(instrument))
         }
         openDock(index);all=false
         message(instruments[instrument]+" · ⌘K for Musical Typing · Click a row name to reassign it")

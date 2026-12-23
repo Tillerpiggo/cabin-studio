@@ -182,6 +182,7 @@ extension Editor {
         }
         timeline();if docked {drawDock()};dividerZones=zones.count;drawDividers()
         drawFooter()
+        if printingFrame {printOverlays()}
     }
     func drawUpper(){
         beginHover(.top)
@@ -232,11 +233,11 @@ extension Editor {
         tap(Editor.logoArea,"All projects"){self.toggleHome()}
         let x=round(width/2)-201.0
         icon("slider.vertical.3",x-62,31,"Mixer  ·  ⇧⌘X",mixerPanel==nil ? soft:violet,mixerPanel==nil ? nil:0x302c46){self.toggleMixer()}
-        icon("metronome",x-24,31,"Metronome  ·  K  ·  Count-in is in the tempo menu",clickOn ? violet:soft,clickOn ? 0x302c46:nil){self.toggleClick()}
+        icon("metronome",x-24,31,"Metronome  ·  K  ·  Recording countdown is in the tempo menu",clickOn ? violet:soft,clickOn ? 0x302c46:nil){self.toggleClick()}
         icon("backward.end.fill",x+15,31,"Return to the first beat  ·  Enter"){self.seek(0)}
         icon(playing ? "pause.fill":"play.fill",x+57,31,"Play / pause  ·  Space",ground,violet,38){self.play()}
         icon("stop.fill",x+98,31,"Stop and rewind  ·  Esc"){self.stop()}
-        icon(record ? "record.circle.fill":"circle.fill",x+133,31,"Record quantized pad and MIDI hits  ·  R",red,record ? 0x492832:nil){self.arm()}
+        icon(record ? "record.circle.fill":"circle.fill",x+133,31,"Record on the selected track  ·  R",red,record ? 0x492832:nil){self.arm()}
         icon("repeat",x+170,31,(p.loopArea==nil ? "Loop arrangement":"Loop the highlighted area")+"  ·  L  ·  Drag along the top of the ruler to choose an area",p.loops ? violet:dim,p.loops ? 0x302c46:nil){self.toggleLoop()}
         let time=R(x:x+201,y:12,width:212,height:38)
         box(time,ground,7);outline(time,border,7)
@@ -287,8 +288,9 @@ extension Editor {
             if row>=35 {text(family,x,r.midY+9,10.5,dim,.medium,0,false,r.maxX-x-30)}
             if shelf==1 {symbol("plus",r.maxX-15,r.midY,11,soft)}
             else if i>=helixID {text("Pads",r.maxX-13,r.midY,10,on ? violet:dim,.medium,1)}
-            if shelf==1 {tap(r,"Insert \(name) on \(p.tracks[r0].name)"){self.addEffect(i,on:self.selected)}}
-            else {tap(r,i==riftID && all ? "Rift · Visual only · Adds a track that warps everything else on stage":(i>=helixID ? name+" · Visual only · Load on ":"Load \(name) on ")+(all ? "all tracks":p.tracks[r0].name)){self.choose(i)}}
+            // A click loads. A drag carries the item to the tracks.
+            if shelf==1 {source(r,"Insert \(name) on \(p.tracks[r0].name)  ·  Drag onto any track",Carry(kind:i,effect:true))}
+            else {source(r,(i==riftID && all ? "Rift · Visual only · Adds a track that warps everything else on stage":(i>=helixID ? name+" · Visual only · Load on ":"Load \(name) on ")+(all ? "all tracks":p.tracks[r0].name))+"  ·  Drag to add a track",Carry(kind:i,effect:false))}
         }
         if shelf==1 {
             let y=top+46+Double(count)*row+10

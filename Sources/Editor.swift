@@ -69,6 +69,11 @@ class Editor:NSView {
     var nameField:NSTextField?,naming:UUID?
     // Everyday tools: metronome, loop area, clipboard and controllers.
     var clickOn=false,countIn=false,taps=[Double]()
+    // Beats left before recording starts. The song waits until it reaches 0.
+    var lead=0.0 {didSet{if lead==0 && oldValue>0 {display.count.isHidden=true}}}
+    var carry:Carry?
+    // Notes recorded since the project opened, and those not quantized yet.
+    var takes=Set<UUID>(),pendingTakes=Set<UUID>(),quantizeRect=R.zero
     var cycleFrom:Double?,cycleBase:LoopArea?,cycleMoved=false,markerDrag:Marker?
     var clip:Clipping?,turned=[Knob:Double](),lastTurn=0.0
     var velocityLane=true,velocityFrom=0.0,velocityBase=[UUID:Double]()
@@ -123,7 +128,8 @@ class Editor:NSView {
             midi.tap={ [weak self] r,k,v in self?.incoming(r,k,v) }
             midi.turn={ [weak self] ch,n,v in self?.controller(ch,n,v) }
             clickOn=UserDefaults.standard.bool(forKey:"Metronome");setClick(audio.mixer,clickOn)
-            countIn=UserDefaults.standard.bool(forKey:"CountIn")
+            // On until it is switched off. The tests turn it on themselves.
+            countIn = !CommandLine.arguments.contains("--screens") && (UserDefaults.standard.object(forKey:"CountIn") as? Bool ?? true)
             midi.changed={ [weak self] in self?.repaint(.footer) }
             midi.start()
             let clock=Timer(timeInterval:1/60,repeats:true){[weak self] _ in self?.tick()}
@@ -189,6 +195,8 @@ class Editor:NSView {
         if redo {history.append(snapshot);future.removeLast()}else{future.append(snapshot);history.removeLast()}
         drag=nil;noteDrag=nil;regionDrag=nil;marquee=nil;trackBox=nil;loopDrag=nil;cycleFrom=nil
         regionKeys=[];selection=[];p=q.project;sync()
+        // A step can fall between playing a note and quantizing it.
+        pendingTakes=takes;settleTakes(true)
         if p.tracks.indices.contains(q.lane) && (!q.notes.isEmpty || !q.regions.isEmpty) {
             if selected != q.lane {selectLane(q.lane)}
             selection=q.notes.intersection(p.tracks[selected].midi?.notes.map{$0.id} ?? [])
@@ -212,12 +220,14 @@ class Editor:NSView {
         let clock=now
         glide(clamp(clock-lastTick,0.001,0.05))
         let previousStart=viewStart,previousRoll=rollStart
+        if lead>0 {lead=leadOf(audio.mixer)}
         if playing {
             pos=positionOf(audio.mixer)
             if record && !p.loops && !p.score && p.bars<512 && pos>=p.length-0.25 && pos<p.length {
                 edit{$0.bars+=1}
             }
             if !p.loops && pos>=p.length {stop();return}
+            settleTakes()
             if drag==nil {bar=min(p.bars-1,Int(pos/4));revealPlayhead(following:true)}
         }
         let decaying = !tails.isEmpty || !padFlashes.isEmpty
@@ -248,14 +258,14 @@ class Editor:NSView {
         lastTick=clock
     }
     func seek(_ beat:Double){
-        previewRevision &+= 1
+        previewRevision &+= 1;lead=0
         if !held.isEmpty {release()}
         helixLiveStart=nil;tails=[];padFlashes=[]
         pos=clamp(beat,0,p.length-0.0001);bar=min(p.bars-1,Int(pos/4))
         if drag==nil {revealPlayhead()}
         transport(audio.mixer,pos,playing);typing?.needsDisplay=true;live=[-10,-10,-10];invalidate()
     }
-    func play(){
+    func play(countIn beats:Double=0){
         // The transport waits at the playhead until the output opens.
         if !playing && !audio.opening && !audio.engine.isRunning {
             audio.open{ [weak self] in self?.silent($0)}
@@ -263,11 +273,25 @@ class Editor:NSView {
         if !held.isEmpty {release()}
         if !playing,let a=p.cycle,!a.contains(pos) {seek(a.start)}
         previewRevision &+= 1;playing.toggle()
-        if !playing {record=false}
-        transport(audio.mixer,pos,playing);typing?.needsDisplay=true;invalidate()
+        if !playing {record=false;settleTakes(true)}
+        transport(audio.mixer,pos,playing)
+        // Straight after the start, before any of the song can be heard.
+        lead=playing ? beats:0
+        if lead>0 {leadIn(audio.mixer,lead)}
+        typing?.needsDisplay=true;invalidate()
     }
-    func stop(){playing=false;record=false;seek(0)}
-    func arm(){if record {release()};record.toggle();if record && !playing{play();if countIn {leadIn(audio.mixer,4);message("Count-in")}};typing?.needsDisplay=true;redraw()}
+    func stop(){playing=false;record=false;seek(0);settleTakes(true)}
+    func arm(){
+        // During the countdown nothing is recorded yet, so R calls it off.
+        if record && lead>0 {play();message("Recording cancelled");return}
+        if record {release()}
+        record.toggle()
+        if record && !playing {
+            play(countIn:countIn ? 4:0)
+            if countIn {message("Recording to \(p.tracks[selected].name) after the countdown · R to cancel")}
+        }
+        typing?.needsDisplay=true;redraw()
+    }
     func trigger(_ r:Int,_ v:Double){
         if !folded.isEmpty {
             let before=folded.count
@@ -345,7 +369,7 @@ class Editor:NSView {
         do{try q.validate();try audio.load(q)}catch{errorPanel(error);return}
         wheelDelta = .zero;trackFraction=0;pitchFraction=0;endPreview=nil
         typing?.reset()
-        stop();drag=nil;noteFocus=false;marquee=nil;noteDrag=nil;trackBox=nil;regionDrag=nil;activeRegion=nil;trackTop=0;history=[];future=[];file=source;selected=0;automate=false;all=false
+        stop();drag=nil;noteFocus=false;marquee=nil;noteDrag=nil;trackBox=nil;regionDrag=nil;activeRegion=nil;trackTop=0;history=[];future=[];takes=[];pendingTakes=[];file=source;selected=0;automate=false;all=false
         compactMixer=false;dock=true;pitchRows=0;selection=[];selectTool=true;stageSplit=nil;splitHeight=nil
         arranging=true;maximized=false;openControls=[];folded=[];marked=[]
         viewStart=0;viewLength=0;follow=true;roll=true
@@ -457,6 +481,10 @@ class Editor:NSView {
     }
     override func keyDown(with e:NSEvent){
         wheelDelta = .zero
+        if carry?.moved==true {
+            if e.keyCode==53 {dropCarry()}
+            return
+        }
         if trackBox != nil {
             if e.keyCode==53 {drag=nil;finishTrackBox(cancel:true)}
             return
@@ -573,7 +601,7 @@ class Editor:NSView {
         drag?.action(pointer,false)
         if marquee != nil && docked {refreshTimeline(true)}else if !knobDrag {redraw()}
     }
-    override func mouseUp(with e:NSEvent){finishCycle();markerDrag=nil;finishTrackBox();finishRegion();finishEndDrag();finishLoopDrag();window?.invalidateCursorRects(for:self);release("bassPad");release("helixPad");finishSlot(convert(e.locationInWindow,from:nil));if let moving {finishDrop(moving,at:convert(e.locationInWindow,from:nil))};drag=nil;noteDrag=nil;marquee=nil;redraw()}
+    override func mouseUp(with e:NSEvent){finishCarry(convert(e.locationInWindow,from:nil));finishCycle();markerDrag=nil;finishTrackBox();finishRegion();finishEndDrag();finishLoopDrag();window?.invalidateCursorRects(for:self);release("bassPad");release("helixPad");finishSlot(convert(e.locationInWindow,from:nil));if let moving {finishDrop(moving,at:convert(e.locationInWindow,from:nil))};drag=nil;noteDrag=nil;marquee=nil;redraw()}
     let rasterUI = !CommandLine.arguments.contains("--screens")
     override var wantsUpdateLayer:Bool {rasterUI}
     override var isOpaque:Bool {true}

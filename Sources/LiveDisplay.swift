@@ -11,6 +11,8 @@ final class LiveDisplay {
     let renderer=DispatchQueue(label:"studio.cabin.preview",qos:.userInitiated,autoreleaseFrequency:.workItem)
     let image=CALayer(),metal=CAMetalLayer(),tracks=CALayer(),piano=CALayer()
     let counter=CATextLayer(),meters=CALayer()
+    // Above every pane and the stage: the recording countdown and a dragged library item.
+    let count=CATextLayer(),ghost=CALayer()
     var litKeys=[CALayer]()
     let topGrid=CALayer(),upperGrid=CALayer(),lowerGrid=CALayer(),footGrid=CALayer()
     let wholePool=PaneSurfaces(),topPool=PaneSurfaces(),tracksPool=PaneSurfaces(),pianoPool=PaneSurfaces(),footPool=PaneSurfaces()
@@ -50,7 +52,10 @@ final class LiveDisplay {
         counter.fontSize=15;counter.foregroundColor=rgb(white)
         counter.alignmentMode = .center
         counter.contentsScale=2
-        for plane:CALayer in [topGrid,footGrid,upperGrid,lowerGrid,image,metal,tracks,piano,counter,meters] {
+        count.alignmentMode = .center;count.contentsScale=2;count.zPosition=800
+        count.shadowOpacity=0.8;count.shadowRadius=18;count.shadowOffset = .zero
+        ghost.zPosition=900
+        for plane:CALayer in [topGrid,footGrid,upperGrid,lowerGrid,image,metal,tracks,piano,counter,meters,count,ghost] {
             plane.isHidden=true
             parent.addSublayer(plane)
         }
@@ -108,6 +113,7 @@ extension Editor {
         }
         move(d.tracks,arranging,timelineX+(pos-viewStart)*beatScale,bottom+44,dockY-22)
         move(d.piano,docked,timelineX+(pos-rollStart)*rollScale,dockY+38,keyArea.maxY)
+        showCount()
         if rasterUI {lightKeys()}
     }
     func lightKeys(){

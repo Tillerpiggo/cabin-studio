@@ -129,7 +129,7 @@ struct Project: Codable, Equatable {
                       a.hits.isEmpty || (score && index<3 && a.hits.keys.allSatisfy{Double($0)/4>=length}),
                       Set(m.notes.map(\.id)).count==m.notes.count,
                       m.notes.compactMap(\.calibration).allSatisfy({(0...2048).contains($0.originalD) && (0...1000).contains($0.peak) && (0...3).contains($0.weight)}),
-                      m.notes.allSatisfy({(0...127).contains($0.pitch) && (0...1).contains($0.velocity) && $0.start>=0 && $0.start<=2048 && $0.duration>0 && $0.duration<=2048}) else {throw Problem("Invalid MIDI part")}
+                      m.notes.allSatisfy({(0...127).contains($0.pitch) && (0...1).contains($0.velocity) && $0.start>=0 && $0.start<=2048 && $0.duration>0 && $0.duration<=2048 && abs($0.feel ?? 0)<=2048}) else {throw Problem("Invalid MIDI part")}
             }
             guard a.isFX || instruments.indices.contains(a.instrument),tones.indices.contains(a.color),
             [a.volume,a.height,a.width,a.drive,a.gap].allSatisfy({(0...3).contains($0)}),
