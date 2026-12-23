@@ -22,6 +22,7 @@ extension Track {
         if instrument==riftID {return ["Height":"Force","Weight":"Color","Bounce":"Spring","Travel":"Reach"][key] ?? "Mix"}
         if key=="Level" {return kind?.labels[4] ?? key}
         if let kind,let i=parameters.firstIndex(of:key) {return kind.labels[i]}
+        if instrument==murmurID,let i=parameters.firstIndex(of:key) {return ["Size","Grain","Motion","Silk"][i]}
         if instrument==loomID,let i=parameters.firstIndex(of:key) {return ["Size","Weight","Threads","Bow"][i]}
         if instrument==rosetteID,let i=parameters.firstIndex(of:key) {return ["Size","Nib","Drift","Lace"][i]}
         if visualFX,let i=parameters.firstIndex(of:key) {return ["Depth","Width","Speed","Spacing"][i]}

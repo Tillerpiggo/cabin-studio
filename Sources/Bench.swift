@@ -16,7 +16,14 @@ func measure(_ name:String,_ count:Int,_ body:(Int)->Void){
     fflush(stdout)
 }
 func benchProjects()throws->[Project] {
-    [try .song(),.beat(),.stackedDemo(),.glassGarden(),.supernova(),.eventide(),.seismic(),.helixDemo(),.latticeDemo(),.rosetteDemo(),.loomDemo(),.riftDemo()]
+    [try .song(),.beat(),.stackedDemo(),.glassGarden(),.supernova(),.eventide(),.seismic(),.helixDemo(),.latticeDemo(),.rosetteDemo(),.loomDemo(),.riftDemo(),.murmurDemo()]
+}
+// What the export timings write, and what their movies are compared with.
+func benchMovie(_ p:Project)throws->Scene {
+    var s=Scene(p.forEditing(),try p.audioURL.map{try Clip($0)})
+    s.project.looping=true
+    if p.score {s.project.score=false;s.project.bars=8} else {s.project.bars=min(8,p.bars*4)}
+    return s
 }
 func bench()throws {
     let args=CommandLine.arguments
@@ -33,7 +40,11 @@ func bench()throws {
     if args.contains("--cancel") {
         let url=URL(fileURLWithPath:"build/bench-cancel.mp4")
         for p in projects {
-            let job=Movie(),s=Scene(p.forEditing())
+            // Long enough that no exporter is done before the cancel arrives.
+            var long=p.forEditing()
+            if !p.score {long.looping=true;long.bars=64}
+            let job=Movie(),s=Scene(long)
+            print(p.name,"\(Int(p.length*60/p.tempo*60)) frames, or \(Int(long.length*60/long.tempo*60)) here",terminator:", ")
             DispatchQueue.global().asyncAfter(deadline:.now()+0.4){job.cancel()}
             let t=benchClock()
             do {try job.write(s,nil,to:url){_ in};throw Problem("\(p.name) ignored cancel")}catch{guard job.cancelled else{throw error}}
@@ -53,13 +64,14 @@ func bench()throws {
             try? dir.removeItem(at:url)
             // The encoder's output varies from run to run, so compare what goes in.
             let job=Movie();job.fault=fault
-            var all=Data()
-            job.seen={ b in
+            var all=[Int:Data]();let gate=NSLock()
+            job.seen={ i,b in
                 CVPixelBufferLockBaseAddress(b,.readOnly);defer{CVPixelBufferUnlockBaseAddress(b,.readOnly)}
-                all.append(CVPixelBufferGetBaseAddress(b)!.assumingMemoryBound(to:UInt8.self),count:CVPixelBufferGetBytesPerRow(b)*360)
+                let bytes=Data(bytes:CVPixelBufferGetBaseAddress(b)!,count:CVPixelBufferGetBytesPerRow(b)*360)
+                gate.withLock{all[i]=bytes}
             }
             try job.write(s,nil,to:url,size:360){_ in}
-            return all
+            return all.sorted{$0.key<$1.key}.reduce(into:Data()){$0.append($1.value)}
         }
         let clean=try movie(nil)
         // Helix can round a few bytes one level differently from run to run. A
@@ -123,6 +135,37 @@ func bench()throws {
             }
             print(p.name,bad==0 ? "matches":"\(bad) of \(3*n) DIFFER");fflush(stdout)
             guard bad==0 else{throw Problem("Concurrent frames differ")}
+        }
+        return
+    }
+    // How close saved movies are to the frames they were made from.
+    if let k=args.firstIndex(of:"--fidelity") {
+        for p in projects {
+            let url=URL(fileURLWithPath:"\(args[k+1])/bench-\(p.name).mp4"),asset=AVURLAsset(url:url)
+            guard let track=asset.tracks(withMediaType:.video).first else{print(p.name,"has no movie");continue}
+            let s=try benchMovie(p),q=s.project,size=1080
+            let reader=try AVAssetReader(asset:asset),out=AVAssetReaderTrackOutput(track:track,outputSettings:[kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA])
+            reader.add(out);reader.startReading()
+            var made:CVPixelBufferPool?
+            CVPixelBufferPoolCreate(nil,nil,[kCVPixelBufferPixelFormatTypeKey:kCVPixelFormatType_32BGRA,kCVPixelBufferWidthKey:size,kCVPixelBufferHeightKey:size] as CFDictionary,&made)
+            var i=0,seen=0,total=0.0,worst=0.0,at=0
+            while let sample=out.copyNextSampleBuffer() {
+                defer{i+=1}
+                guard i%11==0,let b=CMSampleBufferGetImageBuffer(sample) else{continue}
+                autoreleasepool {
+                    let a=s.frame(Double(i)/60*q.tempo/60,size,made!)!
+                    CVPixelBufferLockBaseAddress(a,.readOnly);CVPixelBufferLockBaseAddress(b,.readOnly)
+                    defer{CVPixelBufferUnlockBaseAddress(a,.readOnly);CVPixelBufferUnlockBaseAddress(b,.readOnly)}
+                    let x=CVPixelBufferGetBaseAddress(a)!.assumingMemoryBound(to:UInt8.self),y=CVPixelBufferGetBaseAddress(b)!.assumingMemoryBound(to:UInt8.self)
+                    let across=CVPixelBufferGetBytesPerRow(a),down=CVPixelBufferGetBytesPerRow(b)
+                    var sum=0
+                    for r in 0..<size {for c in 0..<size {for z in 0..<3 {let d=Int(x[r*across+c*4+z])-Int(y[r*down+c*4+z]);sum+=d*d}}}
+                    let e=Double(sum)/Double(size*size*3)
+                    total+=e;seen+=1;if e>worst {worst=e;at=i}
+                }
+            }
+            func db(_ e:Double)->Double {10*log10(65025/max(1e-9,e))}
+            print(String(format:"%-18@ %5d frames   %.2f dB   worst %.2f at %d",p.name as NSString,i,db(total/Double(max(1,seen))),db(worst),at));fflush(stdout)
         }
         return
     }
@@ -208,12 +251,33 @@ func bench()throws {
             measure(p.name+": undo",5){i in e.restore();paint()}
         }
     }
+    // What an export would reach if encoding were free, for telling the two apart.
+    if only?.contains("frames")==true {
+        print("— frames 1080, side by side, not encoded")
+        for p in projects {
+            let s=Scene(p.forEditing(),try p.audioURL.map{try Clip($0)}),n=240
+            var made:CVPixelBufferPool?
+            CVPixelBufferPoolCreate(nil,nil,[kCVPixelBufferPixelFormatTypeKey:kCVPixelFormatType_32BGRA,kCVPixelBufferWidthKey:1080,kCVPixelBufferHeightKey:1080,kCVPixelBufferIOSurfacePropertiesKey:[:] as CFDictionary] as CFDictionary,&made)
+            let pool=made!
+            _=s.frame(1,1080,pool)
+            for width in [1,3,5,8] {
+                let permits=DispatchSemaphore(value:width),group=DispatchGroup(),t=benchClock()
+                for i in 0..<n {
+                    permits.wait()
+                    DispatchQueue.global(qos:.userInitiated).async(group:group){autoreleasepool{
+                        renderSolo(true);defer{renderSolo(false);permits.signal()}
+                        _=s.frame((p.score ? 96:0)+p.tempo/3600*Double(i*4),1080,pool)
+                    }}
+                }
+                group.wait()
+                print(String(format:"%-18@ %d at once %7.1f fps",p.name as NSString,width,Double(n)/(benchClock()-t)));fflush(stdout)
+            }
+        }
+    }
     if on("export") {
         print("— export 1080p60")
         for p in projects {
-            let s=Scene(p.forEditing(),try p.audioURL.map{try Clip($0)})
-            var q=s;q.project.looping=true
-            if p.score {q.project.score=false;q.project.bars=8} else {q.project.bars=min(8,p.bars*4)}
+            let q=try benchMovie(p)
             let frames=ceil(q.project.length*60/q.project.tempo*60)
             let url=URL(fileURLWithPath:"build/bench-\(p.name).mp4")
             let clip=try p.audioURL.map{try Clip($0)}

@@ -33,6 +33,7 @@ extension Track {
         if let kind {return kind.hints[j]}
         switch instrument {
         case riftID:return ["How hard every hit bends the picture","How far colors come apart along a bend","How fast the picture springs back","How much of the stage a hit reaches","Blend with the untouched picture"][j]
+        case murmurID:return ["Size of the swarm","Particle size","How fast the swarm turns, flows and changes shape","How far particles stray from the shape, and the length of their wakes","Brightness"][j]
         case loomID:return ["Size of the figure","Thread thickness","Number of threads in each corner","How far the edges swing in and out","Thread opacity"][j]
         case rosetteID:return ["Size of every figure","Pen width","How fast finished figures turn","How far the pens fan apart","Ink density"][j]
         case latticeID:return ["Effect sensitivity","Line weight","Motion speed","Spacing of mirrored centers","Visual brightness"][j]
@@ -526,7 +527,7 @@ extension Editor:Board {
 extension Track {
     mutating func resetControls() {
         for j in 0..<5 {self[keyPath:knobPaths[j]]=knobDefault(j)}
-        extra=nil;pan=nil;helixMode=nil;loomPlay=nil;loomInner=nil;loomTurn=nil;burstMode=nil;riftBuild=nil
+        extra=nil;pan=nil;helixMode=nil;loomPlay=nil;loomInner=nil;loomTurn=nil;burstMode=nil;riftBuild=nil;murmurPath=nil
     }
 }
 func drawLevel(_ m:R,_ level:Double) {

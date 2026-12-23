@@ -263,9 +263,13 @@ extension Scene {
             guard let page=loomPage(t,parts,pads),let engine=Loom.engine,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
             return engine.draw(page,nil,output:dst.texture) ? dst:nil
         }
+        if visualOnly,project.allMurmur {
+            guard let sky=murmurSky(t,parts,pads),let engine=Murmur.engine,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
+            return engine.draw(sky,nil,output:dst.texture) ? dst:nil
+        }
         if visualOnly,let engine=Helix.engine {
             let a=visualData(helixID,t,parts,pads),b=visualData(latticeID,t,parts,pads)
-            guard a==nil || b==nil,!project.usesRosette,!project.usesLoom,let data=a ?? b,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
+            guard a==nil || b==nil,!project.usesRosette,!project.usesLoom,!project.usesMurmur,let data=a ?? b,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
             return engine.draw(data,nil,symmetry:b != nil,output:dst.texture) ? dst:nil
         }
         if let data=water(t,ages,parts,pads),let engine=Tide.engine {

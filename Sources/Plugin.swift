@@ -71,16 +71,16 @@ class Desk:NSView,Board {
 // Everything a preset stores: the knobs and the switches, not the notes.
 struct DeviceState:Codable,Equatable {
     var values:[Double],extra:[String:Double]?
-    var helixMode:Int?,loomPlay:Int?,loomInner:Int?,loomTurn:Int?,burstMode:Int?,bassMode:Int?,riftBuild:Bool?
+    var helixMode:Int?,loomPlay:Int?,loomInner:Int?,loomTurn:Int?,burstMode:Int?,bassMode:Int?,riftBuild:Bool?,murmurPath:Int?
 }
 struct DevicePreset:Codable,Equatable {var name:String,state:DeviceState}
 extension Track {
     var device:DeviceState {
-        get {DeviceState(values:knobPaths.map{self[keyPath:$0]},extra:extra,helixMode:helixMode,loomPlay:loomPlay,loomInner:loomInner,loomTurn:loomTurn,burstMode:burstMode,bassMode:bassMode,riftBuild:riftBuild)}
+        get {DeviceState(values:knobPaths.map{self[keyPath:$0]},extra:extra,helixMode:helixMode,loomPlay:loomPlay,loomInner:loomInner,loomTurn:loomTurn,burstMode:burstMode,bassMode:bassMode,riftBuild:riftBuild,murmurPath:murmurPath)}
         set {
             for (j,v) in newValue.values.enumerated() where j<5 {self[keyPath:knobPaths[j]]=clamp(v,0,knobLimits[j])}
             extra=newValue.extra;helixMode=newValue.helixMode;burstMode=newValue.burstMode;bassMode=newValue.bassMode
-            loomPlay=newValue.loomPlay;loomInner=newValue.loomInner;loomTurn=newValue.loomTurn;riftBuild=newValue.riftBuild
+            loomPlay=newValue.loomPlay;loomInner=newValue.loomInner;loomTurn=newValue.loomTurn;riftBuild=newValue.riftBuild;murmurPath=newValue.murmurPath
         }
     }
     // A preset only names what it changes. The octave of the pads is not part
@@ -307,6 +307,9 @@ final class PluginView:Desk {
         if t.instrument==riftID {
             row(y,"Look",riftLooks,"",t.helixMode ?? 0,["Bend the picture and leave its colors alone","Outlines light up in the voice color while a hit rings","Scan lines and noise while a hit rings"]){j in self.change{$0.helixMode=j}}
             row(y+27,"Damage",riftModes,"",t.riftBuilds ? 1:0,["Each hit springs back to the clean picture","Hits leave damage behind until a crash clears it"]){j in self.change{$0.riftBuild=j==1 ? true:nil}}
+        }else if t.instrument==murmurID {
+            row(y,"Light",murmurLights,"",t.helixMode ?? 0,["The voice color fades into its partner","The whole spectrum runs along each shape","Nearly white, with a hint of the voice color"]){j in self.change{$0.helixMode=j}}
+            row(y+27,"Path",murmurPaths,"",t.murmurPathMode,["Snares lead through all eight shapes","Galaxies, planets and orbs","Strange attractors and a knot","Snares stir the galaxy but it keeps its shape"]){j in self.change{$0.murmurPath=j==0 ? nil:j}}
         }else if t.visualFX {
             row(y,t.drumPads ? "Paper":"Shape",t.instrument==loomID ? loomPapers:t.instrument==rosetteID ? ["Cream","Indigo","Onyx"]:t.instrument==latticeID ? ["Vault","Globes","Portal"]:["Silk","Petals","Facets"],
                 t.drumPads ? "Paper stock":"Base geometry · Combine with notes",t.helixMode ?? 0){j in self.change{$0.helixMode=j}}

@@ -14,8 +14,8 @@ let loomPlays=["Full kit","Kick + snare","Poses"]
 let loomInners=["Inner ends","Eye curves","Alternate"]
 let loomTurns=["Turn off","1 step","2 steps","3 steps"]
 extension Track {
-    // Rosette, Loom and Rift sit on the General MIDI drum keys.
-    var drumPads:Bool {instrument==rosetteID || instrument==loomID || instrument==riftID}
+    // Rosette, Loom, Rift and Murmur sit on the General MIDI drum keys.
+    var drumPads:Bool {instrument==rosetteID || instrument==loomID || instrument==riftID || instrument==murmurID}
     var loomPlayMode:Int {clamp(loomPlay ?? 0,0,2)}
     var loomInnerMode:Int {clamp(loomInner ?? 0,0,2)}
     var loomTurnSteps:Int {clamp(loomTurn ?? 1,0,3)}

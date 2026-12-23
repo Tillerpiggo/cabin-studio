@@ -234,12 +234,26 @@ float3 waterHit(float2 ray,float3 amp,float3 k,float3 phase){
     // count missed the frontmost crest and exposed rows of hidden troughs.
     float angular=max(amp.x>.001 ? k.x*2:0.,max(amp.y>.001 ? k.y*1.7:0.,amp.z>.001 ? k.z*1.5:0.));
     float steps=clamp(ceil(range*length(ray)*angular*6.),24.,288.);
-    float hi=range,lo=-range;
-    for(int i=1;i<=int(steps);i++){
+    // A ray well above the water cannot meet it for a while, because the
+    // surface only climbs so fast. Skip the steps in between. The bounds were
+    // measured over all phases with a tenth to spare, so the first step under
+    // water is the same one a full march finds.
+    float fall=2*range/steps;
+    // Waves also fade out with distance, so a far ray can start lower down.
+    float closest=ray.y*(1-range);
+    float fade=1-smoothstep(4.,13.,closest);
+    float3 calm=amp*float3(1,1,1-smoothstep(3.5,7.,closest));
+    // Two of the bands swell and shrink as a whole over their phase.
+    float2 now=float2((.79+.26*cos(phase.x*2))/1.05,.68+.33*sin(phase.y*2));
+    float climb=dot(calm,float3(k.x*.46*now.x+.07,k.y*(.19*now.y+.038),k.z*.185))*fade+.25*range;
+    float crest=dot(calm,float3(.25*now.x+.042,.133*now.y+.034,.095))*fade;
+    float stride=1/max(1e-6f,fall*(1+length(ray)*climb));
+    float hi=-range,lo=-range;
+    for(int i=max(1,int((range-crest)/fall));i<=int(steps);){
         float h=range*(1-2*float(i)/steps);
-        float y=forceField(ray*(1-h),amp,k,phase);
-        if(h<y){lo=h;break;}
-        hi=h;
+        float clear=h-forceField(ray*(1-h),amp,k,phase);
+        if(clear<0){lo=h;hi=range*(1-2*float(i-1)/steps);break;}
+        i+=max(1,int(clear*stride));
     }
     for(int j=0;j<10;j++){
         float h=(lo+hi)*.5;

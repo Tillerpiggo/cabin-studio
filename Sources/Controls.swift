@@ -273,7 +273,7 @@ extension Editor {
         let row=min(shelf==0 ? 82:64,floor((h-54)/Double(count))),size=min(row-12,shelf==0 ? 60:44)
         let r0=stripTrack
         for i in 0..<count {
-            let r=R(x:9,y:top+46+Double(i)*row,width:side-18,height:row-3)
+            let r=R(x:9,y:top+46+Double(i)*row,width:side-18,height:row-(row<20 ? 0:3))
             let on=shelf==0 && (all ? p.tracks.allSatisfy{$0.isFX || $0.instrument==i}:p.tracks[r0].instrument==i)
             if on {box(r,violet,8,0.115);outline(r,violet,8,0.42)}
             else if hot(r) {box(r,button,8)}
@@ -283,10 +283,10 @@ extension Editor {
                 box(art,c,7,0.18);outline(art,c,7,0.4);symbol(fxKinds[i].icon,art.midX,art.midY,max(11,size*0.42),c)
             }
             let name=shelf==0 ? instruments[i]:fxKinds[i].name,family=shelf==0 ? families[i]:fxKinds[i].family+" · "+fxKinds[i].actions.prefix(3).joined(separator:", ")
-            text(name,x,r.midY-(row>=35 ? 8:0),12.5,on ? 0xd6ceff:white,.semibold)
+            text(name,x,r.midY-(row>=35 ? 8:0),min(12.5,row*0.86),on ? 0xd6ceff:white,.semibold)
             if row>=35 {text(family,x,r.midY+9,10.5,dim,.medium,0,false,r.maxX-x-30)}
             if shelf==1 {symbol("plus",r.maxX-15,r.midY,11,soft)}
-            else if i>=helixID {text("Pads",r.maxX-13,r.midY,10,on ? violet:dim,.medium,1)}
+            else if i>=helixID {text("Pads",r.maxX-13,r.midY,min(10,row*0.76),on ? violet:dim,.medium,1)}
             if shelf==1 {tap(r,"Insert \(name) on \(p.tracks[r0].name)"){self.addEffect(i,on:self.selected)}}
             else {tap(r,i==riftID && all ? "Rift · Visual only · Adds a track that warps everything else on stage":(i>=helixID ? name+" · Visual only · Load on ":"Load \(name) on ")+(all ? "all tracks":p.tracks[r0].name)){self.choose(i)}}
         }

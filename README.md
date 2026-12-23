@@ -10,7 +10,7 @@ Run `./build.sh` from this folder. The signed local bundle appears in
 
 Read [the guide](Resources/Guide.txt) for controls and limitations.
 
-The default session is Lattice. Pass `--helix`, `--rosette`, `--loom` or `--rift` for the other visual demos.
+The default session is Lattice. Pass `--helix`, `--rosette`, `--loom`, `--rift` or `--murmur` for the other visual demos.
 All are procedurally generated from MIDI events. Each lane stores optional
 per-pitch overrides. Concurrent lanes of one type feed the same field.
 Helix.swift evaluates the live or scheduled envelopes and shares a Metal
@@ -46,6 +46,13 @@ a loop settles at has a closed form and the loop point does not jump. Projects
 store it as riftBuild. Rift stages always use the shared image, never the
 direct Metal layer.
 
+Murmur.swift flies up to 1,048,576 particles between eight formations. No
+particle has a stored position or speed. The formations are computed once, and
+each frame sends the GPU a small table with the hits, flights and camera at 12
+moments of the wake behind the playhead. Murmur.metal works out every particle
+from that table and the beat, so scrubbing, looping and export agree. Below
+1080 pixels the count falls with the picture's area, and thumbnails use 65,536.
+
 Press ⌘K to open Musical Typing. MusicalTyping.swift contains the floating
 panel, physical key mapping, sustain and pointer handling. It feeds the same
 press and release functions as live MIDI in Parts.swift. The panel follows
@@ -67,9 +74,26 @@ effects save as version 5. Run --fx-check and --screens --rack-ui for the tests.
 Version 2.15 draws the same picture with less work. Panes.swift caches each
 editor pane as a pixel-aligned plate, so a hover or knob drag repaints only the
 pane it touches. Film.cpp holds the multicore glow and spin kernels. Movie.swift
-renders a window of frames at once and appends them in order. Session.swift
+renders a window of frames at once. Session.swift
 decodes long audio in overlapping sections and opens the audio device and MIDI
 away from the main thread, so the window never waits for them.
+
+Movies are encoded on two hardware encoders where the Mac has them. Movie.swift
+cuts the song into runs of about two seconds that each begin on a key frame,
+deals them to the encoders in turn and writes the packets in order, without
+encoding twice. If the encoders disagree on the stream format, the export
+starts over on one. Projects with Sine Stack, Orrery, Clover, Starfall or
+Prism gain little. CoreGraphics draws those, and its color table is not safe
+with many contexts, so export workers must take turns. Two at once already
+gives wrong colors. Seismic is limited by its water, whose ray march in
+Tide.metal skips steps that the steepest possible wave could not reach and
+lands on the same step as before.
+
+`--bench --parallel` checks that frames made side by side equal frames made
+alone. `--bench --faults` and `--bench --cancel` check that a failed or
+cancelled export leaves no file. `--bench --fidelity build` compares the movies
+left by `--bench --only export` with their source frames, and `--bench --only
+frames` times drawing without encoding.
 
 `--bench [--only load,render,edit,export] [--project "Helix"]` prints timings,
 `--bench --dump DIR` writes raw frames for comparing builds, and `--trace`
@@ -116,9 +140,11 @@ app="build/Cabin Studio 2.17.app/Contents/MacOS/CabinStudio"
 "$app" --rosette-check --movie
 "$app" --loom-check --movie
 "$app" --rift-check --movie
+"$app" --murmur-check --movie
 "$app" --screens --rosette-ui
 "$app" --screens --loom-ui
 "$app" --screens --rift-ui
+"$app" --screens --murmur-ui
 ```
 
 ## Design

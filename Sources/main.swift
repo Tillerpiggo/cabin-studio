@@ -43,6 +43,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         add(file,"Save","s"){e.save()}
         add(file,"Save As…","S"){e.save(true)}
         file.addItem(.separator())
+        add(file,"Add Murmur Drum Visual Track","I"){e.addHelix(murmurID)}
         add(file,"Add Rift Drum Visual Track","W"){e.addHelix(riftID)}
         add(file,"Add Loom Drum Visual Track","L"){e.addHelix(loomID)}
         add(file,"Add Rosette Drum Visual Track","R"){e.addHelix(rosetteID)}
@@ -57,6 +58,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         add(file,"Export Movie…","e"){e.export()}
         file.addItem(.separator())
         for i in 0..<4 {add(file,"Load "+Project.beat(i).name){e.replace(.beat(i))}}
+        add(file,"Load Murmur · A Million Particles"){e.replace(.murmurDemo())}
         add(file,"Load Rift · Drum-Played Damage"){e.replace(.riftDemo())}
         add(file,"Load Afterimage · Effects Rack"){e.replace(.fxDemo())}
         add(file,"Load Loom · Drum-Played Thread"){e.replace(.loomDemo())}
@@ -178,7 +180,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         if test && !tracing {
             do {try screens(editor);exit(0)}catch{print(error);exit(1)}
         }
-        if let initialFile {editor.load(initialFile)}else if args.contains("--rush") {editor.demo()}else if args.contains("--stacks") {editor.replace(.stackedDemo());editor.seek(10.42)}else if args.contains("--rosette"){editor.replace(.rosetteDemo())}else if args.contains("--rift"){editor.replace(.riftDemo())}else if args.contains("--loom"){editor.replace(.loomDemo())}else if args.contains("--helix"){editor.replace(.helixDemo())}else{editor.replace(.latticeDemo())}
+        if let initialFile {editor.load(initialFile)}else if args.contains("--rush") {editor.demo()}else if args.contains("--stacks") {editor.replace(.stackedDemo());editor.seek(10.42)}else if args.contains("--rosette"){editor.replace(.rosetteDemo())}else if args.contains("--rift"){editor.replace(.riftDemo())}else if args.contains("--murmur"){editor.replace(.murmurDemo())}else if args.contains("--loom"){editor.replace(.loomDemo())}else if args.contains("--helix"){editor.replace(.helixDemo())}else{editor.replace(.latticeDemo())}
         trace("project loaded")
         if tracing {window.order(.below,relativeTo:0)}else{window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)}
         trace("window ordered in")
@@ -220,6 +222,9 @@ if CommandLine.arguments.contains("--rosette-check"){
 }
 if CommandLine.arguments.contains("--rift-check"){
     do{try checkRift();exit(0)}catch{print(error);exit(1)}
+}
+if CommandLine.arguments.contains("--murmur-check"){
+    do{try checkMurmur();exit(0)}catch{print(error);exit(1)}
 }
 if CommandLine.arguments.contains("--loom-check"){
     do{try checkLoom();exit(0)}catch{print(error);exit(1)}

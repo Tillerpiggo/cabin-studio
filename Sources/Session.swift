@@ -5,8 +5,8 @@ import AudioToolbox
 import CoreMIDI
 
 func clamp<T:Comparable>(_ x:T,_ a:T,_ b:T)->T { min(b,max(a,x)) }
-let instruments = ["Confluence Rush","Sine Stack","Orrery","Clover","Starfall","Prism","Supernova","Eventide","Seismic","Helix","Lattice","Rosette","Loom","Rift"]
-let families = ["Perspective","Waves","Orbit","Harmonics","Particles","Geometry","Metal · Particles","Metal · Water","Bass · Water","Metal · Shapes","Metal · Mirrors","Metal · Ink","Metal · Thread","Warps the stage"]
+let instruments = ["Confluence Rush","Sine Stack","Orrery","Clover","Starfall","Prism","Supernova","Eventide","Seismic","Helix","Lattice","Rosette","Loom","Rift","Murmur"]
+let families = ["Perspective","Waves","Orbit","Harmonics","Particles","Geometry","Metal · Particles","Metal · Water","Bass · Water","Metal · Shapes","Metal · Mirrors","Metal · Ink","Metal · Thread","Warps the stage","Metal · Swarm"]
 let tones = [0x67caff,0xffa656,0x57f4c0,0xfa86b8,0xb199ff,0xffdf7a,0xe7f1ff]
 let keys = ["A","S","D"]
 struct Problem: LocalizedError {
@@ -28,7 +28,7 @@ struct Track: Codable, Equatable {
     var midi:Part?
     var shapeMap:[Int:Int]?,helixMode:Int?
     var loomPlay:Int?,loomInner:Int?,loomTurn:Int?
-    var riftBuild:Bool?
+    var riftBuild:Bool?,murmurPath:Int?
     var burstMode:Int?, bassMode:Int?
     var parent:UUID?, laneOrder:Double?, curves:[String:[Int:Double]]?
     // Effect lanes: which effect, the track it processes, and its switches.
