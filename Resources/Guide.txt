@@ -202,8 +202,9 @@ Tap A, S and D over the loop. Hold Shift to strike more softly. Press R to recor
 to the nearest sixteenth. Press R again to stop recording while playback continues.
 
 For the original piece, choose File → Load Confluence Rush, then Space and F.
-The mix and score live inside the app. Leave the tempo at 120 for the original
-timing. The Kit fader is at zero so the programmed drums stay out of the mix.
+The score lives inside the app. The recording is not part of the public
+download, so there the piece plays its visuals in silence. Leave the tempo at
+120 for the original timing. The Kit fader is at zero so the programmed drums stay out of the mix.
 You can still audition a live drum with the pads. Press F or Escape to return.
 
 SEISMIC    /    9
@@ -739,8 +740,9 @@ Projects kept anywhere else appear once you have opened or saved them.
 SAVE AND PERFORM
 
 ⌘S saves a .cabin project. ⇧⌘S saves a copy. For imported audio the project
-stores the absolute file path, so keep the recording in place. The supplied
-song uses the built-in audio. Save changes before quitting.
+stores the absolute file path, so keep the recording in place. The original
+piece uses the built-in audio, if your copy has it. Save changes before
+quitting.
 Export area in the save panel chooses the whole song, the loop area or a range
 of bars. An active loop area is chosen for you. An excerpt keeps the sound and
 light of notes that began before it.
@@ -756,6 +758,3 @@ Esc     Stop and rewind           L       Loop the song or loop area
 ← / →   Move one step             [ / ]   Previous / next bar
 F       Fullscreen stage          ⌘/      Open this guide
 ⌘Z      Undo                      ⇧⌘Z     Redo
-
-This personal build includes your song. Keep the application and source
-archive private if you do not want to share the recording.

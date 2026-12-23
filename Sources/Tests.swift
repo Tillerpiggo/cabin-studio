@@ -4,10 +4,18 @@ func png(_ image:CGImage,_ path:String)throws {
     let data=NSBitmapImageRep(cgImage:image).representation(using:.png,properties:[:])!
     try data.write(to:URL(fileURLWithPath:path))
 }
+/// The song is private and not in Git, so a fresh clone can't run the checks that need it.
+func songURL() throws->URL {
+    guard let url=try Project.song().audioURL else {
+        throw Problem("This check needs Resources/arealsong_mix.mp3, which is not in the repository. See Checks in README.md for the ones that run without it.")
+    }
+    return url
+}
 func tests() throws{
+    let song=try songURL()
     let p=try Project.song()
     let scene=Scene(p)
-    let c=try Clip(p.audioURL!)
+    let c=try Clip(song)
     testTempos(c)
     if let i=CommandLine.arguments.firstIndex(of:"--legacy"),i+1<CommandLine.arguments.count {
         let url=URL(fileURLWithPath:CommandLine.arguments[i+1])
@@ -182,7 +190,7 @@ func screens(_ e:Editor)throws {
     precondition(decoded==e.p)
     e.saved=e.p
     e.replace(.beat())
-    e.load(try Project.song().audioURL!)
+    e.load(try songURL())
     precondition(e.p.tempo==120 && e.p.detected==120 && e.p.bars==159)
     e.addPart();e.p.tracks[3]=photoPart();e.selectLane(3);e.low=58;e.sync()
     e.seek(0.32);e.until=0
@@ -194,7 +202,7 @@ func screens(_ e:Editor)throws {
     precondition(e.p.music==before.music && e.p.tempo==before.tempo && e.p.tracks.count==7)
     e.restore();precondition(e.p==before)
     let prior=e.p.tracks
-    e.setTempo(93);e.load(try Project.song().audioURL!)
+    e.setTempo(93);e.load(try songURL())
     precondition(e.p.tempo==120 && e.p.detected==120 && e.p.tracks==prior)
     e.restore();precondition(e.p.tempo==93 && e.p.manual==true)
     try audioTempoTests(e)
