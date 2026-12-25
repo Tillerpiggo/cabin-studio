@@ -183,7 +183,7 @@ extension Diorama {
         // At dawn the light comes low from ahead, and everything throws a long shadow towards us.
         s.key=simd_normalize(c.look==2 ? way(0.42,0.40,-0.80):way(-0.45,0.85,-0.35));s.sun=here[.key]*1.2;s.softness=0.06;s.middle=body;s.reach=3.4;s.dark=0.9
         s.stars=c.look==2 ? 0.2:0.5;s.twinkle=c.turn(16);s.dust=0.34;s.low=here[.sun]*2.2;s.high=here[.rail]*0.22
-        s.floor=0.002;s.edge=0;s.mirror=1;s.groundRough=0.1
+        s.floor=0.002;s.edge=0;s.mirror=1;s.groundRough=0.1;s.capped=true
         s.bloom=1.1;s.vignette=0.34;s.grain=0.22;s.exposure=1.05;s.corners=0.7
         // Long soft lights over the road, and a gantry of light that passes over in time.
         s.cards=[Card(way:way(0,1,-0.10),up:ahead,half:SIMD2(0.13,1.0),color:here[.over],soft:0.10),

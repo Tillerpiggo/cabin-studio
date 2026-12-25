@@ -15,7 +15,7 @@ struct World {
     float4 top,middle,bottom;      // the surroundings above, at the horizon and below
     float4 fog;                    // color, density for each unit of distance
     float4 air;                    // distance where fog begins, how fast it thins with height, height of the floor, 1 in the mirror
-    float4 ground,mirror;          // the floor's color and roughness; reflection, ripple, radius of its edge, -
+    float4 ground,mirror;          // the floor's color and roughness; reflection, ripple, radius of its edge, 1 holds painted light between 0 and 1
     float4 lens;                   // focus distance, aperture, bloom, vignette
     float4 count;                  // cards, lamps, grain, occlusion
     float4 stars;                  // stars, how they twinkle, clouds of dust, water rings in use
@@ -273,6 +273,8 @@ vertex Dark brokenShade(uint v [[vertex_id]],uint i [[instance_id]],const device
 }
 static Surface described(Seen in,bool front,constant World &w,Material m,texture2d<half> base,texture2d<half> bump,texture2d<half> parts,texture2d<half> shine,thread float3 &light) {
     Surface s;
+    // At the edge of a thin shape light is read from beyond its corners, where it can be less than none.
+    if(w.mirror.w>0.5) in.extra.x=saturate(in.extra.x);
     s.at=in.at;s.v=normalize(w.eye.xyz-in.at);s.n=normalize(float3(in.normal))*(front ? 1:-1);
     s.color=float3(in.color)*float3(in.tint.rgb);s.metal=m.surface.x;s.rough=m.surface.y;s.coat=m.surface.z;s.ao=in.extra.w;
     s.skin=m.skin.rgb*float3(in.tint.rgb);s.thin=m.skin.w*in.extra.z;s.film=m.film.xy;

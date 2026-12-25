@@ -85,6 +85,9 @@ struct Diorama {
     // A floor whose edge is at 0 is not drawn. It is only the mirror for models
     // that are polished, see `Prop.skin`.
     var floor:Float?=nil,ground=V3(0.02,0.02,0.025),groundRough:Float=0.35,mirror:Float=0.6,ripple:Float=0,edge:Float=1000
+    // Holds the light painted on models between none and full, so that thin
+    // shapes do not sparkle with single black pixels.
+    var capped=false
     var focus:Float=5,aperture:Float=0,bloom:Float=1,vignette:Float=0.25,grain:Float=0.4,corners:Float=0.8
     var cards=[Card](),lamps=[Lamp](),sets=[Set](),sparks=[V4](),beams=[V4]()
     // The sky at night: how many stars and how they twinkle, clouds of dust,
@@ -187,7 +190,7 @@ final class Backlot {
         var out=[view,project,shade].flatMap{[$0.columns.0,$0.columns.1,$0.columns.2,$0.columns.3]}
         let cards=s.cards.prefix(8),lamps=s.lamps.sorted{simd_length_squared($0.color)*$0.reach>simd_length_squared($1.color)*$1.reach}.prefix(24)
         out+=[V4(eye,Float(n)),V4(s.beat,s.seconds,s.exposure,s.world ? 1:0),V4(s.key,s.softness),V4(s.sun,s.dark),V4(s.top,0),V4(s.horizon,0),V4(s.bottom,0),
-              V4(s.haze,s.thick),V4(s.clear,s.settle,s.floor ?? -1000,below ? 1:0),V4(s.ground,s.groundRough),V4(s.mirror,s.ripple,s.edge,0),
+              V4(s.haze,s.thick),V4(s.clear,s.settle,s.floor ?? -1000,below ? 1:0),V4(s.ground,s.groundRough),V4(s.mirror,s.ripple,s.edge,s.capped ? 1:0),
               V4(s.focus,s.aperture,s.bloom,s.vignette),V4(Float(cards.count),Float(lamps.count),s.grain,s.corners)]
         let rings=s.rings.sorted{$0.w>$1.w}.prefix(16)
         out+=[V4(s.stars,s.twinkle,s.dust,Float(rings.count)),V4(s.low,s.aurora),V4(s.high,s.wave),V4(s.moon.map{simd_normalize($0.way)} ?? .zero,s.moon?.size ?? 0),V4(s.moon?.color ?? .zero,s.moon?.halo ?? 0),
