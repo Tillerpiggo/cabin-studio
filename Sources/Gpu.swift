@@ -1,6 +1,7 @@
 import Metal
 import MetalPerformanceShaders
 import CoreVideo
+import IOKit
 import IOSurface
 import QuartzCore
 
@@ -26,15 +27,38 @@ final class Gpu {
     // MPS filters may not be used by two threads at once, so each picture
     // borrows its own.
     private var lenses=[Lens:[MPSUnaryImageKernel]]()
-    private var total=(seconds:0.0,frames:0)
+    private var total=(gpu:0.0,cpu:0.0,frames:0)
     private init(_ device:MTLDevice,_ queue:MTLCommandQueue) {
         self.device=device;self.queue=queue
         let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.bgra8Unorm,width:1,height:1,mipmapped:false)
         blank=device.makeTexture(descriptor:d)!
         blank.replace(region:MTLRegionMake2D(0,0,1,1),mipmapLevel:0,withBytes:[UInt8](repeating:0,count:4),bytesPerRow:4)
     }
-    // Seconds of work on the graphics processor and pictures since last asked.
-    func spent()->(seconds:Double,frames:Int) {lock.withLock{defer{total=(0,0)};return total}}
+    // Seconds spent drawing and preparing pictures since last asked, and how many.
+    func spent()->(gpu:Double,cpu:Double,frames:Int) {lock.withLock{defer{total=(0,0,0)};return total}}
+
+    // Seconds this program has kept the graphics processor busy, as macOS counts
+    // them. What other programs draw meanwhile is left out, so the benchmarks
+    // can be trusted on a busy machine.
+    static func busy()->Double {
+        var total=0.0,found:io_iterator_t=0
+        let own="pid \(getpid()),"
+        guard IOServiceGetMatchingServices(kIOMainPortDefault,IOServiceMatching("IOAccelerator"),&found)==KERN_SUCCESS else{return 0}
+        while case let service=IOIteratorNext(found),service != 0 {
+            var clients:io_iterator_t=0
+            IORegistryEntryGetChildIterator(service,kIOServicePlane,&clients)
+            while case let c=IOIteratorNext(clients),c != 0 {
+                func read(_ name:String)->Any? {IORegistryEntryCreateCFProperty(c,name as CFString,nil,0)?.takeRetainedValue()}
+                if (read("IOUserClientCreator") as? String)?.hasPrefix(own)==true,let queues=read("AppUsage") as? [[String:Any]] {
+                    for q in queues {total+=(q["accumulatedGPUTime"] as? Double ?? 0)/1e9}
+                }
+                IOObjectRelease(c)
+            }
+            IOObjectRelease(clients);IOObjectRelease(service)
+        }
+        IOObjectRelease(found)
+        return total
+    }
 
     fileprivate func texture(_ p:Paper)->MTLTexture {
         if let t=lock.withLock({shelf[p]?.popLast()}) {return t.0}
@@ -59,13 +83,13 @@ final class Gpu {
         made.edgeMode=MPSImageEdgeMode(rawValue:l.edge)!
         return made
     }
-    fileprivate func give(_ textures:[(Paper,MTLTexture)],_ buffers:[MTLBuffer],_ used:[(Lens,MPSUnaryImageKernel)],_ cost:Double) {
+    fileprivate func give(_ textures:[(Paper,MTLTexture)],_ buffers:[MTLBuffer],_ used:[(Lens,MPSUnaryImageKernel)],_ cost:(gpu:Double,cpu:Double)) {
         let now=CACurrentMediaTime()
         lock.withLock {
             for (p,t) in textures {shelf[p,default:[]].append((t,now))}
             for b in buffers where b.length==1<<20 {pages.append(b)}
             for (l,k) in used {lenses[l,default:[]].append(k)}
-            total.seconds+=cost;total.frames+=1
+            total.gpu+=cost.gpu;total.cpu+=cost.cpu;total.frames+=1
             // Sizes nobody draws any more go after a few seconds.
             guard now-swept>2 else{return}
             swept=now
@@ -88,14 +112,48 @@ final class Gpu {
     }
 }
 
-// One picture in the making: a command buffer and everything it borrowed.
-// Passes run in the order they are added. Nothing waits until `finish`.
+// One picture in the making: its commands and everything it borrowed. Passes
+// run in the order they are added. Nothing waits until `finish`.
 final class Take {
-    let gpu:Gpu,cmd:MTLCommandBuffer
+    let gpu:Gpu
+    private(set) var cmd:MTLCommandBuffer
+    // For --bench --only parts: drawing time by part of the picture. It costs
+    // a wait at every change, so it stays off otherwise.
+    static var ledger:[String:(seconds:Double,passes:Int)]?
+    private var part="stage"
+    func enter<T>(_ name:String,_ body:()->T)->T {
+        guard Take.ledger != nil else{return body()}
+        let outer=part
+        split(name);defer{split(outer)}
+        return body()
+    }
+    private func split(_ next:String) {
+        send();sent.last!.waitUntilCompleted()
+        Take.ledger![part,default:(0,0)].seconds+=sent.last!.gpuEndTime-sent.last!.gpuStartTime
+        Take.ledger![part]!.passes+=1
+        part=next
+    }
+    // A long job is sent in pieces. The graphics processor starts on the first
+    // while the rest is prepared, and macOS stops any one piece that keeps the
+    // screen waiting. `pixels` is how much the last step drew.
+    private var sent=[MTLCommandBuffer](),load=0
+    func drew(_ pixels:Int) {
+        load+=pixels
+        if load>1_600_000 && !dry {send()}
+    }
+    private func send() {
+        cmd.commit();sent.append(cmd);load=0
+        cmd=gpu.queue.makeCommandBuffer()!
+    }
     private var borrowed=[(Gpu.Paper,MTLTexture)](),idle=[Gpu.Paper:[MTLTexture]]()
     private var open=[ObjectIdentifier:(Gpu.Paper,MTLTexture)](),kept=Set<ObjectIdentifier>()
     private var lenses=[(Gpu.Lens,MPSUnaryImageKernel)](),pages=[MTLBuffer](),filled=0
-    init(_ gpu:Gpu) {self.gpu=gpu;cmd=gpu.queue.makeCommandBuffer()!}
+    private let began=CACurrentMediaTime()
+    // How long the graphics processor took, once it is finished.
+    private(set) var seconds=0.0
+    // A dry take is prepared but never drawn, to time the preparation alone.
+    private let dry:Bool
+    init(_ gpu:Gpu,dry:Bool=false) {self.gpu=gpu;self.dry=dry;cmd=gpu.queue.makeCommandBuffer()!}
     var blank:MTLTexture {gpu.blank}
 
     private func borrow(_ p:Gpu.Paper)->MTLTexture {
@@ -179,12 +237,20 @@ final class Take {
     // False means the graphics processor dropped the picture.
     @discardableResult
     func finish(_ use:()->Void={})->Bool {
-        cmd.commit();cmd.waitUntilCompleted()
-        let error=cmd.error
+        send()
+        let ready=CACurrentMediaTime()-began
+        sent.last!.waitUntilCompleted()
+        let error=sent.lazy.compactMap(\.error).first
         if error==nil {use()}else{print("Metal",error!)}
-        gpu.give(borrowed,pages,lenses,cmd.gpuEndTime-cmd.gpuStartTime)
-        borrowed=[];pages=[];lenses=[]
+        seconds=sent.last!.gpuEndTime-sent[0].gpuStartTime
+        gpu.give(borrowed,pages,lenses,(seconds,ready))
+        borrowed=[];pages=[];lenses=[];sent=[]
         return error==nil
+    }
+    // Gives everything back without drawing.
+    func drop() {
+        gpu.give(borrowed,pages,lenses,(0,CACurrentMediaTime()-began))
+        borrowed=[];pages=[];lenses=[]
     }
     // Draws one thing by itself and brings it back to the processor.
     static func still(_ n:Int,_ body:(Take,MTLTexture)->Void)->CGContext? {

@@ -35,24 +35,50 @@ struct MurmurSky {
     static let kick=8,glint=12,comet=16,move=20,pose=26
 }
 
+private extension Track {
+    func strike(_ n:Pitch,_ kind:Int)->Strike {
+        Strike(start:n.start,kind:kind,v:n.velocity,length:n.duration,seed:Int((n.start*96).rounded())%9973+n.pitch)
+    }
+}
 extension Scene {
+    // The written snares and crashes, and the shape each one leads to. Around a
+    // loop, the song opens on the shape its last hit left behind.
+    private var journey:(turns:[Strike],goal:[Int],opening:Int) {
+        cast.once("murmur") {
+            let lanes=cast.playing(murmurID).filter{$0.track.volume>0},path=journeys[lanes[0].track.murmurPathMode]
+            var hits=[Strike](),turns=[Strike]()
+            for player in lanes {
+                for n in player.notes.all where n.start<project.length {
+                    let j=player.track.effect(n.pitch)
+                    if j==1 || j==9 {hits.append(player.track.strike(n,j))}
+                }
+            }
+            for h in hits.sorted(by:{$0.start<$1.start}) {
+                if let last=turns.last,h.start-last.start<0.06 {if h.kind==9 {turns[turns.count-1]=h}}else{turns.append(h)}
+            }
+            var goal=turns.indices.map{path[($0+1)%path.count]}
+            if project.looping,turns.count>1,path.count>2,goal.last==goal.first {goal[goal.count-1]=path[(turns.count+1)%path.count]}
+            return (turns,goal,project.looping ? goal.last ?? path[0]:path[0])
+        }
+    }
     func murmurSky(_ t:Double,_ midi:[UUID:[Pitch]],_ pads:[Int:[Pitch]])->MurmurSky? {
-        var first:Track?,base:Track?,gain=0.0
+        var first:Track?,base:Track?,gain=0.0,tall=1.0
         var written=[Strike](),live=[Strike]()
-        for (r,source) in project.tracks.enumerated() where source.instrument==murmurID && project.enabled(r) && source.volume>0 {
-            let lane=source.animated(t)
-            first=first ?? lane;base=base ?? source;gain=max(gain,lane.volume)
+        for player in cast.playing(murmurID) where player.track.volume>0 {
+            let lane=player.at(t)
+            if first==nil {first=lane;base=player.track;tall=player.value(t)}
+            gain=max(gain,lane.volume)
             let playing=lane.midi.flatMap{midi[$0.id]} ?? []
             var known=Set<UUID>()
-            for n in lane.midi?.notes ?? (r<3 ? lane.drumNotes(r):[]) where n.start<project.length {
+            for n in player.notes.near(t,back:7,lap:lap,holding:playing) where n.start<project.length {
                 let j=lane.effect(n.pitch)
                 guard j<12 else{continue}
-                var length=n.duration
+                var h=lane.strike(n,j)
                 // A drum being recorded is on the timeline before its length is known.
-                if let own=playing.first(where:{$0.id==n.id}) {known.insert(n.id);length=own.duration}
-                written.append(Strike(start:n.start,kind:j,v:n.velocity,length:length,seed:Int((n.start*96).rounded())%9973+n.pitch))
+                if let own=playing.first(where:{$0.id==n.id}) {known.insert(n.id);h.length=own.duration}
+                written.append(h)
             }
-            for n in playing+(pads[r] ?? []) where !known.contains(n.id) {
+            for n in playing+(pads[player.row] ?? []) where !known.contains(n.id) {
                 let j=lane.effect(n.pitch),b=n.id.uuid
                 if j<12 {live.append(Strike(start:min(t,n.start),kind:j,v:n.velocity,length:n.duration,seed:Int(b.14)*256+Int(b.15),live:true))}
             }
@@ -60,25 +86,22 @@ extension Scene {
         guard let lane=first,let steady=base else{return nil}
         written.sort{$0.start<$1.start};live.sort{$0.start<$1.start}
         let length=project.length,looping=project.looping
-        let speed=0.35+0.65*lane.drive
+        let speed=0.35+0.65*lane.drive,wake=0.5*min(1.4,0.4+0.6*lane.gap)
 
-        // Which shape each written snare or crash leads to. Around a loop, the
-        // song opens on the shape its last hit left behind.
-        let path=journeys[lane.murmurPathMode]
-        var turns=[Strike]()
-        for h in written where h.kind==1 || h.kind==9 {
-            if let last=turns.last,h.start-last.start<0.06 {if h.kind==9 {turns[turns.count-1]=h}}else{turns.append(h)}
-        }
-        var goal=turns.indices.map{path[($0+1)%path.count]}
-        if looping,turns.count>1,path.count>2,goal.last==goal.first {goal[goal.count-1]=path[(turns.count+1)%path.count]}
-        let opening=looping ? goal.last ?? path[0]:path[0]
+        let path=journeys[lane.murmurPathMode],(turns,goal,opening)=journey
         func flight(_ h:Strike,_ start:Double,_ form:Int)->Flight {
             let long=(h.kind==9 ? 3.1:1.7)/(0.55+0.45*speed)
             return Flight(start:start,length:long,form:form,strength:(0.35+0.65*h.v)*(h.kind==9 ? 1.5:1))
         }
-        var flights=[Flight]()
-        if looping {for (h,g) in zip(turns,goal) {flights.append(flight(h,h.start-length,g))}}
-        for (h,g) in zip(turns,goal) where h.start<=t {flights.append(flight(h,h.start,g))}
+        // The latest flights, back to the last one that has arrived.
+        var flights=[Flight](),next=0,far=turns.count
+        while next<far {let m=(next+far)/2;if turns[m].start<=t {next=m+1}else{far=m}}
+        for k in stride(from:next-1,through:looping ? -turns.count:0,by:-1) {
+            let i=k<0 ? k+turns.count:k,f=flight(turns[i],turns[i].start-(k<0 ? length:0),goal[i])
+            flights.append(f)
+            if t-f.start>=f.length+wake {break}
+        }
+        flights.reverse()
         let home=flights.last?.form ?? opening
         // Snares on the pads count for themselves, then the notes take over again.
         let struck=live.filter{$0.kind==1 || $0.kind==9}
@@ -90,7 +113,6 @@ extension Scene {
             }
         }
         flights.sort{$0.start<$1.start}
-        let wake=0.5*min(1.4,0.4+0.6*lane.gap)
         var from=opening
         if let settled=flights.lastIndex(where:{t-$0.start>=$0.length+wake}) {
             from=flights[settled].form;flights.removeFirst(settled+1)
@@ -116,7 +138,7 @@ extension Scene {
             if turns<0.5 {return 0.7*sin(tau*clock/length)}
             return tau*turns.rounded()*clock/length
         }
-        let size=min(1.8,lane.height*lane.value(t))
+        let size=min(1.8,lane.height*tall)
         guard size>0.001 else{return nil}
         var sky=MurmurSky()
         let frame=project.tempo/3600

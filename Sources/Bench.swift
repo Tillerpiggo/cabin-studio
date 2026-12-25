@@ -266,15 +266,96 @@ func bench()throws {
             print("— whole song \(n)")
             for p in projects {
                 let s=Scene(p.forEditing(),try p.audioURL.map{try Clip($0)}),count=160
-                _=s.render(1,size:n)
-                var cost=[(Double,Double)]()
-                measure(p.name,count){i in
-                    let beat=p.length*(Double(i)+0.5)/Double(count),t=benchClock()
-                    _=s.render(beat,size:n)
-                    cost.append((1000*(benchClock()-t),beat))
+                for beat in [1,p.length/2] {_=s.render(beat,size:n)}
+                // Another program on the graphics processor makes any one
+                // frame look slow, so each beat counts its best of three.
+                var cost=[(cpu:Double,gpu:Double,beat:Double)]()
+                let end=benchClock()+20
+                for i in 0..<count where benchClock()<end {
+                    let beat=p.length*(Double((i*61)%count)+0.5)/Double(count)
+                    var best=(cpu:1e9,gpu:1e9,beat:beat)
+                    for _ in 0..<3 {
+                        _=Gpu.shared?.spent();_=s.render(beat,size:n)
+                        guard let now=Gpu.shared?.spent() else{continue}
+                        best.cpu=min(best.cpu,now.cpu*1000);best.gpu=min(best.gpu,now.gpu*1000)
+                    }
+                    cost.append(best)
                 }
-                print("    slowest:",cost.sorted{$0.0>$1.0}.prefix(6).map{String(format:"%.0f ms at beat %.1f",$0.0,$0.1)}.joined(separator:", "));fflush(stdout)
+                func line(_ name:String,_ of:[Double])->String {
+                    let v=of.sorted()
+                    return String(format:"%@ median %6.2f  p95 %6.2f  max %6.2f",name,v[v.count/2],v[v.count*95/100],v.last!)
+                }
+                print(p.name,"\(cost.count) beats:",line("prepare",cost.map(\.cpu))," |",line("draw",cost.map(\.gpu)),"ms")
+                print("    slowest:",cost.sorted{$0.cpu+$0.gpu>$1.cpu+$1.gpu}.prefix(5).map{String(format:"%.1f+%.1f at beat %.1f",$0.cpu,$0.gpu,$0.beat)}.joined(separator:", "));fflush(stdout)
             }
+        }
+    }
+    // Everything a frame needs from the processor, without drawing it.
+    if only?.contains("prepare")==true {
+        for p in projects {
+            let s=Scene(p.forEditing(),try p.audioURL.map{try Clip($0)}),gpu=Gpu.shared!,seconds=args.contains("--long") ? 12.0:2.5
+            var times=[Double](),i=0
+            let end=benchClock()+seconds
+            while benchClock()<end {
+                autoreleasepool {
+                    let take=Take(gpu,dry:true),out=take.picture(1080),t=benchClock()
+                    s.picture(take,p.length*(Double((i*61)%160)+0.5)/160,s.playing(),out)
+                    times.append(1000*(benchClock()-t));take.drop();i+=1
+                }
+            }
+            times.sort()
+            print(String(format:"%-18@ prepare median %6.2f  p95 %6.2f  max %6.2f ms",p.name as NSString,times[times.count/2],times[times.count*95/100],times.last!));fflush(stdout)
+        }
+    }
+    // What one picture of each instrument costs at the sizes effects ask for.
+    // Means over many tries, because the system's count of time is coarse.
+    if only?.contains("sizes")==true {
+        let gpu=Gpu.shared!,sizes=[1080,540,268,64]
+        let rows=projects.map{p->(String,Scene,Double) in
+            var q=p.forEditing();q.tracks.removeAll{$0.isFX}
+            return (p.name,Scene(q),q.length)
+        }
+        var sum=[[Double]](repeating:[Double](repeating:0,count:sizes.count),count:rows.count),count=sum
+        let end=benchClock()+(args.contains("--long") ? 100:42)
+        var round=0
+        while benchClock()<end {
+            for (i,row) in rows.enumerated() {
+                for (k,n) in sizes.enumerated() where benchClock()<end {
+                    autoreleasepool {
+                        let take=Take(gpu),many=n>=540 ? 4:12,before=Gpu.busy()
+                        for j in 0..<many {
+                            let out=take.picture(n)
+                            row.1.ensemble(take,row.2*Double((round*many+j)*13%64)/64,row.1.playing(),out);take.done(out)
+                        }
+                        if take.finish() {sum[i][k]+=1000*(Gpu.busy()-before);count[i][k]+=Double(many)}
+                    }
+                }
+            }
+            round+=1
+        }
+        print("— one picture, ms, mean of \(round) rounds:",sizes.map(String.init).joined(separator:"  "))
+        for (i,row) in rows.enumerated() {print(String(format:"  %-18@ ",row.0 as NSString)+zip(sum[i],count[i]).map{String(format:"%7.3f",$0/max(1,$1))}.joined(separator:" "))}
+        fflush(stdout)
+    }
+    // Which instruments and effects the drawing time goes to.
+    if only?.contains("parts")==true {
+        for p in projects {
+            let s=Scene(p.forEditing(),try p.audioURL.map{try Clip($0)}),n=1080,beats=args.contains("--giant") ? 6:24
+            _=s.render(1,size:n)
+            var best=[String:(Double,Int)]()
+            for i in 0..<beats {
+                let beat=p.length*(Double((i*7)%beats)+0.5)/Double(beats)
+                var least=[String:(Double,Int)]()
+                for _ in 0..<(args.contains("--giant") ? 1:2) {
+                    Take.ledger=[:];_=s.render(beat,size:n)
+                    for (k,v) in Take.ledger! {least[k]=(min(least[k]?.0 ?? 9e9,v.seconds),v.passes)}
+                }
+                for (k,v) in least {best[k,default:(0,0)].0+=v.0;best[k]!.1+=v.1}
+            }
+            Take.ledger=nil
+            print("—",p.name,"parts of a 1080 frame, mean of \(beats) beats: ms, passes")
+            for (k,v) in best.sorted(by:{$0.value.0>$1.value.0}).prefix(24) {print(String(format:"  %-22@ %7.2f  %6.1f",k as NSString,1000*v.0/Double(beats),Double(v.1)/Double(beats)))}
+            fflush(stdout)
         }
     }
     // What an export would reach if encoding were free, for telling the two apart.

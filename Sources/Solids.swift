@@ -27,10 +27,10 @@ extension Scene {
     func shapeStage(_ id:Int,_ t:Double,_ midi:[UUID:[Pitch]],_ pads:[Int:[Pitch]])->ShapeStage? {
         var open=[Double](repeating:0,count:12),shut=[Double](repeating:1,count:12),age=[Double](repeating:99,count:12),force=open
         var total=0.0,size=0.0,detail=0.0,speed=0.0,gap=0.0,gain=0.0,look:Int?,tone=SIMD3<Double>.zero,first=0
-        for (r,source) in project.tracks.enumerated() where source.instrument==id && project.enabled(r) && source.volume>0 {
-            let lane=source.animated(t),w=max(0.0001,lane.volume)
+        for player in cast.playing(id) where player.track.volume>0 {
+            let lane=player.at(t),w=max(0.0001,lane.volume)
             if look==nil {look=lane.helixMode ?? 0;first=lane.color}
-            total+=w;gain=max(gain,lane.volume);size+=lane.height*lane.value(t)*w
+            total+=w;gain=max(gain,lane.volume);size+=lane.height*player.value(t)*w
             detail+=lane.width*w;speed+=lane.drive*w;gap+=lane.gap*w
             let c=tones[lane.color];tone+=SIMD3(Double(c>>16),Double((c>>8)&255),Double(c&255))/255*w
             func hit(_ n:Pitch,_ a:Double) {
@@ -43,12 +43,14 @@ extension Scene {
                 if a<age[j] {age[j]=a;force[j]=n.velocity}
             }
             let live=lane.midi.flatMap{midi[$0.id]} ?? []
-            for n in lane.midi?.notes ?? (r<3 ? lane.drumNotes(r):[]) where !(audition && !live.isEmpty) && !live.contains(where:{$0.id==n.id}) {
-                hit(n,t-n.start)
-                if project.looping && n.end+leaving>=project.length {hit(n,t+project.length-n.start)}
+            if !(audition && !live.isEmpty) {
+                for n in player.notes.near(t,back:leaving,lap:lap) where !live.contains(where:{$0.id==n.id}) {
+                    hit(n,t-n.start)
+                    if project.looping && n.end+leaving>=project.length {hit(n,t+project.length-n.start)}
+                }
             }
             for n in live {hit(n,max(0,t-n.start))}
-            for n in pads[r] ?? [] {hit(n,t-n.start)}
+            for n in pads[player.row] ?? [] {hit(n,t-n.start)}
         }
         guard total>0,let look else{return nil}
         let clock=(helixClock ?? t)*speed/total,spread=gap/total,solid=id==solidsID

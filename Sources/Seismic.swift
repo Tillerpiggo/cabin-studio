@@ -52,9 +52,10 @@ extension Scene {
     func bassAt(_ t:Double,_ live:[UUID:[Pitch]],_ pads:[Int:[Pitch]])->Tremor{
         var state=Tremor()
         let seconds=60/project.tempo
-        for (r,lane) in project.tracks.enumerated() where lane.instrument==8 && project.enabled(r) {
-            var tr=lane.animated(t)
-            tr.height *= tr.value(t)
+        for player in cast.playing(8) {
+            let r=player.row,rings=2.3/seconds
+            var tr=player.at(t)
+            tr.height *= player.value(t)
             state.on=true
             let rate=0.25+0.75*tr.drive
             if tr.bassSource==2 {
@@ -101,13 +102,13 @@ extension Scene {
             if let part=tr.midi {
                 let held=live[part.id] ?? []
                 if (held.isEmpty && pads[r]==nil) || !audition {
-                    for e in part.notes where !held.contains(where:{$0.id==e.id}) {hit(e.pitch,e.start,e.velocity,e.duration)}
+                    for e in player.notes.near(t,back:rings,lap:lap) where !held.contains(where:{$0.id==e.id}) {hit(e.pitch,e.start,e.velocity,e.duration)}
                 }
                 for e in pads[r] ?? [] {excite(bassKeys[r],e.velocity,t-e.start,0.42)}
                 for e in held {excite(e.pitch,e.velocity,t-e.start,e.duration)}
             } else {
                 if pads[r]==nil || !audition {
-                    for (k,h) in tr.hits {hit(bassKeys[r],Double(k)/4,h.v,0.42)}
+                    for n in player.notes.near(t,back:rings,lap:lap) {hit(bassKeys[r],n.start,n.velocity,0.42)}
                 }
                 for e in pads[r] ?? [] {excite(bassKeys[r],e.velocity,t-e.start,0.42)}
             }

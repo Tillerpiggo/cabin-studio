@@ -72,9 +72,9 @@ extension Scene {
     func water(_ t:Double,_ live:[Double],_ midi:[UUID:[Pitch]],_ pads:[Int:[Pitch]])->[SIMD4<Float>]? {
         var drops=[(SIMD4<Float>,SIMD4<Float>)]()
         var sky=SIMD3<Float>.zero,wind=0.0,weight=0.0,impact=0.0
-        for (r,lane) in project.tracks.enumerated() where lane.instrument==7 && project.enabled(r) {
-            let tr=lane.animated(t),c=tones[tr.color],mode=tr.burstMode ?? min(r,2)
-            let gain=tr.height*tr.value(t)*(r>=3 ? tr.volume:1)
+        for player in cast.playing(7) {
+            let r=player.row,tr=player.at(t),c=tones[tr.color],mode=tr.burstMode ?? min(r,2)
+            let gain=tr.height*player.value(t)*(r>=3 ? tr.volume:1)
             guard gain>0 else{continue}
             let color=SIMD3<Float>(Float(c>>16),Float((c>>8)&255),Float(c&255))/255
             wind+=tr.drive*gain;weight+=gain
@@ -103,11 +103,11 @@ extension Scene {
             }
             if let part=tr.midi {
                 let held=midi[part.id] ?? []
-                for e in part.notes where !held.contains(where:{$0.id==e.id}) {event(e.start,r<3 ? 60+e.pitch-drumRoots[r]:e.pitch,e.velocity,r<3 ? 2*e.duration:e.duration)}
+                for e in player.notes.near(t,back:8,lap:lap) where !held.contains(where:{$0.id==e.id}) {event(e.start,r<3 ? 60+e.pitch-drumRoots[r]:e.pitch,e.velocity,r<3 ? 2*e.duration:e.duration)}
                 for e in pads[r] ?? [] {pulse(e.start,e.pitch,e.velocity,0.5,true)}
                 for e in held {pulse(e.start,e.pitch,e.velocity,e.duration,true)}
             } else {
-                for (k,h) in tr.hits {event(Double(k)/4,60,h.v,0.5)}
+                for n in player.notes.near(t,back:8,lap:lap) {event(n.start,60,n.velocity,0.5)}
                 if let recent=pads[r] {for e in recent {pulse(e.start,e.pitch,e.velocity,0.5,true)}}
                 else if live[r]<8 {pulse(t-live[r],60,1,0.5,true)}
             }

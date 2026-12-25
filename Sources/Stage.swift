@@ -132,12 +132,13 @@ func arcs(_ events:[E],_ t:Float,_ styles:[Style],_ score:Bool)->[Arc] {
     return out
 }
 extension Track {
-    // A line instrument on arm `r`, `u` of the way through its note.
-    func voice(_ r:Int,_ t:Double,_ u:Double,_ weight:Double,turn:Double=0,size:Double=1,strength:Double=1)->Voice {
+    // A line instrument on arm `r`, `u` of the way through its note. `tall` is
+    // its height with the automation.
+    func voice(_ r:Int,_ t:Double,_ tall:Double,_ u:Double,_ weight:Double,turn:Double=0,size:Double=1,strength:Double=1)->Voice {
         let k=Double(r%3),c=tones[color],phase=u+0.13*drive*sin(tau*u)
         let lift=sin(.pi*phase),pulse=exp(-min(u,1-u)*17),drift=t*0.077*drive+0.12*phase
         return Voice(place:SIMD4(Float(cos(turn)),Float(sin(turn)),Float(size),Float(strength)),
-                     shape:SIMD4(Float(k),Float(t*tau/32*drive),Float(phase),Float(lift*height*value(t)*gap)),
+                     shape:SIMD4(Float(k),Float(t*tau/32*drive),Float(phase),Float(lift*tall*gap)),
                      more:SIMD4(Float(lift),Float(pulse),Float(163+114*k),Float(width*weight*(1+0.42*pulse))),
                      look:SIMD4(Float(c>>16)/255,Float((c>>8)&255)/255,Float(c&255)/255,Float(drift-floor(drift))))
     }

@@ -81,8 +81,8 @@ final class Nova {
 extension Scene {
     func novaBursts(_ t:Double,_ live:[Double],_ midi:[UUID:[Pitch]],_ pads:[Int:[Pitch]],sky:Bool=false)->[Burst] {
         var out=[Burst]()
-        for (r,source) in project.tracks.enumerated() where source.instrument==6 && project.enabled(r) {
-            let tr=source.animated(t),c=tones[tr.color]
+        for player in cast.playing(6) {
+            let r=player.row,tr=player.at(t),c=tones[tr.color],tall=tr.height*player.value(t)
             let color=SIMD3<Float>(Float(c>>16),Float((c>>8)&255),Float(c&255))/255
             func emit(_ beat:Double,_ pitch:Int,_ v:Double,_ duration:Double,_ realtime:Bool=false){
                 let age=(t-beat)/(0.42+0.64*tr.gap+min(0.28,0.07*duration))
@@ -94,7 +94,7 @@ extension Scene {
                 let spread=r==0 ? 1.0:r==1 ? 0.72:r==2 ? 0.35:0.64
                 let base=r==0 ? 1:r==1 ? 0.68:r==2 ? 0.34:tr.volume
                 let power=base*v*v
-                let size=spread*(0.45+v*0.56)*tr.height*tr.value(t)
+                let size=spread*(0.45+v*0.56)*tall
                 guard size>0.005,power>0,tr.width>0 else{return}
                 var origin=SIMD4<Float>(Float(radius*cos(a)),Float(radius*sin(a)),Float(age),Float(seed))
                 var shape=SIMD4<Float>(Float(size),Float(tr.width),Float(tr.drive),Float(tr.gap))
@@ -112,11 +112,11 @@ extension Scene {
             }
             if let m=tr.midi {
                 let pressed=midi[m.id] ?? []
-                for note in m.notes where !pressed.contains(where:{$0.id==note.id}) {hit(note.start,r<3 ? 60+note.pitch-drumRoots[r]:note.pitch,note.velocity,r<3 ? 4*note.duration:note.duration)}
+                for note in player.notes.near(t,back:6,lap:lap) where !pressed.contains(where:{$0.id==note.id}) {hit(note.start,r<3 ? 60+note.pitch-drumRoots[r]:note.pitch,note.velocity,r<3 ? 4*note.duration:note.duration)}
                 for e in pads[r] ?? [] {emit(e.start,e.pitch,e.velocity,1,true)}
                 for e in pressed {emit(e.start,e.pitch,e.velocity,0.65,true)}
             }else {
-                for (k,h) in tr.hits where Double(k)/4<project.length {hit(Double(k)/4,60,h.v,1)}
+                for n in player.notes.near(t,back:6,lap:lap) where n.start<project.length {hit(n.start,60,n.velocity,1)}
                 if let recent=pads[r] {
                     for e in recent {emit(e.start,e.pitch,e.velocity,1,true)}
                 } else if live[r]<6 {emit(t-live[r],60,1,1,true)}

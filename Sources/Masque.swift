@@ -37,13 +37,13 @@ extension Scene {
     // The masks at beat t, or nil when no Masque lane is on.
     func masqueFrame(_ t:Double,_ midi:[UUID:[Pitch]],_ pads:[Int:[Pitch]])->MasqueFrame? {
         var found=false,out=[(start:Double,layer:MasqueLayer)]()
-        for (r,source) in project.tracks.enumerated() where source.instrument==masqueID && project.enabled(r) {
+        for player in cast.playing(masqueID) {
             found=true
-            let lane=source.animated(t)
+            let lane=player.at(t)
             guard lane.volume>0.001 else{continue}
-            let played=(lane.midi.flatMap{midi[$0.id]} ?? [])+(pads[r] ?? [])
+            let played=(lane.midi.flatMap{midi[$0.id]} ?? [])+(pads[player.row] ?? [])
             let door=lane.masqueChoice("door",masqueDoors.count),palette=lane.masqueChoice("palette",masquePalettes.count)
-            let rate=lane.masqueRate,force=lane.height*lane.value(t),swap=0.25
+            let rate=lane.masqueRate,force=lane.height*player.value(t),swap=0.25
 
             // `clock` is where the note is on the grid, `start` where it began.
             func add(_ n:Pitch,_ clock:Double,_ start:Double,_ serial:Int) {
@@ -78,7 +78,7 @@ extension Scene {
             }
             // While stopped, hands on the pads replace what is written.
             if !(audition && !played.isEmpty) {
-                for n in lane.midi?.notes ?? (r<3 ? lane.drumNotes(r):[]) where n.start<project.length && !played.contains(where:{$0.id==n.id}) {
+                for n in player.notes.near(t,back:1,lap:lap) where n.start<project.length && !played.contains(where:{$0.id==n.id}) {
                     for lap in project.looping ? [0.0,1]:[0] {
                         let clock=t+lap*project.length
                         if clock>=n.start && clock<n.end+1 {add(n,clock,n.start,0)}
@@ -98,14 +98,8 @@ extension Scene {
         // The newest masks win. Ties keep their order on the keyboard.
         let order=out.enumerated().sorted{($0.element.start,$0.offset)<($1.element.start,$1.offset)}
         frame.layers=order.suffix(masqueLimit).map(\.element.layer)
-        frame.bare = !project.tracks.indices.contains{i in
-            let tr=project.tracks[i]
-            return tr.instrument != masqueID && tr.instrument != riftID && instruments.indices.contains(tr.instrument) && project.enabled(i) && tr.volume>0
-        }
-        frame.paper=project.tracks.indices.contains{i in
-            let tr=project.tracks[i]
-            return (tr.instrument==rosetteID || tr.instrument==loomID) && (tr.helixMode ?? 0)==0 && project.enabled(i) && tr.volume>0
-        }
+        frame.bare = !cast.players.contains{$0.track.instrument != masqueID && $0.track.instrument != riftID && $0.track.volume>0}
+        frame.paper=(cast.playing(rosetteID)+cast.playing(loomID)).contains{($0.track.helixMode ?? 0)==0 && $0.track.volume>0}
         return frame
     }
 }

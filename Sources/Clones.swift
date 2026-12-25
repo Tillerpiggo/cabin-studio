@@ -353,7 +353,7 @@ extension FXUnit {
     }
     func build(_ hits:[FXHit],_ t:Double,_ clock:Double)->CloneBuild {
         var out=CloneBuild()
-        let lane=track.animated(t),spread=lane.height*lane.value(t),pace=lane.drive
+        let lane=dials.at(t),spread=lane.height*dials.value(t),pace=lane.drive
         let levels=nest(hits,t),whole=min(1,hits.map{unfold($0,t)}.max() ?? 0)
         let view=clamp(Int(track.setting("view")),0,3),surface=track.setting("face")>0,solid=track.setting("blend")==0
         // Every depth is a step of its own.
