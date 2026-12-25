@@ -194,6 +194,55 @@ Size sets the objects, Detail or Count how fine their parts are, Motion how
 fast they move, and Spread how far a chord opens. Bulb takes the most graphics
 power. Both make good material for the Light, Motion and Tunnel effects.
 
+PUT YOUR OWN 3D MODELS ON STAGE    /    EXHIBIT
+
+Choose File → Import 3D Model (⌥⌘I), or drop the file on the window. Cabin
+Studio reads Blender files, glTF, FBX, OBJ, STL, PLY, USD and Alembic. It gets
+a track of its own, called after the file. Drop a file on an Exhibit track, or
+click Import in its device window, to change the model of that track instead.
+
+Blender has to be installed for this. It is free, and Cabin Studio runs it out
+of sight. Scripts inside the file are never run. The finished model is kept in
+Library/Application Support/Cabin Studio/Models, so it plays without Blender
+from then on. After changing the file in Blender, click Reload in the device
+window. Every track with that model shows the new version.
+
+What a render would show is what you get: modifiers, instances, geometry nodes,
+colors, metal, glass and light from Principled BSDF materials. Animation is
+kept as a loop that runs with the beat. Point, spot and area lamps come along.
+Hide something from renders in Blender to leave it out. Very large models are
+simplified, and small copies are drawn with fewer triangles.
+
+Without a file, choose one of the studio's own models in the device window.
+The set is calm until notes act on it:
+
+ Z    C      Pulse      Swells and lights up
+ X    C♯     Spin       One full turn
+ C    D      Twist      Winds up like a towel
+ V    D♯     Melt       Loses its shape while you hold it
+ B    E      Shatter    Its pieces fly out, and come back when you let go
+ N    F      Ring       Small copies go round it
+ M    F♯     Crowd      Rows of copies stand up behind it
+ ,    G      Trail      Copies fade into the distance
+ .    G♯     Wire       Only its edges, drawn in light
+ /    A      Gold       Turns it to gold
+ Q    A♯     Glass      Turns it to glass
+ W    B      Glow       Its outline lights up
+
+Give every model a track of its own to show several side by side. Studio, Night
+and Neon change the set. A project remembers which model it shows, but not the
+model itself: to move a project to another Mac, import the model there again.
+
+WAKE A GARDEN    /    GLADE
+
+Choose File → Load Glade, or File → Add Glade Visual Track. Every pad wakes one
+part of a garden at night: lantern plants, ferns, mushrooms, a lotus, reeds, a
+jellyfish, a manta ray, fireflies, rain, a planet, an aurora and bubbles. A
+sleeping plant is a dark shape. A note lights it, light runs along its stem, and
+it goes back to sleep when the note ends. Midnight, Ember and Abyss change the
+place. Bloom sets how far things open, Glow how bright they are, Breeze how much
+they sway, and Distance where the camera stands.
+
 FLY AN ENDLESS TUNNEL    /    PASSAGE
 
 Choose File → Load Passage · Endless Tunnel, or File → Add Passage Visual Track
@@ -580,6 +629,8 @@ Texture    Covers it in a pattern that follows its shapes: Hilbert's curve,
            circuits, contours, stripes, dots, scales, cells, hexes and smoke
 Mute       Takes the instrument off the stage while a note is held
 Clones     Builds copies of the instrument in 3D
+Place      Position, size and turn, and twelve moves
+Color      Twelve palettes to recolor it with
 
 Every effect has twelve actions, one for each note from C to B. Hold two notes
 to combine two actions. Light is the subtle one: try its Barely there preset.
@@ -599,6 +650,32 @@ apart from the Sound switch in Mute. Export MIDI Notes writes effect lanes as
 ordinary tracks.
 
 ⇧⌘X shows or hides the mixer, with level and pan for every track.
+
+MOVE AN INSTRUMENT    /    PLACE
+
+Add Place to a track. Across, Up, Size and Turn say where the instrument stands,
+even when no note plays. Right-click one to automate it: a curve on Across
+carries the instrument over the stage. Notes move it from there and it comes
+back when they end:
+
+ Z X C V   Left, Right, Up and Down. Hold two for a corner
+ B N       Near and Far
+ M ,       Spin and Flip make one whole turn on every note
+ . / Q     Orbit, Bounce and Sway go on while you hold them
+ W         Shake
+
+Edges chooses what is past the border: nothing, the same picture again, or its
+mirror image. With Repeat or Mirror, the first four pads scroll the picture for
+as long as you hold them, like a conveyor belt. Pace sets how long one bounce,
+swing, turn or screen takes.
+
+RECOLOR AN INSTRUMENT    /    COLOR
+
+Add Color to a track and hold a pad: Sunset, Ocean, Ember, Acid, Vapor, Forest,
+Candy, Gold, Mono, Riso, Aurora or Spectrum. Dark parts take the dark end of the
+palette and bright parts the bright end. From can also spread the palette in
+rings, from left to right, or by the colors the instrument already has. Shift
+slides the palette along and Flow keeps it moving.
 
 MAKE AN INSTRUMENT DISAPPEAR    /    MUTE
 
@@ -875,6 +952,8 @@ FX  Murmur             A million particles that fly from shape to shape
 FX  Masque             Dancing masks that restyle the stage under them
 FX  Solids             Ray-traced objects, one for each note
 FX  Pop                Flat, loud shapes that step on the beat
+FX  Exhibit            Any 3D model, yours or the studio's, played with pads
+FX  Glade              A garden at night that wakes plant by plant
 
 All tracks swaps the whole instrument. Choose 1 track and click a lane name
 to change just one voice. For a layered scene, keep Rush on Kick, put Clover on

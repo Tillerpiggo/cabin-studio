@@ -15,7 +15,8 @@ struct Prop {
     // moves: pose, sway, twist and melt.
     var x=V4(1,0,0,0),y=V4(0,1,0,0),z=V4(0,0,1,0),tint=V4(1,1,1,1),glow=V4(0,0,0,0),move=V4(0,0,0,0)
     // How much it is gold, glass and wire. How far light has come along its
-    // stems, how softly that ends, and how bright the head of it is.
+    // stems, how softly that ends, how bright the head of it is, and how much
+    // only the outline glows.
     var skin=V4(0,0,0,0),run=V4(9,0.1,0,0)
     init() {}
     init(at p:V3,size:Float=1,turn q:simd_quatf=simd_quatf(ix:0,iy:0,iz:0,r:1),tint:V4=V4(1,1,1,1),glow:V4=V4(0,0,0,0),move:V4=V4(0,0,0,0)) {

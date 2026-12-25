@@ -603,3 +603,70 @@ kernel void surface(texture2d<float,access::write> out [[texture(0)]],texture2d<
     }
     out.write(float4(mix(now.rgb,bright(max(0.0,c)),min(1.0,u[0].z)),now.a),tid);
 }
+
+// Moves the layer as a whole. A screen point goes back through where it stands,
+// how large it is and which way it faces. Four rays a pixel keep edges smooth.
+kernel void place(texture2d<float,access::write> out [[texture(0)]],texture2d<float> dry [[texture(1)]],constant float4 *u [[buffer(0)]],uint2 tid [[thread_position_in_grid]]) {
+    float n=u[0].x;int edges=int(u[0].w);
+    float2 at=float2(tid)+0.5;
+    float4 now=dry.sample(soft,at/n);
+    float3 base=now.a>0.5 ? ground(dry):float3(0),sum=0;
+    for(int k=0;k<4;k++) {
+        // Up is up here, and down in the picture's rows.
+        float2 p=(at+float2(k&1 ? 0.375:-0.125,k&2 ? -0.375:0.125)*(k==0||k==3 ? 1:-1))/n*2-1;
+        p=float2(p.x-u[1].x,p.y+u[1].y)*u[1].z;
+        float w=dot(u[4].xyz,float3(p,1));
+        if(abs(w)<1e-5) {sum+=base;continue;}
+        float2 q=float2(dot(u[2].xyz,float3(p,1)),dot(u[3].xyz,float3(p,1)))/w;
+        if(edges==1) q=fract(q*0.5+0.5)*2-1;
+        else if(edges==2) q=abs(fract((q+1)*0.25)*4-2)-1;
+        else if(max(abs(q.x),abs(q.y))>1) {sum+=base;continue;}
+        // The mirror folds every second picture over.
+        if(edges==2) q=-q;
+        float3 s=dry.sample(soft,q*0.5+0.5).rgb;
+        // Light has no border of its own, so it thins out there. Paper keeps its edge.
+        if(edges==0 && now.a<0.5) s*=mix(1.0,smoothstep(1.0,0.84,max(abs(q.x),abs(q.y))),u[1].w);
+        sum+=s;
+    }
+    out.write(float4(mix(now.rgb,sum*0.25,saturate(u[0].z)),now.a),tid);
+}
+
+// Gives the layer the colors of a palette of five, from dark to bright.
+static float3 swatch(constant float4 *c,float s) {
+    s=saturate(s)*4;int i=min(3,int(s));float f=s-i;
+    return mix(c[i].rgb,c[i+1].rgb,f*f*(3-2*f));
+}
+kernel void recolor(texture2d<float,access::write> out [[texture(0)]],texture2d<float> dry [[texture(1)]],constant float4 *u [[buffer(0)]],constant float4 *colors [[buffer(1)]],uint2 tid [[thread_position_in_grid]]) {
+    float2 p=(float2(tid)+0.5)/u[0].x*2-1;
+    float4 now=dry.sample(soft,uv(p));
+    float3 c=max(0.0,now.rgb);
+    float amount=u[1].x,slide=(u[1].y-1)*0.5,contrast=u[1].z,flow=u[1].w*u[0].y*0.125;
+    float light=dot(c,float3(0.30,0.55,0.15)),top=max(c.r,max(c.g,c.b)),lift=mix(light,top,0.5);
+    // Around the middle of the range, so that dark stays dark.
+    lift=saturate(0.5+(pow(saturate(lift),0.85)-0.5)*max(0.05,contrast));
+    float s=lift;int from=int(colors[5].y);
+    float3 wear;
+    if(from==0) {
+        s+=slide+flow;
+        s=slide==0 && flow==0 ? s:abs(fract(s*0.5)*2-1);
+        s=slide==0 && flow==0 ? s:1-s;
+        wear=swatch(colors,s);
+        // Dark parts take the color, but stay as dark as they were.
+        if(now.a<0.5) wear*=mix(min(1.0,1.25*light/max(1e-3,dot(wear,float3(0.30,0.55,0.15)))),1.0,smoothstep(0.12,0.50,lift));
+    }else{
+        s=from==1 ? length(p)*0.72:from==2 ? p.x*0.5+0.5:0;
+        if(from==3) {
+            float low=min(c.r,min(c.g,c.b)),d=max(1e-4,top-low);
+            float h=top==c.r ? (c.g-c.b)/d:top==c.g ? 2+(c.b-c.r)/d:4+(c.r-c.g)/d;
+            s=fract(h/6+1);
+        }
+        s=1-abs(fract((s+slide+flow)*0.5)*2-1);
+        // The bright half of the palette, as strong as the picture is there.
+        wear=swatch(colors,0.30+0.62*s);
+        wear=wear/max(0.2,max(wear.r,max(wear.g,wear.b)))*lift;
+        wear=mix(wear,float3(lift),smoothstep(0.75,1.0,lift)*0.55);
+    }
+    if(amount>1) {float g=dot(wear,float3(0.30,0.55,0.15));wear=max(0.0,g+(wear-g)*(1+0.8*(amount-1)))*(1+0.15*(amount-1));}
+    c=mix(c,wear,min(1.0,amount)*colors[5].x);
+    out.write(float4(mix(now.rgb,saturate(c),saturate(u[0].z)),now.a),tid);
+}

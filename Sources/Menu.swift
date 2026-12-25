@@ -5,7 +5,7 @@ import AppKit
 // enabled, and MenuItem.line is a divider.
 // A row with both runs its action on a click and shows its children on hover.
 struct MenuItem {
-    enum Art {case symbol(String),instrument(Int),effect(Int),color(Int)}
+    enum Art {case symbol(String),instrument(Int),effect(Int),color(Int),model(String)}
     var title:String,detail:String?,art:Art?,shortcut:String?
     var on=false,enabled=true
     var children=[MenuItem]()
@@ -21,7 +21,7 @@ struct MenuItem {
     // Instruments and effects to choose from say what they do on a second line.
     var tall:Bool {
         guard detail != nil,action != nil,let art else{return false}
-        switch art {case .instrument,.effect:return true;default:return false}
+        switch art {case .instrument,.effect,.model:return true;default:return false}
     }
     var height:Double {isLine ? 9:isHeading ? 25:tall ? 48:27}
 }
@@ -198,6 +198,9 @@ final class MenuView:NSView {
             let c=tones[fxKinds.indices.contains(i) ? fxKinds[i].color:4]
             box(r,c,radius,0.16);outline(r,c,radius,0.38)
             symbol(fxKinds.indices.contains(i) ? fxKinds[i].icon:"sparkles",at.x,at.y,tall ? 15:9.5,c)
+        case .model(let id):
+            if let image=editor.modelThumb(id) {editor.thumbnail(image,"model "+id,r,radius);outline(r,white,radius,0.10)}
+            else{box(r,button,radius);symbol("shippingbox",at.x,at.y,tall ? 15:9,soft)}
         case .color(let c):
             // A small number is one of the track colors. Any other is the color itself.
             let c=tones.indices.contains(c) ? tones[c]:c
