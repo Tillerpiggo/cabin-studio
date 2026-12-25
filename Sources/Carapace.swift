@@ -225,7 +225,7 @@ extension Diorama {
             let whole=(wa+wb)*0.5,calm=1-0.9*smooth(5,24,d)
             if !holes.contains(where:{d+1>$0.0 && d+1<$0.1}) {
                 var p=laid(0,1,0.22*(ya+rise*0.5));p.tint=V4(w[.glass],1);p.glow=V4(w[.rail]*((0.30*calm+1.5*lane+4.2*whole)*shine),0);p.skin.w = -0.75;plates.append(p)
-                if whole>0.12 {
+                if whole>0.12,d>0 {
                     let y=1.22*ya+0.03,w=0.016+0.0022*d
                     s.beam(a.at-ra*1.02+Y*y,a.at+ra*1.02+Y*y,w,w,world(d)[.rail]*(7*sq(whole)*shine))
                 }
