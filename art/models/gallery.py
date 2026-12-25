@@ -113,7 +113,7 @@ def stand(name, clay, materials, sharp=None):
         for k in range(2):
             top = np.full(len(size), -1e9)
             np.maximum.at(top, face, uv[:, k])
-            uv[:, k] += top[face] - uv[:, k] > 0.5
+            uv[:, k] += np.round(top[face] - uv[:, k])
         mesh.uv_layers.new(name="UV").uv.foreach_set("vector", uv.astype(np.float32).reshape(-1))
     if clay.nor.any():
         mesh.normals_split_custom_set_from_vertices(clay.nor.tolist())
@@ -898,4 +898,228 @@ def speaker():
     return {"title": "Speaker", "poses": 12}
 
 
-models = {f.__name__: f for f in (mirrorball, crystal, speaker)}
+# ------------------------------------------------------------------- armillary
+
+def arc(x, y, a, b, start, end, n=22):
+    w = np.radians(np.linspace(start, end, n))
+    return np.stack([x + a * np.cos(w), y + b * np.sin(w)], 1)
+
+
+# Figures as an engraver cuts them: one or two strokes, 1 high.
+FIGURES = {"0": [arc(0.3, 0.5, 0.26, 0.5, 0, 360)], "1": [[(0.12, 0.80), (0.33, 1), (0.33, 0)]],
+           "2": [np.concatenate([arc(0.3, 0.73, 0.25, 0.27, 165, -35), [(0.04, 0), (0.57, 0)]])],
+           "3": [np.concatenate([arc(0.28, 0.75, 0.24, 0.25, 155, -90), arc(0.28, 0.25, 0.27, 0.25, 90, -155)])],
+           "4": [[(0.43, 0), (0.43, 1), (0.02, 0.29), (0.58, 0.29)]],
+           "5": [np.concatenate([[(0.52, 1), (0.13, 1), (0.08, 0.54)], arc(0.28, 0.32, 0.27, 0.32, 128, -150)])],
+           "6": [arc(0.30, 0.30, 0.26, 0.30, 0, 360), arc(0.66, 0.34, 0.62, 0.68, 112, 180)],
+           "7": [[(0.04, 1), (0.56, 1), (0.22, 0)]], "8": [arc(0.3, 0.76, 0.20, 0.24, 0, 360), arc(0.3, 0.26, 0.26, 0.26, 0, 360)],
+           "9": [arc(0.30, 0.70, 0.26, 0.30, 0, 360), arc(-0.06, 0.66, 0.62, 0.68, 292, 360)]}
+
+
+def penned(shape, lines, wide):
+    """How dark each pixel is under strokes, given as points in pixels. It repeats
+    from side to side."""
+    h, w = shape
+    y, x = np.mgrid[0:h, 0:w] + 0.5
+    ink = np.zeros(shape)
+    for line in lines:
+        line = np.asarray(line, float)
+        for a, b in zip(line, line[1:]):
+            d, l = b - a, max(1e-9, (b - a) @ (b - a))
+            px, py = (x - a[0] + w / 2) % w - w / 2, y - a[1]
+            t = np.clip((px * d[0] + py * d[1]) / l, 0, 1)
+            ink = np.maximum(ink, np.clip(wide / 2 + 0.5 - np.hypot(px - t * d[0], py - t * d[1]), 0, 1))
+    return ink
+
+
+def cut(high, floor=63):
+    """Relief in pixels as a normal map."""
+    n = np.stack([(np.roll(high, 1, 1) - np.roll(high, -1, 1)) / 2, (np.roll(high, 1, 0) - np.roll(high, -1, 0)) / 2, np.ones_like(high)], -1)
+    n = unit(n) * 0.5 + 0.5
+    return np.concatenate([np.round(n[..., :2] * floor) / floor, np.ones(high.shape + (1,))], -1)
+
+
+def engraved():
+    """A quarter of a ring. Its lower half is a scale from 0 to 90, its upper half an
+    ornament, and the seams between them are bare brass."""
+    h, w = 128, 1024
+    y, x = np.mgrid[0:h, 0:w] + 0.5
+    line = lambda at, wide: np.clip(wide / 2 + 0.5 - np.abs(y - at), 0, 1)
+    near = np.round(x / w * 90)
+    away = np.abs(x / w * 90 - near) * w / 90
+    long = np.where(near % 10 == 0, 17, np.where(near % 5 == 0, 13, 9))
+    ticks = np.clip(np.where(near % 5 == 0, 0.8, 0.6) + 0.5 - away, 0, 1) * np.clip(9 + long - y + 0.5, 0, 1) * (y > 8)
+    lines, tall = [], 17
+    for k in range(1, 10):
+        for i, c in enumerate(str(k * 10)):
+            lines += [np.asarray(p) * tall + np.array([k * w / 9 - 11.5 + 13 * i, 33]) for p in FIGURES[c]]
+    ink = np.maximum.reduce([ticks, line(8, 1.4), line(27.5, 1.0), line(55, 1.4), penned((h, w), lines, 2.0)])
+    five = (x / w * 9 + 0.5) % 1 - 0.5
+    five = np.minimum(np.abs(x / w * 9 % 1 - 0.5), 1) * w / 9
+    ink = np.maximum(ink, np.clip(4.5 - five - np.abs(y - 41.5), 0, 1))
+    # Two waves that cross, with a dot in each eye.
+    t = x / w * 16 * math.pi
+    for way in (1, -1):
+        mid, slope = 96 + way * 13 * np.sin(t), 13 * 16 * math.pi / w * np.cos(t)
+        ink = np.maximum(ink, np.clip(1.6 + 0.5 - np.abs(y - mid) / np.hypot(1, slope), 0, 1))
+    eye = (x / w * 16 % 1 - 0.5) * w / 16
+    ink = np.maximum.reduce([ink, np.clip(4.2 - np.hypot(eye, y - 96), 0, 1), line(72, 1.4), line(120, 1.4), line(76, 0.8), line(116, 0.8)])
+    pillow = -0.17 * ((y % 64 - 32) / 32) ** 2 * 32
+    worn = 0.5 + 0.5 * grain((h, w), (2, 16), 3, 5)
+    c = mix(mix(W(0xe6b768), W(0xffdc98), worn[..., None]), W(0x24160a), (ink * 0.9)[..., None])
+    return picture("Engraved", np.round(printed(c) * 21) / 21), picture("Engraved relief", cut(pillow - 1.5 * ink, 41), False)
+
+
+def moons():
+    """Half of the band of moons, from new to full, in gold on blue enamel."""
+    h, w = 64, 1024
+    y, x = np.mgrid[0:h, 0:w] + 0.5
+    rng = np.random.default_rng(12)
+    lit, rim = np.zeros((h, w)), np.zeros((h, w))
+    for k in range(7):
+        a, b = (x - k * w / 6) / 13.5, (y - h / 2) / 18.0
+        r = np.hypot(a, b)
+        edge = np.cos(math.pi * k / 6) * np.sqrt(np.maximum(0, 1 - b * b))
+        lit = np.maximum(lit, np.clip((1 - r) * 13, 0, 1) * np.clip((a - edge) * 13 + 0.5, 0, 1))
+        rim = np.maximum(rim, np.clip(1.3 - np.abs(r - 1) * 14, 0, 1))
+    star = np.zeros((h, w))
+    for k in range(6):
+        a, b = np.abs(x - (k + 0.5) * w / 6) / 13, np.abs(y - h / 2) / 17
+        star = np.maximum(star, np.clip((1 - (a ** 0.62 + b ** 0.62)) * 7, 0, 1))
+    for _ in range(110):
+        a, b, r = rng.uniform(0, w), rng.uniform(13, h - 13), rng.choice([0.7, 0.9, 1.5], p=[0.5, 0.35, 0.15])
+        if abs((a / w * 6 + 0.25) % 0.5 - 0.25) > 0.11:
+            star = np.maximum(star, np.clip(r + 0.5 - np.hypot(x - a, (y - b) * 0.75), 0, 1))
+    side = np.minimum(y, h - y)
+    near = np.abs(x / w * 36 - np.round(x / w * 36)) * w / 36
+    ticks = np.clip(1.4 - near, 0, 1) * (side > 6) * (side < 10.5)
+    gold = np.maximum.reduce([lit, rim, star, ticks, np.clip(4.5 - side, 0, 1), np.clip(1.1 - np.abs(side - 6.5), 0, 1)])
+    blue = mix(W(0x0b1450), W(0x1d3f9a), np.clip(0.45 + 0.5 * grain((h, w), (2, 16), 4, 3), 0, 1)[..., None])
+    g = gold[..., None]
+    c, rough = mix(blue, W(0xf4c877), g), mix(0.16, 0.30, gold)
+    glow = np.maximum(lit, star * 0.8)[..., None]
+    return (picture("Moons", np.round(printed(c) * 23) / 23), picture("Moons relief", cut(gold * 1.1, 31), False),
+            picture("Moons parts", np.stack([np.ones((h, w)), np.round(rough * 31) / 31, np.round(gold * 7) / 7], -1), False), picture("Moons shine", np.round(glow * W(0xffe2a8) * 15) / 15))
+
+
+def marble(n=256):
+    """Black marble with veins of gold."""
+    a, b, c = grain(n, 3, 5, 21, 0.6), grain(n, 5, 5, 22, 0.6), grain(n, 2, 3, 23)
+    vein = np.exp(-(np.abs(a) / 0.045) ** 2) * smooth(-0.3, 0.5, c) + 0.5 * np.exp(-(np.abs(b) / 0.03) ** 2) * smooth(0.0, 0.7, -c)
+    k = mix(W(0x08080b), W(0x24232b), np.clip(0.5 + 0.6 * b, 0, 1)[..., None])
+    k = mix(k, W(0xb98a48), np.clip(vein, 0, 1)[..., None] * 0.85)
+    return picture("Marble", np.round(printed(k) * 23) / 23)
+
+
+def band(inner, outer, low, high, n=48, bevel=0.0035, hoop=False, laps=4, material=0, plain=False, across=None):
+    """A flat ring, or with `hoop` a band seen from its side, with soft edges. The scale
+    lies on its upper or outer side, the ornament on the other. `across` says instead
+    where in a picture the points of that side lie."""
+    a, b, c, d, e = inner, outer, low, high, bevel
+    sides = [[(a + e, d), (b - e, d)], [(b, d - e), (b, c + e)], [(b - e, c), (a + e, c)], [(a, c + e), (a, d - e)]]
+    m = [(0, 1), (1, 0), (0, -1), (-1, 0)]
+    if hoop:
+        sides, m = [sides[k][::-1] for k in (1, 0, 3, 2)], [m[k] for k in (1, 0, 3, 2)]
+    v = [0.02, 0.48, 0.5, 0.5, 0.52, 0.98, 1.0, 1.0]
+    if across:
+        t = np.linspace(0, 1, len(across))[:, None]
+        sides[0] = list(np.array(sides[0][0]) * (1 - t) + np.array(sides[0][1]) * t)
+        v = list(across) + [0.99] * 4 + [0.01] * 2
+    q, m, w = np.concatenate(sides), np.array([k for k, s in zip(m, sides) for _ in s], float), np.arange(n) / n * TAU
+    turn = lambda k: np.stack([k[None, :, 0] * np.cos(w)[:, None], k[None, :, 0] * np.sin(w)[:, None], np.broadcast_to(k[None, :, 1], (n, len(q)))], -1).reshape(-1, 3)
+    clay = Clay(turn(q), grid(n, len(q), True, True), material)
+    u = np.arange(n) / n
+    # Across a mirror there and back, or figures that can be read from outside.
+    u = 1 - np.abs(2 * u - 1) if across else (u - 0.5) * laps * (1 if hoop else -1)
+    return outward(dress(clay, (0.3, 0.5) if plain else np.stack([np.repeat(u, len(q)), np.tile(v, n)], 1), turn(m)))
+
+
+def armillary():
+    heart, lean = np.array([0, 0, 1.12]), math.radians(23.5)
+    pole = np.array([math.sin(lean), 0, math.cos(lean)])
+    ENGRAVED, BRASS, ENAMEL, MARBLE, SUN, GEMS = range(6)
+    up, tipped = facing((0, 0, 1)), facing(pole, (0, 1, 0))
+    front = facing((0, -1, 0))   # a ring that stands upright and is seen from the front
+    still, turning = [], []
+
+    def polished(line, n, at=(0, 0, 0), way=None, material=BRASS):
+        c = spun(line, n, material, held=False)
+        return put(dress(c, (0.3, 0.5), c.nor) if material == BRASS else c, way, at)
+    # What does not move: the meridian that carries the axis, and the horizon on its arms.
+    still.append(put(band(0.600, 0.668, -0.012, 0.012, 80, 0.004), front, heart))
+    still.append(put(band(0.690, 0.800, -0.011, 0.011, 88, 0.004), up, heart))
+    axis = filleted([(0.0004, -0.735), (0.012, -0.728), (0.022, -0.705), (0.013, -0.684), (0.028, -0.676), (0.028, -0.664), (0.009, -0.655), (0.009, 0.655), (0.028, 0.664), (0.028, 0.676), (0.013, 0.684),
+                     (0.026, 0.712), (0.012, 0.744), (0.007, 0.752), (0.0004, 0.800)], [0, 0.012, 0.016, 0.004, 0.003, 0.003, 0.002, 0.002, 0.003, 0.003, 0.004, 0.02, 0.004, 0.004, 0], 2, 0.14)
+    still.append(polished(axis, 14, heart, tipped))
+    foot = [(0.0, 0.0), (0.372, 0.0), (0.390, 0.014), (0.390, 0.040), (0.352, 0.058), (0.340, 0.082), (0.316, 0.092)]
+    dome = [(0.296, 0.114), (0.262, 0.140), (0.150, 0.160), (0.112, 0.190), (0.100, 0.206)]
+    still.append(polished(filleted(foot, [0, 0.004, 0.010, 0.012, 0.03, 0.008, 0], 3, 0.09), 60, material=MARBLE))
+    still.append(polished(filleted(dome, [0, 0.03, 0.07, 0.03, 0], 4, 0.06), 60, material=MARBLE))
+    still.append(polished(filleted([(0.300, 0.086), (0.322, 0.092), (0.326, 0.104), (0.316, 0.114), (0.288, 0.118)], [0, 0.006, 0.008, 0.006, 0], 3), 60))
+    stem = [(0.094, 0.200), (0.114, 0.206), (0.116, 0.220), (0.098, 0.228), (0.056, 0.236), (0.040, 0.256), (0.052, 0.272), (0.086, 0.318), (0.060, 0.362), (0.030, 0.386), (0.026, 0.404), (0.058, 0.412), (0.058, 0.424), (0.036, 0.432),
+            (0.030, 0.444), (0.040, 0.462), (0.0004, 0.464)]
+    still.append(polished(filleted(stem, [0, 0.006, 0.006, 0.004, 0.02, 0.018, 0.01, 0.045, 0.04, 0.02, 0.008, 0.004, 0.004, 0.004, 0.008, 0.004, 0], 2, 0.04), 32))
+    for k in range(4):
+        w = TAU * (k + 0.5) / 4
+        out = np.array([math.cos(w), math.sin(w), 0])
+        path = spline([out * r + np.array([0, 0, z]) for r, z in ((0.030, 0.418), (0.11, 0.400), (0.24, 0.420), (0.42, 0.520), (0.60, 0.720), (0.715, 0.930), (0.745, 1.108))], 26)
+        t = np.linspace(0, 1, 26)
+        arm = tube(path, 0.0125 + 0.0065 * np.sin(t * math.pi) ** 1.5 + 0.004 * (1 - t) ** 6, 8, True, BRASS)
+        still.append(dress(arm, (0.3, 0.5), arm.normals()))
+        for r, z, size in ((0.11, 0.400, 0.026), (0.745, 1.092, 0.024)):
+            t = np.linspace(-math.pi / 2, math.pi / 2, 8)
+            bead = np.stack([np.maximum(np.cos(t), 0.004), np.sin(t)], 1)
+            still.append(polished((bead * size, bead, t), 14, out * r + np.array([0, 0, z])))
+    # The sun: a ball of light with short and long rays.
+    core = ball(0.078, 2, SUN)
+    core.glow = 0.86 + 0.14 * fbm(core.points * 26, 2, 4)
+    still.append(put(dress(core, 0, unit(core.points)), None, heart))
+    ways = ball(1.0, 1).points
+    for k, way in enumerate(ways):
+        long = 0.092 if k < 12 else 0.052
+        ray = spun((np.array([(0.0165, 0.066), (0.0125, 0.082), (0.0004, 0.078 + long)]), np.array([(0.97, 0.25), (0.97, 0.25), (0.98, 0.2)]), np.zeros(3)), 5, SUN, held=False, glow=[0.42, 0.34, 0.05])
+        still.append(put(dress(ray, 0, ray.nor), facing(way), heart))
+
+    # What turns: the cage of circles with the band of moons, and two rings with a planet each.
+    def turns(speed, *parts):
+        turning.extend((put(c, tipped), speed) for c in parts)
+    R, wide = 0.548, 0.026
+    upright = lambda w: about((0, 0, 1), 0) @ facing((math.cos(w), math.sin(w), 0))
+    cage = [put(band(0.516, 0.560, -0.007, 0.007, 48, 0.0028), upright(w)) for w in (0.0, math.pi / 2)]
+    cage.append(band(R - 0.006, R + 0.012, -wide, wide, 48, 0.0028, hoop=True))
+    for side in (-1, 1):
+        for w, h in ((lean, 0.011), (math.pi / 2 - lean, 0.010)):
+            r, z = 0.553 * math.cos(w), side * 0.553 * math.sin(w)
+            cage.append(band(r - 0.005, r + 0.005, z - h, z + h, 40 if w < 1 else 28, 0.0028, hoop=True, material=BRASS, plain=True))
+    cage.append(put(band(0.566, 0.578, -0.043, 0.043, 60, 0.003, hoop=True, material=ENAMEL, across=(0.03, 0.5, 0.97)), about((1, 0, 0), lean)))
+    turns(1, *cage)
+    for speed, r, w, size, color, way in ((-1, 0.425, 0.35, 0.040, 0xe9eef6, 1.1), (2, 0.300, -0.30, 0.030, 0xc2562f, 0.0)):
+        ring_ = put(band(r - 0.024, r + 0.014, -0.0065, 0.0065, 44 if r > 0.4 else 36, 0.0026, laps=3 if r > 0.4 else 2), upright(way))
+        gem = ball(size, 2, GEMS)
+        gem.color = mix(W(color) * 0.55, W(color), smooth(-0.4, 0.5, fbm(gem.points * np.array([20, 20, 60]), 3, 2))[:, None])
+        side = np.array([-math.sin(way), math.cos(way), 0])
+        put(dress(gem, 0, unit(gem.points)), None, (side * math.cos(w) + np.array([0, 0, math.sin(w)])) * (r - 0.004))
+        turns(speed, ring_, gem)
+    still = fuse(still)
+    count = 24
+
+    def at(t):
+        return np.concatenate([still.points] + [c.points @ about(pole, TAU * speed * t) + heart for c, speed in turning])
+    whole = fuse([still] + [put(fuse([c]), None, heart) for c, _ in turning])
+    gold, deep = engraved()
+    color, relief_, parts, shine = moons()
+    mats = [clad(paint("Engraved brass", metal=1, rough=0.33, corners=False), gold, deep),
+            paint("Polished brass", 0xf2c574, metal=1, rough=0.22, corners=False),
+            clad(paint("Moons", glow=0xffe2a8, strength=0.9, played=1, corners=False), color, relief_, parts, shine),
+            clad(paint("Marble", rough=0.16, coat=0.7, corners=False), marble()),
+            paint("Sun", 0xe08a2a, metal=1, rough=0.35, glow=0xffb04a, strength=4.2, played=0.75, corners=False),
+            paint("Planets", rough=0.22, coat=1)]
+    ob = stand("Armillary", whole, mats)
+    move(ob, [at(k / count) for k in range(count)], 8)
+    lamp = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "POINT"))
+    lamp.data.energy, lamp.data.color, lamp.location = 30, light(0xffb45e), heart
+    bpy.context.scene.collection.objects.link(lamp)
+    return {"title": "Armillary", "poses": count}
+
+
+models = {f.__name__: f for f in (mirrorball, crystal, speaker, armillary)}
