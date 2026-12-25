@@ -242,9 +242,11 @@ extension Board {
     // One device in the rack: power, name, and an arrow that opens its window.
     func slot(_ r:Int,_ rect:R,_ focus:Bool) {
         let e=desk,tr=e.p.tracks[r],on = !tr.mute,tint=tones[tr.color]
-        box(rect,focus ? tint:0x262934,5,focus ? 0.20:1)
-        if hot(rect) {box(rect,white,5,0.06)}
-        outline(rect,focus ? tint:border,5,focus ? 0.75:1)
+        if focus {glow(rect,5,.on,tint);outline(rect,tint,5,0.6)}else{
+            box(rect,0x262934,5)
+            if hot(rect) {box(rect,white,5,0.06)}
+            outline(rect,border,5)
+        }
         let open=e.plugins[tr.midi?.id ?? UUID()]?.isVisible==true
         let small=rect.width<118
         symbol("power",rect.minX+12,rect.midY,small ? 9:10,on ? tint:dim)
@@ -415,7 +417,7 @@ extension Editor:Board {
             text(j==0 ? "M":"S",b.midX,b.midY,11,on ? ground:soft,.bold,0.5,true)
             tap(b,(j==0 ? "Mute ":"Solo ")+tr.name){self.edit{if j==0 {$0.tracks[r].mute.toggle()}else{$0.tracks[r].solo.toggle()}}}
         }
-        icon("ellipsis",edge-12,top+21,"Rename, color, input, duplicate or delete",soft,button,22){self.trackMenu(r,nil,self,P(x:edge-22,y:self.top+34))}
+        icon("ellipsis",edge-12,top+21,"Instrument, effects, presets, color and more",soft,button,22){self.trackMenu(r,nil,self,P(x:edge-22,y:self.top+34))}
 
         let master=bottom-64,roomy=h>=300
         let device=roomy ? master-70:master-6

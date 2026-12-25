@@ -306,6 +306,8 @@ final class StudioMenu {
     }
     func moved(_ at:P) {
         guard at != trail.last else{return}
+        // Coming back from a submenu starts a new way.
+        if let last=trail.last,over(last) != over(at) {trail=[]}
         let waits=over(at).map{k in panels.count>k+1 && panels[k].view.open != spot(k,at) && heading(at,panels[k+1].frame)} ?? false
         trail.append(at);if trail.count>4 {trail.removeFirst()}
         if waits {later(0.24){[weak self] in self?.settle(at)}}else{settle(at)}

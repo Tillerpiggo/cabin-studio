@@ -86,7 +86,7 @@ extension Editor {
             guard r.minX>=grid.minX-1,r.minX<grid.maxX-8 else{continue}
             box(R(x:r.minX,y:r.minY,width:1.5,height:max(0,dockY-21-r.minY)),violet,0,0.38)
             let tag=r.intersection(grid)
-            box(tag,hot(tag) ? white:violet,3);text(m.name,r.minX+6,r.midY,10,ground,.bold,0,false,tag.width-9)
+            glow(tag,3);text(m.name,r.minX+6,r.midY,10,white,.bold,0,false,tag.width-9)
             zone(tag,"Marker · Click to go there · Drag to move · Double-click to rename"){pt,first in
                 if first {
                     if self.clicks==2 {self.drag=nil;self.renameMarker(m);return}
