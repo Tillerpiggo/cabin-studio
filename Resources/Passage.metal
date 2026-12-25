@@ -65,9 +65,10 @@ static float frames(float3 q,float e,constant Tunnel &u) {
         d=min(d,inset(float2(rise-e,z-thick))-0.006);
         c/=3;thick*=0.33;rise+=0.125;
     }
-    float a=atan2(q.x,q.y),step=TAU/12;
-    a-=step*round(a/step);
-    float across=abs(sin(a))*length(q.xy);
+    // The nearest of twelve ribs. Folded together, only two are left.
+    float2 a=abs(q.xy);
+    if(a.x>a.y) a=a.yx;
+    float across=min(a.x,abs(a.x*0.8660254-a.y*0.5));
     d=min(d,max(open+0.17-e,across-0.028*w));
     return d;
 }
@@ -164,8 +165,8 @@ static Hit march(float3 from,float3 ray,int steps,float start,float reach,float 
     bool lit=bulb>0.0003;
     for(int i=0;i<steps;++i) {
         float3 p=from+ray*h.t,q=unwind(p,u);
-        // The ray's heading in the straightened tunnel.
-        float3 way=float3(turn(ray.xy-2*u.camera.zw*p.z*ray.z,-(u.body.x+u.camera.y*p.z))+u.camera.y*ray.z*float2(q.y,-q.x),ray.z);
+        // The ray's heading in the straightened tunnel. Only the blocks ask.
+        float3 way=u.walls.y>0 ? float3(turn(ray.xy-2*u.camera.zw*p.z*ray.z,-(u.body.x+u.camera.y*p.z))+u.camera.y*ray.z*float2(q.y,-q.x),ray.z):float3(0);
         float e=gauge(q.xy,u.shape),d=solid(q,e,way,u)*0.90;
         float away=h.t+from.z,lamp=9;
         if(lit) {
