@@ -18,6 +18,8 @@ void keyBass(void *p,unsigned long long token,float frequency,float level,float 
 void bassSpectrum(const float *pcm,int frames,double rate,float *out,int ticks);
 // Lighter versions of a model. Lighten.cpp says what the numbers mean.
 void lighten(const float *at,int poses,const float *paint,int corners,const unsigned *faces,int count,const int *goals,int versions,unsigned *out,float *errors);
+// Where a model breaks, and how every triangle flies. In Shards.cpp.
+void shards(const float *at,int corners,const unsigned *faces,const int *ends,int versions,float size,float *out);
 double detectTempo(const float *pcm,int frames,double rate,double *strength);
 // Painting the window, in Brush.cpp. A sketch is a list of steps, and `brush`
 // puts the ones that touch `job` into pixels. Rows count from the top.

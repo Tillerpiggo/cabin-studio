@@ -77,8 +77,27 @@ func checkStaged()throws {
             }
             try check(worst<2.6,String(format:"moves smoothly away from hits: worst %.2f at beat %.2f",worst,where_))
         }
-        // How long a frame takes, at rest, in the demo, and with everything on.
         var all=empty;all.tracks[r].midi?.notes=(0..<12).map{Pitch(pitch:60+$0,start:2,duration:2,velocity:1)}
+        // One pixel that is not a number becomes a black hole once it is blurred.
+        let count=Gpu.shared!.device.makeBuffer(length:4,options:.storageModeShared)!
+        Backlot.faults=count;defer{Backlot.faults=nil}
+        var bad=[String]()
+        for j in 0..<s.looks.count {
+            for (what,project,beats) in [("demo",demo,demo.length),("all twelve",all,8.0)] {
+                var p=project;p.tracks[r].helixMode=j
+                let q=Scene(p)
+                for i in 0..<(j==0 ? 150:50) {
+                    let t=(Double(i)+0.37)*beats/(j==0 ? 150:50)
+                    count.contents().storeBytes(of:0,as:UInt32.self)
+                    autoreleasepool{_=q.render(t,size:700)}
+                    let n=count.contents().load(as:UInt32.self)
+                    if n>0 {bad.append(String(format:"%d in %@ of %@ at %.2f",n,what,s.looks[j],t))}
+                }
+            }
+        }
+        Backlot.faults=nil
+        try check(bad.isEmpty,"draws numbers in every pixel"+(bad.isEmpty ? "":", but \(bad.count) pictures have others: "+bad.prefix(6).joined(separator:"; ")))
+        // How long a frame takes, at rest, in the demo, and with everything on.
         for (what,q,from) in [("at rest",rest,2.0),("in its demo",Scene(demo),0.0),("all twelve",Scene(all),2.0)] {
             _=q.render(from,size:1080)
             var times=[Double]()

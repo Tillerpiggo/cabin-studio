@@ -104,6 +104,31 @@ final class Model {
             return Step(solid:s.parts.filter{!clear($0)},clear:s.parts.filter(clear),all:s.parts,error:s.error,faces:s.parts.reduce(0){$0+$1.count}/3)
         }
     }
+    // Where it breaks: the rows of `Shard` in Props.metal, one for each
+    // triangle. It takes a while to work out, so whoever may break the model
+    // asks for it early.
+    private let gate=NSLock()
+    private var pieces:MTLBuffer?,asked=false
+    func prepare() {
+        let go=gate.withLock{() in defer{asked=true};return !asked}
+        if go {DispatchQueue.global(qos:.userInitiated).async{_=self.shards}}
+    }
+    var shards:MTLBuffer? {
+        gate.withLock{
+            asked=true
+            if pieces==nil {pieces=broken()}
+            return pieces
+        }
+    }
+    private func broken()->MTLBuffer? {
+        let n=head.corners,raw=corners.contents(),ends=steps.map{Int32($0.all.map{$0.start+$0.count}.max() ?? 0)}
+        guard let last=ends.last,last>0,zip(ends,ends.dropFirst()).allSatisfy({$0<$1}),
+              let out=Gpu.shared?.device.makeBuffer(length:Int(last)/3*16,options:.storageModeShared) else{return nil}
+        var places=[Float](repeating:0,count:3*n)
+        for i in 0..<n {for k in 0..<3 {places[3*i+k]=center[k]+Float(raw.loadUnaligned(fromByteOffset:24*i+2*k,as:Int16.self))/32767*extent[k]}}
+        CabinStudio.shards(places,Int32(n),faces.contents().assumingMemoryBound(to:UInt32.self),ends,Int32(ends.count),2*extent.max(),out.contents().assumingMemoryBound(to:Float.self))
+        return out
+    }
     // Which version to draw where a unit is so many pixels wide.
     func step(_ pixels:Float,_ most:Float=0.6)->Int {steps.lastIndex{$0.error*pixels<=most*Model.slack} ?? 0}
     // 0 always draws the whole model, to see what the lighter ones change.
