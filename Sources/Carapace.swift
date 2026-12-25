@@ -367,8 +367,8 @@ extension Diorama {
         s.add("roadspikes",spikes)
 
         // MARK: Pillars
-        // Announced ones hang over the road. They come down in a row and leave with the note.
-        var columns=[Prop]()
+        // Announced ones hang over slabs beside the road. They come down in a row and leave with the note.
+        var columns=[Prop](),ledges=[Prop]()
         for n in c.strikes where n.pad==7 {
             let a=ago(n),z=Float(n.after)
             for i in 0..<min(30,7+Int(Float(n.long)*pace/5.6)) {
@@ -377,7 +377,15 @@ extension Diorama {
                 let fall=t<0 ? 7.5*sq(min(1,-t/0.13)):0,leave=9*sq(max(0,z-0.03*Float(i))/0.35)
                 if leave>14 {continue}
                 for side:Float in [-1,1] {
-                    let f=road[d],p0=road.place(d,side*2.55,-0.5+fall+leave)
+                    let f=road[d],p0=road.place(d,side*2.45,fall+leave),sunk:Float=t<0 ? 0:0.10*exp(-t*7)*cos(t*24)*hard
+                    // The slab gives way under the blow. Its near edge is a line of light.
+                    if a > -6.4 {
+                        let on=V3(sin(f.turn),0,-cos(f.turn)),over=V3(cos(f.turn),0,sin(f.turn)),lit=world(d)[.pillar]*((0.22+1.8*(t<0 ? 0:exp(-t*4)))*n.v*shine)
+                        let near=road.place(d,side*2.36,-0.01-sunk-1.3*leave)-on*0.95,tip=near+on*0.24
+                        var q=Prop(at:near,sizes:V3(1.75,0.90,1),turn:spin(-f.turn)*spin(-Float.pi/2,X))
+                        q.tint=V4(world(d)[.glass]*0.8,1);q.skin.w=0.62;q.glow=V4(lit,0);ledges.append(q)
+                        for k:Float in [-1,1] {s.beam(near+over*(k*0.88),tip,0.010,0.010,lit)}
+                    }
                     var p=Prop(at:p0,size:1.0*smooth(-7,-6.2,a),turn:spin(-f.turn))
                     let hit:Float=t<0 ? 0:4*exp(-t*4.5)
                     p.glow=V4(world(d)[.pillar]*((0.55+hit)*n.v*shine),0);columns.append(p)
@@ -389,7 +397,7 @@ extension Diorama {
                 }
             }
         }
-        s.add("roadpillar",columns)
+        s.add("roadpillar",columns);s.add("roadplate",ledges,shadow:false)
 
         // MARK: Arms
         // They come with the road, close over it on the note and go along while it lasts.

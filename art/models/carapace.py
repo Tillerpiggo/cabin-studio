@@ -658,7 +658,7 @@ def roadpillar():
     parts = []
     def octagon(profile, material, n=8, turn=0.5, **k):
         return lathe(np.asarray(profile, float), n, material, **k).turn(turn * TAU / n)
-    parts.append(octagon([(0.001, 0.0), (0.50, 0.0), (0.62, 0.10), (0.62, 0.34), (0.50, 0.46), (0.42, 0.46)], 0, color=STEEL * 1.2))
+    parts.append(octagon([(0.001, 0.0), (0.50, 0.0), (0.62, 0.10), (0.62, 0.36), (0.585, 0.42), (0.50, 0.46), (0.42, 0.46)], 0, color=STEEL * 0.24))
     parts.append(octagon([(0.44, -0.004), (0.10, -0.004)], 1, color=1, glow=1.0))
     parts[-1].along[:] = 0
     flutes = lambda r, z, w, u: (r * (1 - 0.13 * np.abs(np.cos(w * 8)) ** 3), z)
@@ -677,7 +677,7 @@ def roadpillar():
         parts.append(block(0.030, 0.020, 4.6, 0.004, 1, 1.0, glow=0.55).move(0, -0.372, 0.75).turn(k * TAU / 4 + TAU / 8))
         parts[-1].along = parts[-1].points[:, 2] / 6
     parts.append(octagon([(0.36, 5.66), (0.60, 5.84), (0.60, 6.0), (0.001, 6.0)], 0, color=STEEL * 1.2))
-    place("Pillar", join(parts), [paint("Iron", metal=1, rough=0.30), paint("Light", rough=0.6, base=0x050505, corners=False, glow=0x8a9cff, strength=1.0, played=1)], sharp=30)
+    place("Pillar", join(parts), [paint("Iron", metal=1, rough=0.42), paint("Light", rough=0.6, base=0x050505, corners=False, glow=0x8a9cff, strength=1.0, played=1)], sharp=30)
     return {"title": "Pillar"}
 
 
