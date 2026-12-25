@@ -31,23 +31,24 @@ extension Project {
         func row(_ i:Int)->Int {tracks[i].visualFX ? 3:i<3 ? i:3+i%3}
         guard let h=hostIndex(r) else{return KeyLook(lane:plain(r,laneID),row:row(r))}
         var count=[Int:Int]()
-        for n in tracks[h].midi?.notes ?? [] where !tracks[h].visualFX || tracks[h].effect(n.pitch)<12 {count[tracks[h].visualFX ? tracks[h].action(n.pitch)!:n.pitch,default:0]+=1}
-        let usual=count.sorted{($1.value,$0.key)<($0.value,$1.key)}.prefix(2).map(\.key)
+        for n in tracks[h].midi?.notes ?? [] {count[n.pitch,default:0]+=1}
+        let usual=count.sorted{($1.value,$0.key)<($0.value,$1.key)}.compactMap{tracks[h].action($0.key)}.reduce(into:[Int]()){if $0.count<2 && !$0.contains($1) {$0.append($1)}}
         return KeyLook(lane:plain(r,laneID),host:plain(h,hostID),row:row(h),usual:usual)
     }
 }
 extension Track {
-    // Keys that do the same share a clip. This is the first of them, or nil for
-    // a key that does nothing.
+    // What a key does: 128 times the effect plus a key to play it on, or nil for a
+    // key that does nothing. Keys that do the same share a clip. Those of another
+    // octave do, unless their name says that the octave matters.
     func action(_ pitch:Int)->Int? {
         if instrument==8 && bassSource==2 {return nil}
         guard visualFX else{return pitch}
-        let j=effect(pitch)
+        let j=effect(pitch),name=effectLabel(pitch)
         guard j<12 else{return nil}
-        if drumPads {return rosetteKeys[j]}
-        if fx==symmetryFX {return 48+12*foldStyle(pitch)+j}
-        if instrument==masqueID {return 48+12*masqueInk(pitch)+j}
-        return 60+j
+        var lane=self
+        func same(_ key:Int)->Bool {lane.shapeMap=[key:j];return lane.effectLabel(key)==name}
+        let keys=[drumPads ? rosetteKeys[j]:60+j]+[48,72,84,96].map{$0+j}
+        return 128*j+(keys.first(where:same) ?? pitch)
     }
 }
 
@@ -85,8 +86,8 @@ struct KeyFrame {
             }
         }else if tr.instrument==rosetteID {
             // A closed hat is a dot at the rim, a cowbell a small star.
-            if action==rosetteKeys[4] {crop=R(x:0.56,y:0,width:0.2,height:0.2)}
-            if action==rosetteKeys[11] {center(0.2)}
+            if action/128==4 {crop=R(x:0.56,y:0,width:0.2,height:0.2)}
+            if action/128==11 {center(0.2)}
         }
         if large {crop=R(x:0,y:0,width:1,height:1);size=480}
     }
@@ -106,41 +107,41 @@ struct KeyScene {
             p.tracks[r]=t
         }
         var lane=look.lane
+        let j=action/128,key=action%128
+        if lane.visualFX {lane.shapeMap=[key:j]}
         row=look.host==nil ? look.row:max(3,look.row+1)
         if var host=look.host {
-            let notes=Self.tune(look,host)
+            let usual=look.usual.isEmpty ? (host.visualFX ? [0,6].compactMap{host.action(host.padKey($0))}:[60,67]):look.usual
+            if host.visualFX {host.shapeMap=Dictionary(usual.map{($0%128,$0/128)}){$1}}
+            let notes=Self.tune(look.lane.fx,host,usual.isEmpty ? [60]:usual.map{$0%128})
             host.midi?.notes=notes
             put(host,look.row);lane.host=hostID
-        }else if lane.instrument==passageID,(60..<72).contains(action) {
+        }else if lane.instrument==passageID {
             // A choice only shows when it changes something, and in time.
-            let kind=(action-60)/4,choice=(action-60)%4
+            let kind=j/4,choice=j%4
             if lane.passageBase(kind)==choice {lane.set(passageKinds[kind],Double((choice+1)%4))}
             lane.set("morph",Double(min(2,lane.passageMorph)))
         }
         put(lane,row)
         scene=Scene(p)
-        event=Pitch(id:strikeID(1),pitch:action,start:0,duration:0.25,velocity:0.95)
+        event=Pitch(id:strikeID(1),pitch:key,start:0,duration:0.25,velocity:0.95)
         frame=KeyFrame(look,action,large:large);hold=look.lane.instrument<6 ? 1.6:1.05
         // The night sky would only get brighter along with thin lines.
         if frame.light>1 {scene.nightly=false}
     }
     // What the host of an effect plays. Echo and Reverb need something that comes
     // and goes, the rest something that stays.
-    private static func tune(_ look:KeyLook,_ host:Track)->[Pitch] {
-        var keys=look.usual
-        if keys.isEmpty {keys=host.visualFX ? [0,6].map{host.action(host.padKey($0))!}:[60,67]}
-        func hits(_ first:Double,_ step:Double,_ length:Double,_ count:Int=16)->[Pitch] {
+    private static func tune(_ fx:Int?,_ host:Track,_ keys:[Int])->[Pitch] {
+        func hits(_ count:Int,_ first:Double,_ step:Double,_ length:Double,_ keys:[Int])->[Pitch] {
             (0..<count).map{Pitch(pitch:keys[$0%keys.count],start:first+Double($0)*step,duration:length,velocity:0.9)}
         }
-        let echo=look.lane.fx==echoFX
-        if echo || look.lane.fx==reverbFX {
+        let one=[keys[0]]
+        if fx==echoFX || fx==reverbFX {
             // Ink piles up. One drawing is enough to repeat.
-            if host.instrument==rosetteID {return hits(3.6,1,0.3,1)}
-            return echo ? hits(2.15,0.5,0.35):hits(2.15,1,0.45)
+            if host.instrument==rosetteID {return hits(1,3.6,1,0.3,one)}
+            return fx==echoFX ? hits(16,2.15,0.5,0.35,keys):hits(8,2.15,1,0.45,one)
         }
-        keys=[keys[0]]
-        if host.drumPads || host.instrument==6 || host.instrument==7 {return hits(2.15,1,0.7,8)}
-        return [Pitch(pitch:keys[0],start:0,duration:32,velocity:0.9)]
+        return host.drumPads || host.instrument==6 || host.instrument==7 ? hits(8,2.15,1,0.7,one):hits(1,0,1,32,one)
     }
     // The only place that draws a clip. It hands the scene the same live note as
     // a finger on the key would.
