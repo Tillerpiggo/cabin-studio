@@ -153,8 +153,8 @@ def turned(points, about, *turns):
     return p + about
 
 
-def beetle():
-    poses = 12
+def insect():
+    """Its body, the right wing case and the right wing. The studio turns the last two about their hinges."""
     case, chest = wingcase(), shield()
     STEEL, DARK, GOLD, HOT = np.array([0.80, 0.82, 0.88]), np.array([0.055, 0.058, 0.075]), W(0xffc56a), 1.0
     CHROME, SATIN, CORE, LAMP, GEM, WING = range(6)
@@ -194,9 +194,8 @@ def beetle():
                  glow=lambda u, v: 0.9 * np.exp(-((np.mod(v * 4, 1) - 0.5) / 0.055) ** 2) * smooth(0.04, 0.2, u) * (1 - smooth(0.7, 0.95, u)))
     right.append(under)
     right = join(right)
-    left = mirror(right)
 
-    # The rest of the body does not move.
+    # The body.
     body = []
     def belly(u, v):
         s = u * 2 - 1
@@ -326,32 +325,28 @@ def beetle():
     flat = sheet(wing, nu, nv, WING, color=lambda u, v: tuple(mix(W(0xcfe9ff), W(0xffb8f0), u[..., None])[..., i] for i in range(3)), glow=veins)
     flat.along = np.repeat(np.linspace(0, 1, nu), nv)
 
-    hinge = np.array([0.150, 0.165, 0.390])
-    root = np.array([0.120, 0.080, 0.330])
-
-    def pose(i):
-        k = i if i <= poses // 2 else poses - i
-        o = smooth(0, 1, k / (poses / 2 - 1)) if k < poses // 2 - 1 else 1.0
-        flap = {poses // 2 - 1: -1.0, poses // 2: 0.0, poses // 2 + 1: 1.0}.get(i, 0.0)
-        lifted = turned(right.points, hinge, (-0.98 * o, "x"), (0.42 * o, "y"), (0.66 * o, "z")) + np.array([0.035, 0.03, 0.02]) * o
-        # A wing is folded small under its case until there is room.
-        go = smooth(0.18, 1.0, o)
-        w = flat.points * np.array([mix(0.42, 1.0, go), mix(0.42, 1.0, go), 1])
-        w = turned(w, np.zeros(3), (mix(-1.42, -0.16, go), "z"), (mix(0.0, -0.20, go) - 0.34 * flap * go, "y")) + root + np.array([0, 0, mix(-0.045, 0.0, go)])
-        return lifted, w
-
-    def build(i):
-        a, w = pose(i)
-        r, f = right.copy(), flat.copy()
-        r.points, f.points = a, w
-        return join([body, r, mirror(r), f, mirror(f)])
-
     mats = [paint("Chrome", metal=1, rough=0.13, film=110), paint("Satin", metal=0.9, rough=0.36), paint("Core", metal=0.6, rough=0.42, glow=0x7fe8ff, strength=0.5, played=1),
             paint("Light", rough=0.5, base=0x08090c, corners=False, glow=0x7fe8ff, strength=1.2, played=1), paint("Jewel", rough=0.08, coat=1, corners=False, base=0x10131a, glow=0x9ff0ff, strength=1.0, played=1),
             paint("Wings", rough=0.12, glass=True, alpha=0.72, film=260, glow=0x9fe6ff, strength=0.5, played=1)]
-    ob = place("Beetle", build(0), mats, sharp=38)
-    move(ob, [build(i).points for i in range(poses)], 2)
-    return {"title": "Beetle", "poses": poses}
+    return body, right, flat, mats
+
+
+def beetle():
+    body, _, _, mats = insect()
+    place("Beetle", body, mats, sharp=38)
+    return {"title": "Beetle"}
+
+
+def beetlecase():
+    _, case, _, mats = insect()
+    place("Wing Case", case, mats, sharp=38)
+    return {"title": "Wing Case"}
+
+
+def beetlewing():
+    _, _, wing, mats = insect()
+    place("Wing", wing, mats, sharp=38)
+    return {"title": "Wing"}
 
 
 # --------------------------------------------------------------------- road
@@ -570,28 +565,54 @@ def shard(outline, deep, bevel=0.012, gap=0.006, material=0, color=1.0):
     return Clay(p, f, material, color=color, glow=np.concatenate([np.full(n, g) for _, _, g in rings] + [[0, 0]]))
 
 
+def bar(long, deep, tall, edge=0.008, line=0.014, color=1.0):
+    """A closed steel bar along x with a line of light on both of its broad sides."""
+    y, z, l = deep / 2, tall / 2, line / 2
+    # Half of its outline. The line has corners of its own, or its light would run out over the steel.
+    side = [(-y + edge, -z, 0), (y - edge, -z, 0), (y, -z + edge, 0), (y, -l, 0), (y, -l, 1), (y, l, 1), (y, l, 0), (y, z - edge, 0)]
+    outline = side + [(-a, -b, g) for a, b, g in side]
+    n = len(outline)
+    walls = [i for i in range(n) if i % 8 not in (3, 5)]
+    ends = [i for i in range(n) if i % 8 not in (4, 5)]
+    c = Clay([(x, a, b) for x in (-long / 2, long / 2) for a, b, _ in outline],
+             [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in walls] + [tuple(reversed(ends)), tuple(n + i for i in ends)], 2, color=color, glow=[g for _ in range(2) for *_, g in outline])
+    for k, i in enumerate(walls):
+        if i % 8 == 4:
+            c.material[k] = 1
+    return c
+
+
 def roadbar():
-    """A slab of dark glass across the road, cracked and full of light, made to be smashed."""
+    """The right half of a slab of dark glass across the road, cracked and full of light, made to be smashed.
+    All its pieces are small and closed, so that nothing long is left over when it breaks."""
     luck = np.random.default_rng(8)
     STEEL = np.array([0.62, 0.64, 0.72])
     wide, low, high = 1.03, 0.15, 0.70
-    # Large pieces at the sides, small ones in the middle, where it will be hit.
+    # Large pieces at the side, small ones in the middle, where it will be hit.
     seeds = []
-    while len(seeds) < 30:
-        x = luck.uniform(-1, 1)
-        p = np.array([wide * 0.97 * np.sign(x) * abs(x) ** 1.35, luck.uniform(low + 0.02, high - 0.02)])
-        if all(np.linalg.norm((p - q) * [1, 1.15]) > 0.105 + 0.115 * abs(p[0]) for q in seeds):
+    while len(seeds) < 17:
+        p = np.array([wide * 0.97 * luck.uniform(0.02, 1) ** 1.25, luck.uniform(low + 0.02, high - 0.02)])
+        if all(np.linalg.norm((p - q) * [1, 1.15]) > 0.100 + 0.110 * p[0] for q in seeds):
             seeds.append(p)
     parts = []
-    for o in cells(wide, low, high, seeds):
-        parts.append(shard(o, 0.150 * luck.uniform(0.86, 1.16), color=np.array([0.030, 0.026, 0.040]) * luck.uniform(0.6, 1.5)).move(0, luck.uniform(-0.010, 0.010), 0))
-    for z, tall in ((low - 0.040, 0.036), (high + 0.004, 0.036)):
-        parts.append(block(2.12, 0.115, tall, 0.010, 2, STEEL * 0.8).move(0, 0, z))
-        for face in (-1, 1):
-            parts.append(block(2.06, 0.010, 0.012, 0.002, 1, 1.0, glow=1.0).move(0, face * 0.060, z + tall / 2 - 0.006))
-    for side in (-1, 1):
-        parts.append(block(0.17, 0.26, 0.84, 0.034, 2, STEEL * 0.8, taper=0.72).move(side * SIDE, 0, 0.03))
-        parts.append(block(0.050, 0.268, 0.50, 0.010, 1, 1.0, glow=1.0).move(side * SIDE, 0, 0.20))
+    for o in cells(wide / 2, low, high, [q - [wide / 2, 0] for q in seeds]):
+        parts.append(shard(o + [wide / 2, 0], 0.150 * luck.uniform(0.86, 1.16), color=np.array([0.030, 0.026, 0.040]) * luck.uniform(0.6, 1.5)).move(0, luck.uniform(-0.010, 0.010), 0))
+    for z in (low - 0.022, high + 0.022):
+        ends = [0.003, 0.24, 0.52, 0.80, 1.065]
+        for a, b in zip(ends, ends[1:]):
+            parts.append(bar(b - a - 0.006, 0.115, 0.036, color=STEEL * 0.8).move((a + b) / 2, 0, z))
+    for a, b in ((0.0, 0.33), (0.335, 0.62), (0.625, 0.84)):
+        slim = lambda q: 1 - 0.28 * q / 0.84
+        post = block(0.17 * slim(a), 0.26 * slim(a), b - a, 0.026, 2, STEEL * 0.8, taper=slim(b) / slim(a))
+        post.faces += [(7, 2, 1, 0), (7, 6, 3, 2), (6, 5, 4, 3)]
+        post.material += [2] * 3
+        parts.append(post.move(SIDE, 0, 0.03 + a))
+    for a, b in ((0.20, 0.36), (0.365, 0.535), (0.54, 0.70)):
+        parts.append(block(0.046, 0.262 - 0.075 * (b - 0.2), b - a, 0.008, 1, 1.0, glow=1.0).move(SIDE, 0, a))
+    # The shards fly away from the middle of the model. A speck inside the other
+    # post puts that on the middle of the road, so they all leave it to the side.
+    e = SIDE + 0.085
+    parts.append(Clay([(-e, 0, 0.032), (-e + 0.0005, 0.0005, 0.032), (-e + 0.0005, 0, 0.0325)], [(0, 1, 2)], 2, color=0.0))
     place("Barrier", join(parts), [paint("Obsidian", rough=0.10, coat=1), paint("Light", rough=0.6, base=0x050505, corners=False, glow=0xff4fae, strength=1.4, played=1), paint("Steel", metal=1, rough=0.2)], sharp=30)
     return {"title": "Barrier"}
 
@@ -653,32 +674,39 @@ def roadspikes():
 
 
 def roadpillar():
-    """A ribbed column on a heavy foot, six units tall."""
+    """A column on a heavy foot that telescopes up to six units, the thinnest part first."""
     STEEL = np.array([0.34, 0.35, 0.42])
-    parts = []
     def octagon(profile, material, n=8, turn=0.5, **k):
         return lathe(np.asarray(profile, float), n, material, **k).turn(turn * TAU / n)
-    parts.append(octagon([(0.001, 0.0), (0.50, 0.0), (0.62, 0.10), (0.62, 0.36), (0.585, 0.42), (0.50, 0.46), (0.42, 0.46)], 0, color=STEEL * 0.24))
-    parts.append(octagon([(0.44, -0.004), (0.10, -0.004)], 1, color=1, glow=1.0))
-    parts[-1].along[:] = 0
-    flutes = lambda r, z, w, u: (r * (1 - 0.13 * np.abs(np.cos(w * 8)) ** 3), z)
-    parts.append(lathe(np.array([(0.37, z) for z in np.linspace(0.40, 5.70, 12)]), 96, 0, wave=flutes, color=STEEL * 0.8))
-    for k in range(11):
-        z = 0.72 + k * 0.45
-        big = k % 3 == 0
-        r = 0.47 if big else 0.425
-        h = 0.105 if big else 0.055
-        parts.append(octagon([(0.34, z), (r - 0.03, z), (r, z + 0.03), (r, z + h), (r - 0.03, z + h + 0.03), (0.34, z + h + 0.03)], 0, color=STEEL * (1.4 if big else 1.0)))
-        if big:
-            parts.append(octagon([(r + 0.004, z + 0.045), (r + 0.004, z + 0.090)], 1, color=1, glow=1.0))
-            parts[-1].along[:] = z / 6
-    # Four tall slits of light.
-    for k in range(4):
-        parts.append(block(0.030, 0.020, 4.6, 0.004, 1, 1.0, glow=0.55).move(0, -0.372, 0.75).turn(k * TAU / 4 + TAU / 8))
-        parts[-1].along = parts[-1].points[:, 2] / 6
-    parts.append(octagon([(0.36, 5.66), (0.60, 5.84), (0.60, 6.0), (0.001, 6.0)], 0, color=STEEL * 1.2))
-    place("Pillar", join(parts), [paint("Iron", metal=1, rough=0.42), paint("Light", rough=0.6, base=0x050505, corners=False, glow=0x8a9cff, strength=1.0, played=1)], sharp=30)
-    return {"title": "Pillar"}
+    foot = [octagon([(0.30, 0.02), (0.50, 0.0), (0.62, 0.10), (0.62, 0.34), (0.585, 0.40), (0.52, 0.42), (0.50, 0.30), (0.30, 0.30)], 0, color=STEEL * 0.24),
+            octagon([(0.555, 0.423), (0.530, 0.423)], 1, color=1, glow=1.0)]
+    foot[1].along[:] = 0
+    foot = join(foot)
+    # Each part is as long as the others and fits into the one below it.
+    long, sections = 1.42, []
+    for k, r in enumerate((0.46, 0.41, 0.36, 0.31)):
+        parts = [lathe(np.array([(r * 0.86, z) for z in np.linspace(0.0, long, 5)]), 64, 0, wave=lambda q, z, w, u: (q * (1 - 0.12 * np.abs(np.cos(w * 8)) ** 3), z), color=STEEL * 0.8)]
+        for z, big in ((0.42, 0), (0.86, 0), (long - 0.12, 1)):
+            w, h = (r + 0.030 if k == 3 else r, 0.120) if big else (r - 0.015, 0.055)
+            parts.append(octagon([(r * 0.8, z), (w - 0.03, z), (w, z + 0.03), (w, z + h - 0.03), (w - 0.03, z + h), (0.001 if big else r * 0.8, z + h)], 0, color=STEEL * (1.4 if big else 0.25)))
+            if big:
+                parts.append(octagon([(w + 0.004, z + 0.035), (w + 0.004, z + 0.085)], 1, color=1, glow=1.0))
+        for q in range(4):
+            parts.append(block(0.030, 0.020, long - 0.30, 0.004, 1, 1.0, glow=0.55).move(0, -r * 0.875, 0.10).turn(q * TAU / 4 + TAU / 8))
+        part = join(parts)
+        part.along[:] = (0.3 + 1.36 * k + part.points[:, 2]) / 6
+        sections.append(part)
+
+    def build(o):
+        # The top one goes first. Each pulls the next one up when it is out.
+        rows = [foot]
+        for k, part in enumerate(sections):
+            up = np.clip(o * 4 - (3 - k), 0, k + 1)
+            rows.append(part.copy().move(0, 0, 0.30 - long + 0.012 * k + 1.36 * up))
+        return join(rows)
+    ob = place("Pillar", build(0), [paint("Iron", metal=1, rough=0.42), paint("Light", rough=0.6, base=0x050505, corners=False, glow=0x8a9cff, strength=1.0, played=1)], sharp=30)
+    move(ob, [build(i / 4).points for i in range(5)], 1)
+    return {"title": "Pillar", "poses": 5}
 
 
 def fin(outline, thick, material=(0, 1), color=1.0, edge=0.035, lit=None):
@@ -800,109 +828,92 @@ def roadarm():
     return {"title": "Arm", "poses": poses}
 
 
-def roadmask():
-    """The face at the end of the road, of the same make as the beetle. It opens like a pair of doors."""
-    poses = 10
-    BRONZE, DARK, GOLD = np.array([0.34, 0.33, 0.40]), np.array([0.040, 0.038, 0.055]), W(0xffc56a)
-    at = np.array([0.0, 0.12, 0.30, 0.50, 0.70, 0.85, 1.0])
-    wide = spline(np.stack([at, [0.12, 0.27, 0.50, 0.665, 0.745, 0.700, 0.560]], 1), 80)
-    deep = spline(np.stack([at, [0.20, 0.36, 0.50, 0.60, 0.56, 0.46, 0.28]], 1), 80)
-
-    def face(u, v):
-        u, v = np.asarray(u, float), np.asarray(v, float)
-        w, d = np.interp(u, wide[:, 0], wide[:, 1]), np.interp(u, deep[:, 0], deep[:, 1])
-        a = v * 1.50
-        x = w * np.sin(a) / math.sin(1.50)
-        y = -d * np.maximum(np.cos(a), 0) ** 0.80 - 0.085 * np.exp(-(x / 0.060) ** 2) * smooth(0.36, 0.55, u)
-        # The brow juts out, the eyes lie deep.
-        brow = np.exp(-((u - 0.735 - 0.06 * v) / 0.055) ** 2) * smooth(0.08, 0.3, v) * (1 - smooth(0.8, 1.0, v))
-        eye = np.exp(-((u - 0.605 - 0.10 * v) / 0.060) ** 2) * np.exp(-((v - 0.45) / 0.26) ** 2)
-        return np.stack(np.broadcast_arrays(x, y - 0.075 * brow + 0.130 * eye, mix(-1.05, 0.88, u)), -1)
-    slant = lambda k, d: (lambda v: k + d * v)
-    almond = lambda v: 0.052 * np.maximum(0, np.sin(np.clip((v - 0.17) / 0.60, 0, 1) * math.pi)) ** 0.75
-    middle = slant(0.565, 0.105)
-    half = []
-
-    def P(u0, u1, v0, v1, **k):
-        given = dict(gap=0.020, bevel=0.012, deep=0.055, frame=0.045, carve=0.008, nu=9, nv=9, material=0, color=BRONZE, inlay=GOLD * 0.8)
-        half.append(plate(face, u0, u1, v0, v1, -1, **{**given, **k}))
-    P(0.40, 0.99, 0.012, 0.150, nu=16, nv=5, up=0.022, frame=0.0)
-    P(lambda v: middle(v) + almond(v), slant(0.800, 0.03), 0.150, 0.790, nu=8, nv=16, up=0.012)
-    P(slant(0.800, 0.03), 0.99, 0.150, 0.560)
-    P(slant(0.800, 0.03), 0.99, 0.560, 0.985, nv=8)
-    P(middle, slant(0.800, 0.03), 0.790, 0.985, nv=4)
-    P(slant(0.400, 0.100), lambda v: middle(v) - almond(v), 0.150, 0.790, nu=8, nv=16, up=0.010, lift=0.016)
-    P(slant(0.400, 0.100), middle, 0.790, 0.985, nv=4, frame=0.0)
-    P(slant(0.255, 0.130), slant(0.400, 0.100), 0.100, 0.985, nu=6, nv=16, up=0.004, lift=0.020)
-    P(slant(0.115, 0.150), slant(0.255, 0.130), 0.100, 0.985, nu=6, nv=16, lift=0.020)
-    P(0.004, slant(0.115, 0.150), 0.120, 0.985, nu=5, nv=12, frame=0.0, lift=0.014)
-    half.append(skin(face, 0.004, 0.99, 0.0, 0.98, 50, 30, -1, -0.022, material=1, color=1, glow=1.0))
-    # Teeth along the slit of the mouth, points towards the middle.
-    for k in range(8):
-        u = 0.030 + 0.047 * k
-        p, _ = outward(face, np.array([u]), np.array([0.13]))
-        r = 0.046 * (1.25 - 0.05 * k)
-        half.append(crystal((p[0][0] + 0.03, p[0][1] - 0.02, p[0][2]), (0.006, p[0][1] - 0.055, p[0][2] - 0.012), r, 4, 0.10, 0.35, 60 + k, (0, 1), BRONZE, 0.8, 0.0))
-    # The eye itself is fire, with a dark slit in it.
-    p, _ = outward(face, np.array([0.614]), np.array([0.47]))
-    half.append(ball(1.0, 3, 2, color=1, glow=0.0).scale(0.021, 0.040, 0.082).turn(0.10, "y").move(p[0][0], p[0][1] + 0.018, p[0][2]))
-    doors = join(half)
-
-    # A fan of blades around the head, long and short by turns.
-    crown = []
-    for k, (angle, long) in enumerate([(6.5, 1.30), (20, 0.92), (34, 1.18), (49, 0.80), (64, 1.02), (80, 0.66), (97, 0.78)]):
-        a = math.radians(angle)
-        root = np.array([0.56 * math.sin(a) * 1.12, 0.03 + 0.03 * (k % 2), 0.36 + 0.56 * math.cos(a) * 0.86])
-        c = crystal((0, 0, 0), (0, 0, long), 0.125 if k % 2 == 0 else 0.095, 4, 0.10, 0.30, 80 + k, (0, 1), BRONZE * 0.8, 0.7, 0.0).scale(1, 0.55, 1)
-        c.along[:] = np.clip(np.linalg.norm(c.points, axis=1) / 1.3, 0, 1)
-        crown.append((c, angle, root))
-    # Jaws that close around the road.
-    jaw = spline([(0.50, -0.05, -0.42), (0.86, -0.12, -0.66), (1.02, -0.18, -1.08), (0.84, -0.22, -1.50), (0.42, -0.24, -1.78), (0.16, -0.24, -1.80)], 60)
-    u = np.linspace(0, 1, 60)
-    ring = 1 + 0.12 * np.maximum(0, np.sin(u * 15 * TAU)) ** 0.7 * (1 - smooth(0.55, 0.8, u))
-    pincer = [tube(jaw, (0.140 * (1 - u) ** 0.65 + 0.006) * ring, 14, material=0, color=BRONZE)]
-    t, _, _ = frames(jaw)
-    inner = unit(np.stack([t[:, 2], 0 * u, -t[:, 0]], 1))
-    inner = inner * np.sign((inner * (np.array([0.0, -0.2, -1.0]) - jaw)).sum(1, keepdims=True))
-    pincer.append(tube((jaw + inner * (0.140 * (1 - u) ** 0.65)[:, None] - [0, 0.03, 0])[5:54], 0.0155, 6, material=1, color=1, glow=1.0))
-    for k in range(5):
-        i = 16 + 8 * k
-        pincer.append(crystal(jaw[i] + inner[i] * 0.05, jaw[i] + inner[i] * (0.28 - 0.022 * k) + t[i] * 0.03, 0.055 - 0.004 * k, 4, 0.12, 0.3, 90 + k, (0, 1), BRONZE, 0.9, 0.0))
-    pincer = join(pincer)
-    pincer.along[:] = np.clip((-pincer.points[:, 2] - 0.4) / 1.4, 0, 1)
-
-    # Behind it all a throat: rings of teeth that point inwards, in front of a fire.
-    rows = [lathe(np.array([(0.001, 0.0), (0.20, 0.0), (0.45, 0.02), (0.70, 0.10)]), 48, 1, color=1, glow=[1.0, 0.85, 0.42, 0.10]).turn(math.pi / 2, "x").move(0, 0.62, -0.12)]
-    rows[0].along[:] = 1
-    for ring, (r, y, n, long, thick) in enumerate([(0.72, 0.06, 26, 0.30, 0.050), (0.60, 0.24, 22, 0.30, 0.046), (0.46, 0.42, 16, 0.27, 0.042)]):
-        a = np.linspace(0, TAU, 49)
-        rows.append(tube(np.stack([np.cos(a) * (r + 0.02), 0 * a + y, np.sin(a) * (r + 0.02) - 0.12], 1), 0.050, 8, cap=False, material=0, color=DARK))
-        for k in range(n):
-            w = (k + 0.5 * (ring % 2)) * TAU / n + TAU / 4
-            d = np.array([math.cos(w), 0, math.sin(w)])
-            big = 1.25 if k % 2 == 0 else 0.80
-            rows.append(crystal(d * r + [0, y, -0.12], d * (r - long * big) + [0, y - 0.05, -0.12], thick * big, 4, 0.12, 0.25, 120 + k, (0, 1), BRONZE * 0.35, 1.0, 0.0))
-            rows[-1].along[:] = 1 - ring / 3
-    throat = join(rows)
+def roadpetal():
+    """One petal of the great blossom at the end of the road, from closed to open. It is one unit long and
+    grows out of the origin: up is away from the middle of the blossom, -y is where that looks.
+    The middle is 0.4 below its foot, and the tip of a closed petal lies there."""
+    poses, rows, ribs, foot = 12, 44, 23, 0.40
+    u = np.linspace(0, 1, rows)
+    half = 0.335 * (0.56 + 0.44 * smooth(0, 0.42, u)) * np.clip(1 - u ** 2.8, 0, 1) ** 0.75 + 0.003
+    rim = np.minimum(0.0135, half * 0.6)
+    # Across: the lit edge, the ribs, the lit edge.
+    inside = np.linspace(-1, 1, ribs)
+    across = np.concatenate([-half[:, None], inside[None] * (half - rim)[:, None], half[:, None]], 1)
+    v = across / half.max()
+    raised = np.concatenate([[0], (np.arange(ribs) % 4 == 1) * 1.0, [0]])
+    fine = np.linspace(0, 1, 400)
 
     def build(o):
-        doors_ = doors.copy()
-        doors_.points = turned(doors.points, np.array([0.70, 0.10, 0]), (0.62 * o, "z")) + np.array([0.24, 0.02, 0.0]) * o
-        doors_.points = turned(doors_.points, np.array([0.5, 0, 0.2]), (0.10 * o, "y"))
-        side = [doors_]
-        for c, angle, root in crown:
-            b = c.copy()
-            a = math.radians(angle * (1 + 0.16 * o))
-            b.points = turned(c.points * np.array([1, 1, 1 + 0.10 * o]), np.zeros(3), (-0.16 + 0.20 * o, "x"), (a, "y")) + root * (1 + 0.20 * o)
-            side.append(b)
-        j = pincer.copy()
-        j.points = turned(pincer.points, np.array([0.50, 0, -0.42]), (-0.34 * o, "y")) + np.array([0.16, 0, 0.0]) * o
-        side.append(j)
-        side = join(side)
-        return join([throat, side, mirror(side)])
-    ob = place("Mask", build(0), [paint("Bronze", metal=1, rough=0.26), paint("Light", rough=0.6, base=0x050505, corners=False, glow=0xff5a2a, strength=1.2, played=1), paint("Lens", rough=0.05, coat=1, base=0x050508, corners=False)], sharp=34)
-    move(ob, [build(0.5 - 0.5 * math.cos(TAU * i / poses)).points for i in range(poses)], 2)
-    return {"title": "Mask", "poses": poses}
+        # How far it leans away from the axis: closed it bends in, open it bends back. The foot opens first.
+        e = smooth(0, 1, np.clip(o * 1.4 - 0.4 * fine, 0, 1))
+        a = mix(np.radians(24 - 102 * fine), np.radians(50 + 64 * fine ** 1.2), e)
+        run = lambda f: np.interp(u, fine, np.concatenate([[0], np.cumsum((f[1:] + f[:-1]) / 2)]) / 399)
+        out, up = run(np.sin(a)), run(np.cos(a))
+        a, e = np.interp(u, fine, a), np.interp(u, fine, e)
+        n = np.stack([np.cos(a), -np.sin(a)], 1)
+        bend = mix(np.maximum(foot + out, 0.24), 0.95, e)[:, None]
+        x, sag = bend * np.sin(across / bend), bend * (1 - np.cos(across / bend))
+        # One edge lies over its neighbor, the other one under.
+        off = 0.040 * v - sag
+        sheets = []
+        for side in (1, -1):
+            h = off + side * 0.008 + (0.007 * raised[None] * (half[:, None] > 0.05) if side > 0 else 0)
+            r, z = foot + out[:, None] + n[:, :1] * h, up[:, None] + n[:, 1:] * h
+            # Closed petals wind around each other like those of a morning glory.
+            w = (mix(1.05, 0.08, o) * u ** 1.5)[:, None]
+            sheets.append(np.stack([x * np.cos(w) + r * np.sin(w), -z, r * np.cos(w) - x * np.sin(w) - foot], -1).reshape(-1, 3))
+        return np.concatenate(sheets)
+    m = ribs + 2
+    IRON = np.array([0.30, 0.29, 0.36])
+    uu = np.repeat(u, m)
+    veins = np.tile(raised, rows) * 0.62 * (1 - uu) ** 0.7 + 0.34 * np.exp(-uu / 0.16)
+    edge = np.tile(np.concatenate([[1, 1], np.zeros(ribs - 2), [1, 1]]), rows)
+    points = build(0)
+    k = rows * m
+    c = Clay(points, [], 0, color=IRON, along=np.concatenate([uu, uu]))
+    c.glow = np.concatenate([edge, np.maximum(edge, veins)])
+    for sheet_, first in ((0, 0), (1, k)):
+        for i in range(rows - 1):
+            for j in range(m - 1):
+                q = first + i * m + j
+                c.faces.append((q, q + 1, q + m + 1, q + m))
+                c.material.append(1 if j in (0, m - 2) else 2 if sheet_ else 0)
+    for i in range(rows - 1):
+        for j in (0, m - 1):
+            q = i * m + j
+            c.faces.append((q, q + m, q + m + k, q + k))
+            c.material.append(1)
+    ob = place("Petal", c, [paint("Iron", metal=1, rough=0.30), paint("Light", rough=0.6, base=0x050505, corners=False, glow=0xff5a2a, strength=1.0, played=1), paint("Inside", metal=0.8, rough=0.38, glow=0xff5a2a, strength=0.6, played=1)], sharp=50)
+    move(ob, [build(i / (poses - 1)) for i in range(poses)], 2)
+    return {"title": "Petal", "poses": poses}
 
 
-models = {f.__name__: f for f in (beetle, roadplate, roadside, roadrail, roadpad, roadbar, roadhoop, roadspikes, roadpillar, roadfin, roadgate, roadarm, roadmask)}
+def roadheart():
+    """What the blossom hides: a deep well with rings of light, a fire at its end, and threads around its mouth."""
+    IRON = np.array([0.20, 0.19, 0.25])
+    parts, steps = [], 7
+    # The petals stand on a dark dish.
+    parts.append(lathe(np.array([(3.7, 0.0), (5.2, 0.25), (6.8, 0.62), (8.0, 1.2), (8.2, 1.9)]), 96, 0, wave=lambda r, z, w, u: (r, z + 0.10 * np.cos(w * 24) * smooth(3.7, 6.0, r)), color=IRON * 0.7))
+    flutes = lambda r, z, w, u: (r * (1 - 0.045 * np.abs(np.cos(w * 12)) ** 3), z)
+    for k in range(steps):
+        r, deep, next_ = 3.7 * 0.86 ** k, 1.35 * k, 3.7 * 0.86 ** (k + 1)
+        lit = 0.02 + 0.45 * (k / (steps - 1)) ** 1.6
+        parts.append(lathe(np.array([(r, deep), (r, deep + 0.5), (r, deep + 1.0)]), 96, 0, wave=flutes, color=IRON, glow=[lit * 0.6, lit * 0.8, lit]))
+        parts.append(lathe(np.array([(r * 0.985, deep + 1.02), (r * 0.945, deep + 1.10)]), 96, 1, color=1, glow=0.35 + 0.65 * k / (steps - 1)))
+        parts.append(lathe(np.array([(r * 0.945, deep + 1.12), (next_, deep + 1.35)]), 96, 0, color=IRON * 0.8, glow=[lit, lit * 1.2]))
+    parts.append(lathe(np.array([(0.001, 9.5), (0.45, 9.5), (0.95, 9.5), (1.35, 9.45)]), 48, 1, color=1, glow=[1.0, 0.9, 0.6, 0.25]))
+    well = join(parts).turn(-math.pi / 2, "x")
+    luck = np.random.default_rng(5)
+    threads = []
+    for ring, (n, r, tip, tall) in enumerate([(12, 3.35, 2.75, 3.6), (12, 2.85, 1.95, 4.6)]):
+        for k in range(n):
+            w = (k + 0.5 * ring + luck.uniform(-0.16, 0.16)) * TAU / n
+            d, h = np.array([math.cos(w), 0, math.sin(w)]), tall * luck.uniform(0.86, 1.12)
+            path = spline([d * r + [0, 1.4, 0], d * (r - 0.25) + [0, -0.3 * h, 0], d * mix(r, tip, 0.75) + [0, -0.75 * h, 0], d * tip + [0, -h, 0]], 16)
+            threads.append(tube(path, np.linspace(0.060, 0.032, 16), 6, material=0, color=IRON * 1.6))
+            threads.append(ball(1.0, 2, 1, color=1, glow=1.0).scale(0.105, 0.20, 0.105).move(*path[-1]))
+    place("Heart", join([well] + threads), [paint("Iron", metal=0.8, rough=0.36, glow=0xff5a2a, strength=0.5, played=1), paint("Light", rough=0.6, base=0x050505, corners=False, glow=0xff5a2a, strength=1.4, played=1)], sharp=34)
+    return {"title": "Heart"}
+
+
+models = {f.__name__: f for f in (beetle, beetlecase, beetlewing, roadplate, roadside, roadrail, roadpad, roadbar, roadhoop, roadspikes, roadpillar, roadfin, roadgate, roadarm, roadpetal, roadheart)}
