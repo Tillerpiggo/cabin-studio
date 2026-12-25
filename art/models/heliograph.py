@@ -104,15 +104,15 @@ def machined(*more):
 # ---------------------------------------------------------------- what hangs in the air
 
 def pearl():
-    parts = [ball(0.165, 3, 0, color=1, glow=1)]
-    # One fine hoop stands around the glass, and the line holds it at the top.
-    w, t = 0.030, 0.013
-    hoop_ = [(0.497, -w), (0.497 + t, -w), (0.500 + t, 0.004 - w), (0.500 + t, -0.007), (0.4965 + t, -0.004), (0.4965 + t, 0.004), (0.500 + t, 0.007), (0.500 + t, w - 0.004), (0.497 + t, w), (0.497, w)]
-    line = np.array([0, 0, 0, 0, 1, 1, 0, 0, 0, 0], float)
-    parts.append(turned(hoop_, 112, 1, color=STEEL, glow=np.repeat(line, 112)).turn(math.pi / 2, "x"))
-    parts.append(plug([(0, 0.500), (0.038, 0.500), (0.044, 0.506), (0.044, 0.524), (0.036, 0.530), (0.024, 0.534), (0.024, 0.556), (0.018, 0.562), (0.010, 0.566), (0.010, 0.60), (0, 0.60)], 24, 1, color=BRASS, glow=0))
-    parts.append(ball(0.5, 4, 2, color=W(0xf4f8ff), glow=0.11))
-    mats = [paint("Core", closed=True, rough=0.4, skin=0xffffff, thin=1), paint("Hoop", closed=True, metal=1, rough=0.20), paint("Glass", closed=True, rough=0.03, glass=True, alpha=0.62)]
+    parts = [ball(0.150, 3, 0, color=1, glow=1)]
+    # One fine hoop stands around the glass, and the line holds it at the top. It takes a little light from
+    # the core, the same all over: a glow that changes within a pixel would turn dark at the edges.
+    w, t = 0.026, 0.016
+    hoop_ = [(0.497, -w), (0.497 + t, -w), (0.501 + t, 0.004 - w), (0.501 + t, w - 0.004), (0.497 + t, w), (0.497, w)]
+    parts.append(turned(hoop_, 112, 1, color=STEEL, glow=0.16).turn(math.pi / 2, "x"))
+    parts.append(plug([(0, 0.500), (0.038, 0.500), (0.044, 0.506), (0.044, 0.524), (0.036, 0.530), (0.024, 0.534), (0.024, 0.556), (0.018, 0.562), (0.010, 0.566), (0.010, 0.60), (0, 0.60)], 24, 1, color=BRASS, glow=0.05))
+    parts.append(ball(0.5, 4, 2, color=W(0xf4f8ff), glow=0.05))
+    mats = [paint("Core", closed=True, rough=0.4, skin=0xffffff, thin=1), paint("Hoop", closed=True, metal=1, rough=0.20), paint("Glass", closed=True, rough=0.03, glass=True, alpha=0.75)]
     place("Pearl", join(parts), mats, sharp=32)
     return {"title": "Pearl"}
 
@@ -122,11 +122,12 @@ def mirror():
     r = np.linspace(0, 1, 9)
     dish = lambda r: 0.012 * (r / 0.452) ** 2
     face = [(0, 0)] + [(0.452 * x, dish(0.452 * x)) for x in r[1:]] + [(0.452, -0.010), (0, -0.010)]
-    parts = [plug(face, 72, 3, color=1, glow=0)]
-    parts[0].glow = smooth(0.452, 0.0, np.linalg.norm(parts[0].points[:, :2], axis=1)) ** 2
-    rim = [(0.446, -0.044), (0.488, -0.044), (0.496, -0.036), (0.496, -0.022), (0.490, -0.018), (0.490, -0.010), (0.500, -0.006), (0.500, 0.014), (0.492, 0.024), (0.468, 0.026), (0.456, 0.016), (0.450, 0.010), (0.446, 0.0)]
+    parts = [plug(face, 72, 3, color=1, glow=0.05)]
+    rim = [(0.446, -0.044), (0.474, -0.044), (0.482, -0.036), (0.482, 0.018), (0.476, 0.024), (0.468, 0.026), (0.456, 0.016), (0.450, 0.010), (0.446, 0.0)]
     parts.append(turned(rim, 128, 0, color=STEEL, glow=0))
-    parts += bolts(12, 0.479, 0.0245, 0.0065, 1, 0.5, color=DARK * 0.8, glow=0)
+    parts += bolts(12, 0.466, 0.0245, 0.0060, 1, 0.5, color=DARK * 0.8, glow=0)
+    # Its edge is frosted glass, which takes up light and shows it on every side.
+    parts.append(turned([(0.480, -0.018), (0.497, -0.018), (0.503, -0.012), (0.503, 0.012), (0.497, 0.018), (0.480, 0.018)], 144, 4, color=W(0xe8f0ff), glow=1))
     # The back: a plate with ribs and a hub, seen when it turns over.
     parts.append(plug([(0, -0.030), (0.448, -0.030), (0.448, -0.018), (0, -0.018)], 72, 1, color=DARK * 2.2, glow=0))
     for k in range(12):
@@ -140,7 +141,7 @@ def mirror():
     for side in (-1, 1):
         parts.append(plug([(0, 0.485), (0.030, 0.485), (0.030, 0.522), (0.022, 0.528), (0.022, 0.560), (0, 0.560)], 24, 2, color=BRASS, glow=0).turn(side * math.pi / 2, "y").move(0, 0, -0.012))
     whole = join(parts).turn(math.pi / 2, "x")
-    place("Mirror", whole, machined(paint("Mirror", closed=True, metal=1, rough=0.03)), sharp=32)
+    place("Mirror", whole, machined(paint("Mirror", closed=True, metal=1, rough=0.03), paint("Frosted edge", closed=True, rough=0.45)), sharp=32)
     return {"title": "Mirror"}
 
 
