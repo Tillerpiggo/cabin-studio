@@ -31,7 +31,7 @@ struct Shape {float4 center,extent,motion;};  // motion: frames, first, second, 
 struct Prop {
     float4 x,y,z,tint,glow,move;
     float4 skin;   // how much it is gold, glass, wire, and how much it mirrors what stands on the floor
-    float4 run;    // how far light has come along a stem, how softly it ends, how bright its head is
+    float4 run;    // how far light has come along a stem, how softly it ends, how bright its head is, how much only the outline glows
 };
 struct Material {
     float4 base;      // color, opacity
@@ -278,7 +278,9 @@ static Surface described(Seen in,bool front,constant World &w,Material m,texture
     s.skin=m.skin.rgb*float3(in.tint.rgb);s.thin=m.skin.w*in.extra.z;s.film=m.film.xy;
     // Light that travels: everything it has passed shines, and its head most.
     float along=in.extra.y,far=max(0.001,float(in.run.y)),come=smoothstep(far,-far,along-in.run.x)+in.run.z*exp(-sq((along-in.run.x)/far));
-    light=m.glow.rgb*in.extra.x*mix(1.0,float(in.glow.w),m.glow.w)+float3(in.glow.rgb)*in.extra.x*come;
+    float where=in.extra.x*come;
+    if(in.run.w>0) where=mix(where,0.05+1.7*pow(1-saturate(abs(dot(s.n,s.v))),2.2),float(in.run.w));
+    light=m.glow.rgb*in.extra.x*mix(1.0,float(in.glow.w),m.glow.w)+float3(in.glow.rgb)*where;
     int maps=int(m.film.w);
     if(maps&1) s.color*=float3(base.sample(tiled,in.uv).rgb);
     if(maps&2) {

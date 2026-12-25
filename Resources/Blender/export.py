@@ -25,6 +25,12 @@ out = next((a for a in argv if "=" not in a), "model.prop")
 opt = dict(a.split("=", 1) for a in argv if "=" in a)
 
 
+def stop(why):
+    """Ends the import with a reason that the studio shows as it is."""
+    print("CABIN stop", why, flush=True)
+    sys.exit(3)
+
+
 def load(path):
     kind = os.path.splitext(path)[1].lower()
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -48,7 +54,7 @@ def load(path):
     elif kind == ".abc":
         bpy.ops.wm.alembic_import(filepath=path)
     else:
-        raise SystemExit("Cabin Studio cannot read %s files" % kind)
+        stop("Cabin Studio cannot read %s files" % kind)
 
 
 # ---------------------------------------------------------------- materials
@@ -429,7 +435,7 @@ def main():
         sets, materials = gather()
     kept = [s for s in sets if s]
     if not kept:
-        raise SystemExit("There is nothing to import. Is everything hidden from renders?")
+        stop("There is nothing to see in this file. Is everything hidden from renders?")
     offsets, total = [], 0
     for s in kept:
         offsets.append(total)

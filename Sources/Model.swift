@@ -56,7 +56,9 @@ struct ModelFile {
         guard fine,(head.parts+(head.steps ?? []).flatMap(\.parts)).allSatisfy({$0.start>=0 && $0.count>=0 && $0.start+$0.count<=head.indices && head.materials.indices.contains($0.material)}) else{throw Problem("This model is damaged")}
     }
     func data()throws->Data {
-        var text=try JSONEncoder().encode(head)
+        // The same model is always written the same way, so it is only kept once.
+        let pen=JSONEncoder();pen.outputFormatting = .sortedKeys
+        var text=try pen.encode(head)
         while (12+text.count)%16 != 0 {text.append(32)}
         var out=ModelFile.magic,n=UInt32(text.count).littleEndian
         withUnsafeBytes(of:&n){out.append(contentsOf:$0)}
@@ -213,6 +215,8 @@ final class Model {
 
 // The models that come with the studio, and those people bring.
 enum Models {
+    // What an Exhibit shows until it is given something else.
+    static let first="jelly"
     private static let gate=NSLock()
     private static var known=[String:Model](),missing=Set<String>()
     // Models that were imported. Tests use a folder of their own.
@@ -236,5 +240,15 @@ enum Models {
             return m
         }catch{print("Model",id,error.localizedDescription);missing.insert(id);return nil}
     }
-    static func forget() {gate.withLock{known=[:];missing=[]}}
+    static func forget() {gate.withLock{known=[:];missing=[];from=nil}}
+    // Which file each imported model came from.
+    private static var from:[String:String]?
+    static var sources:[String:String] {
+        get {gate.withLock{
+            if from==nil {from=(try? JSONDecoder().decode([String:String].self,from:Data(contentsOf:folder.appendingPathComponent("sources.json")))) ?? [:]}
+            return from!
+        }}
+        set {gate.withLock{from=newValue;try? JSONEncoder().encode(newValue).write(to:folder.appendingPathComponent("sources.json"),options:.atomic)}}
+    }
+    static func forget(_ id:String) {gate.withLock{known[id]=nil;missing.remove(id)}}
 }
