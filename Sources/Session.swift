@@ -37,6 +37,8 @@ struct Track: Codable, Equatable {
     var rig:CloneRig?
     // Stereo position of the track's sound, -1 left to 1 right.
     var pan:Double?
+    // A drum lane that was deleted. See Copies.swift.
+    var gone:Bool?
     func value(_ t:Double,_ parameter:String="Height") -> Double {
         let envelope=points(parameter)
         let x=t*4
@@ -66,7 +68,7 @@ struct Project: Codable, Equatable {
         return music.isEmpty ? nil : URL(fileURLWithPath:music)
     }
     func enabled(_ r:Int)->Bool {
-        if tracks[r].mute {return false}
+        if tracks[r].mute || tracks[r].gone==true {return false}
         if tracks[r].isFX {return hostIndex(r).map(enabled) ?? false}
         var solo=tracks[r].solo
         for id in lineage(.lane(r)) {
@@ -123,6 +125,7 @@ struct Project: Codable, Equatable {
             guard (a.fx==nil)==(a.host==nil),a.fx==nil || (index>=3 && fxKinds.indices.contains(a.fx!) && hosts.contains(a.host!) && a.instrument==fxLane),
                   (a.extra ?? [:]).allSatisfy({$0.value.isFinite && (0...64).contains($0.value)}) else{throw Problem("Invalid effect lane")}
             guard a.rig==nil || (a.fx==clonesFX && a.rig!.valid) else{throw Problem("Invalid clones")}
+            guard a.gone==nil || index<3 else{throw Problem("Invalid track data")}
             guard a.parent==nil || groupIDs.contains(a.parent!),
                   (a.curves ?? [:]).allSatisfy({parameters.contains($0.key) && $0.value.allSatisfy{(0...8200).contains($0.key) && (0...2).contains($0.value)}}) else{throw Problem("Invalid automation or stack")}
             guard (a.midi != nil)==(version>=3 || index>=3) else {throw Problem("Missing MIDI track data")}

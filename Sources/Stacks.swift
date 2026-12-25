@@ -85,7 +85,7 @@ extension Project {
         return chain
     }
     func children(_ id:UUID?)->[Node] {
-        let nodes=tracks.indices.filter{tracks[$0].host==nil && tracks[$0].parent==id}.map{Node.lane($0)} + groups.filter{$0.parent==id}.map{Node.stack($0.id)}
+        let nodes=tracks.indices.filter{tracks[$0].host==nil && tracks[$0].parent==id && tracks[$0].gone != true}.map{Node.lane($0)} + groups.filter{$0.parent==id}.map{Node.stack($0.id)}
         return nodes.sorted{order($0)<order($1)}
     }
     func members(_ id:UUID)->[Int] {tracks.indices.filter{lineage(.lane($0)).contains(id)}}

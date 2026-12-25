@@ -242,6 +242,9 @@ if CommandLine.arguments.contains("--clone-check"){
 if CommandLine.arguments.contains("--mute-check"){
     do {try muteChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
 }
+if CommandLine.arguments.contains("--direct-check"){
+    do {try directChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
+}
 if CommandLine.arguments.contains("--clone-sheets"){
     do {try cloneSheets();exit(0)}catch{print(error);exit(1)}
 }
