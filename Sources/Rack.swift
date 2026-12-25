@@ -200,9 +200,7 @@ extension Board {
         zone(r,help,resizeAt:nil){_,first in if first {action()}}
     }
     func chip(_ r:R,_ label:String,_ help:String,_ on:Bool=false,_ tint:Int=violet,_ size:Double=11,_ action:@escaping Action) {
-        box(r,on ? tint:button,5,on ? 0.20:1)
-        if hot(r) {box(r,white,5,0.07)}
-        if on {outline(r,tint,5,0.55)}
+        if on {glow(r,5,.on,tint==violet ? nil:tint)}else{box(r,button,5);sheen(r,5)}
         text(label,r.midX,r.midY,size,on ? white:soft,.semibold,0.5,false,r.width-8)
         press(r,help,action)
     }
@@ -500,8 +498,8 @@ extension Editor:Board {
             }else if tr.instrument==riftID || tr.instrument==masqueID {
                 text(tr.instrument==riftID ? "Bends every other track":"Restyles every other track",b.minX+2,b.midY,11,dim,.medium)
             }else{
-                box(b,ground,5,0.55);if hot(b) {box(b,violet,5,0.13)}
-                outline(b,border,5)
+                box(b,ground,5,0.55)
+                if hot(b) {glow(b,5)}else{outline(b,border,5)}
                 text("＋  Add effect",b.midX,b.midY,11.5,hot(b) ? white:soft,.semibold,0.5)
                 tap(b,"Insert an effect after this instrument"){self.effectAdder(r,self,P(x:b.minX,y:b.maxY+2))}
             }
