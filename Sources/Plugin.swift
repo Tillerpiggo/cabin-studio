@@ -261,7 +261,7 @@ final class PluginView:Desk {
         guard !busy,moving || shown != revision || lastBeat != desk.pos,let scene else{return}
         busy=true;shown=revision;lastBeat=desk.pos
         let s=desk.liveScene(scene),t=desk.pos,parts=desk.liveParts(),pads=desk.flashes()
-        let ages=desk.live.map{(desk.now-$0)*desk.p.tempo/60}
+        let ages=desk.live.map{(desk.now-$0)*desk.beatRate}
         Self.worker.async { [weak self] in
             let image=s.render(t,size:240,live:ages,midi:parts,pads:pads)
             DispatchQueue.main.async {

@@ -147,6 +147,9 @@ extension Project {
         guard let a=chosen.map(\.start).min() else{return false}
         let end=chosen.map{a+($0.end-a)*k}.max()!,last=chosen.map{a+($0.start-a)*k}.max()!
         guard last<limit && end<=max(limit,m.notes.map(\.end).max()!) else{return false}
+        // What lands in the repeats of a loop would come round with them, so
+        // that loop is written out first.
+        for c in m.regions ?? [] where c.repeats && chosen.contains(where:{let t=a+($0.start-a)*k;return t>=c.sourceEnd && t<c.end}) {m.unlink(c)}
         for i in m.notes.indices where ids.contains(m.notes[i].id) {
             m.notes[i].start=a+(m.notes[i].start-a)*k;m.notes[i].duration=max(0.03125,m.notes[i].duration*k)
             m.notes[i].feel=nil;m.notes[i].calibration=nil;m.notes[i].settle()

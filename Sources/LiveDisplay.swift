@@ -219,7 +219,7 @@ extension Editor {
         }
         d.pending=false;d.busy=true;d.lastSubmit=clock
         let snapshot=liveScene(scene),revision=previewRevision
-        let time=pos,bursts=flashes(),parts=liveParts(),ages=live.map{(clock-$0)*p.tempo/60}
+        let time=pos,bursts=flashes(),parts=liveParts(),ages=live.map{(clock-$0)*beatRate}
         let worker=navigating ? d.lowPriority:d.renderer
         worker.async { [weak self] in
             let begin=CACurrentMediaTime()

@@ -389,9 +389,9 @@ extension Editor:Board {
         }
         if playing {for n in scene.project.tracks[r].midi?.notes ?? [] where n.start<=pos {hear(n.start,n.duration,n.velocity,pos)}}
         for h in held+tails where h.lane==tr.midi?.id {
-            hear(0,((h.released ?? now)-h.started)*p.tempo/60,h.event.velocity,(now-h.started)*p.tempo/60)
+            hear(0,((h.released ?? now)-h.started)*beatRate,h.event.velocity,(now-h.started)*beatRate)
         }
-        for f in padFlashes where f.row==r {hear(0,0.25,f.velocity,(now-f.start)*p.tempo/60)}
+        for f in padFlashes where f.row==r {hear(0,0.25,f.velocity,(now-f.start)*beatRate)}
         return clamp(level*tr.volume,0,1)
     }
     func level(_ track:Int?)->Double {

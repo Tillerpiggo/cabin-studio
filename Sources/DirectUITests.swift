@@ -290,10 +290,80 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     click(cell(first));double();try once("⌘D repeats it"){e.p.tracks[0].midi!.notes.count==start.tracks[0].midi!.notes.count+1}
     e.openDock(3)
 
+    // MARK: half and double speed
+    fresh(song);e.expandTracks();paint()
+    let bar=NSApp.mainMenu!.items.compactMap(\.submenu)
+    func entry(_ name:String)throws->NSMenuItem {
+        guard let i=bar.flatMap(\.items).first(where:{$0.title==name}) else{throw Problem("Direct: no menu entry called "+name)}
+        return i
+    }
+    func command(_ name:String)throws {let i=try entry(name);i.menu!.performActionForItem(at:i.menu!.index(of:i));paint()}
+    func when(_ r:Int,_ p:Project)->[Double] {p.tracks[r].midi!.notes.map(\.start)}
+    click(head(.lane(solids)));try command("Half Speed")
+    try check(e.notice=="Solids at half speed · ⌘Z to undo","Half Speed says what it did: "+e.notice)
+    try once("a track plays at half speed"){when(solids,e.p)==when(solids,song).map{$0*2} && e.p.bars==16 && when(3,e.p)==when(3,song)}
+    click(head(.lane(3)));click(head(.lane(4)),.command);try command("Half Speed")
+    // Their music ends after bar 15.
+    try check(e.notice.contains("2 tracks at half speed · The song is now 30 bars"),"the song grows when it has to: "+e.notice)
+    try once("chosen tracks stay together"){when(4,e.p)[0]==when(4,start)[0]*2 && when(3,e.p)[5]==when(3,start)[5]*2}
+    click(head(.lane(solids)));try command("Double Speed");try once("a track plays at double speed"){when(solids,e.p)==when(solids,song).map{$0/2}}
+    click(head(.lane(echo)));try command("Half Speed");try same("an effect without notes stays as it is")
+    e.openDock(solids);e.fitPart();paint()
+    let some=e.p.tracks[solids].midi!.notes
+    click(dot(some[2]));click(dot(some[3]),.shift);try command("Half Speed")
+    try once("chosen notes stretch from the first of them"){when(solids,e.p).sorted()==[0,4,8,16,16,20,24,28] && e.p.tracks[solids].midi!.notes.first{$0.id==some[3].id}!.duration==4}
+    try check(e.selection==Set(some[2...3].map(\.id)),"  and are chosen again after the undo")
+    fresh(clip);e.expandTracks();paint()
+    click(block(2));try command("Half Speed")
+    try once("a region stretches with its notes and loops"){e.p.tracks[solids].midi!.regions![0]==MIDIRegion(start:0,cycle:16,length:16) && e.regionKeys.first?.clip.length==16}
+    click(block(18));try command("Half Speed");try check(e.p.bars==16 && blocks()==[0,16] && e.p.tracks[solids].midi!.regions![1].length==32,"another one fills the rest of the song")
+    click(block(2));try command("Half Speed");click(block(2));let full=e.p,count=e.history.count;try command("Half Speed")
+    try check(e.p==full && e.history.count==count && e.notice.hasPrefix("No room for half speed"),"a region never grows over the next: "+e.notice)
+
+    // MARK: preview speed
+    fresh(song);e.audio.wait();e.countIn=false
+    func chip()throws->P {
+        guard let z=e.zones.first(where:{$0.help.hasPrefix("Preview speed")}) else{throw Problem("Direct: no speed chip")}
+        return P(x:z.rect.midX,y:z.rect.midY)
+    }
+    func marks()throws->[Int] {try speedNames.enumerated().compactMap{k,name in let i=try entry("Play at \(name) Speed");i.menu!.update();return i.state == .on ? k:nil}}
+    func wait(_ what:String,_ done:()->Bool)throws {
+        let limit=Date(timeIntervalSinceNow:8)
+        while !done() {
+            if Date()>limit {throw Problem("Direct: timed out, "+what)}
+            RunLoop.main.run(until:Date(timeIntervalSinceNow:0.004));e.tick()
+        }
+    }
+    // Beats that go by in a second, by the clock on the wall.
+    func pace()throws->Double {
+        let from=e.pos;try wait("the song to start"){e.pos>from+0.1}
+        let t=e.now,b=positionOf(e.audio.mixer);try wait("a while"){e.now>t+0.8}
+        return (positionOf(e.audio.mixer)-b)/(e.now-t)
+    }
+    try check(marks()==[0],"the menu marks normal speed")
+    click(try chip());try check(e.speed==0.5 && e.notice.hasPrefix("Half speed · Everything plays an octave lower") && marks()==[1],"the chip slows the song: "+e.notice);try capture("DirectSpeed")
+    click(try chip());try check(e.speed==0.25 && marks()==[2],"and slows it again");try capture("DirectSpeedQuarter")
+    click(try chip());try check(e.speed==1 && marks()==[0],"and goes back")
+    e.play();let normal=try pace();try command("Play at Half Speed");let slow=try pace()
+    try check(abs(normal-2)<0.12 && abs(slow-1)<0.08,String(format:"the menu slows it while it plays: %.2f and %.2f beats a second at 120 BPM",normal,slow))
+    // A held pad is as old as the beats that went by, at any speed.
+    e.press(solids,60,0.8,"x");let t=e.now;try wait("a held pad"){e.now>t+0.5}
+    let id=e.p.tracks[solids].midi!.id,passed=e.now-t,age=e.pos-e.liveParts()[id]![0].start;e.setSpeed(0.25);let later=e.pos-e.liveParts()[id]![0].start
+    try check(abs(age-passed)<0.05 && abs(later-age)<0.02,String(format:"a pad held for %.2f seconds is %.2f beats old, and %.2f right after the speed changes",passed,age,later))
+    e.release("x");e.stop();try same("none of it changes the project")
+    try check(!e.dirty && e.speed==0.25,"or needs saving")
+    // Recording lands on the beats that were heard.
+    e.setSpeed(0.5);e.selectLane(solids);key(15,"r");try check(e.recording,"R records at half speed")
+    try wait("beat 1"){e.pos>1};let down=positionOf(e.audio.mixer);e.press(solids,71,0.8,"y")
+    let hold=e.now;try wait("half a second"){e.now>hold+0.5};let up=positionOf(e.audio.mixer),lasted=e.now-hold;e.release("y");key(15,"r");e.stop()
+    guard let taken=e.p.tracks[solids].midi!.notes.first(where:{$0.pitch==71}) else{throw Problem("Direct: nothing was recorded")}
+    try check(abs(taken.start-down)<0.03 && abs(taken.duration-(up-down))<0.03 && abs(taken.duration-lasted)<0.08,String(format:"a pad pressed on beat %.2f for %.2f seconds is recorded on beat %.2f, %.2f beats long",down,lasted,taken.start,taken.duration))
+    undo();fresh(song);try check(e.speed==1,"another project opens at normal speed")
+
     // MARK: small windows
-    fresh(looped);e.window?.setContentSize(NSSize(width:1024,height:704));e.expandTracks();e.openControls=[3];e.rebuildStrips();paint()
+    fresh(looped);e.window?.setContentSize(NSSize(width:1024,height:704));e.expandTracks();e.openControls=[3];e.rebuildStrips();e.setSpeed(0.5);paint()
     click(head(.lane(3)));click(head(.lane(4)),.shift);grab(head(.lane(3)),head(.lane(solids),0.9),.option);try capture("DirectSmall");escape();send(.leftMouseUp,e.pointer)
-    click(point(24,0.5));try capture("DirectSmallPoint")
+    click(point(24,0.5));try capture("DirectSmallPoint");e.setSpeed(1)
     e.saved=e.p
     print("Direct manipulation passed")
 }

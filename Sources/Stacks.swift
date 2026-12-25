@@ -341,11 +341,13 @@ extension Editor {
                 if group.count>1 && group.contains(RegionKey(r,c)) {
                     regionKeys=group
                     quantizeEntries(entry,pt)
+                    for i in stretchItems {entry(i.title,i.action!)}
                     entry("Delete \(group.count) Regions"){self.removeRegions()}
                 }else{
                     selectRegion(r,c)
                     entry("Split Region Here"){self.splitRegion(r,c,t)}
                     quantizeEntries(entry,pt)
+                    for i in stretchItems {entry(i.title,i.action!)}
                     if c.repeats {
                         entry("Remove Loops"){self.stopLoop(r,c)}
                         entry("Make Repeats Independent"){self.separateRepeats(r,c)}
@@ -364,6 +366,7 @@ extension Editor {
             entry("Rename & MIDI Input…"){self.settings()}
             entry("Duplicate "+(rows.count>1 ? rowTitle(rows):p.tracks[r].isFX ? "Effect":"Track")){if rows.count>1 {self.duplicateRows(rows)}else{self.duplicateTrack(r)}}
             entry("Duplicate As…"){self.showMenu(self.duplicateMenu(r).children,event)}
+            if pt.x<timelineX {for i in stretchItems {entry(i.title,i.action!)}}
             entry("Group Selected Tracks"){self.newStack()}
             menu.addItem(.separator())
             for key in parameters {

@@ -193,7 +193,7 @@ extension Editor {
     // Play and pause hand the tunnel back over one beat.
     func freePassage() {for i in grips.indices where grips[i].freed==nil {grips[i].freed=now}}
     var passageTouches:[Touch] {
-        let rate=p.tempo/60
+        let rate=beatRate
         return grips.map{g in
             // The playhead stops at a pause, so a choice made before it does too.
             let end=g.idle ? now:min(now,playing ? now:g.freed ?? now)
@@ -205,7 +205,7 @@ extension Editor {
     // coast to a stop. Returns whether the picture is still moving.
     func coastPassage(_ dt:Double)->Bool {
         if grips.isEmpty && coastSpeed==0 {return false}
-        let rate=p.tempo/60,clock=now
+        let rate=beatRate,clock=now
         func span(_ g:Grip)->Double {p.tracks.first{$0.midi?.id==g.lane}.map{passageMorphs[$0.passageMorph].1} ?? 0}
         grips.removeAll{g in
             if let f=g.freed {return (clock-f)*rate>1}

@@ -104,6 +104,8 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         add(edit,"Delete"){e.deletePicked()}
         add(edit,"Quantize to Grid On / Off","u"){e.quantize()}
         add(edit,"Quantize Settings…"){e.showQuantize()}
+        add(edit,"Half Speed"){e.stretchPicked(true)}
+        add(edit,"Double Speed"){e.stretchPicked(false)}
         add(edit,"Split Region at Playhead","K"){e.splitAtHead()}
         edit.addItem(.separator())
         add(edit,"Copy Bar"){e.copyBar()}
@@ -152,6 +154,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         add(view,"Metronome"){e.toggleClick()}
         add(view,"Countdown Before Recording"){e.toggleCountIn()}
         add(view,"Tap Tempo"){e.tapTempo()}
+        for (s,name) in zip(speeds,speedNames) {add(view,"Play at \(name) Speed"){e.setSpeed(s)}}
         add(view,"Add Marker at Playhead","'"){e.addMarker(e.pos)}
         add(view,"Next Marker"){e.jumpMarker(1)}
         add(view,"Previous Marker"){e.jumpMarker(-1)}
@@ -165,6 +168,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
     @objc func execute(_ item:NSMenuItem){commands[item.tag]()}
     // The projects screen covers the editor, so commands that edit wait for it to close.
     func validateMenuItem(_ item:NSMenuItem)->Bool {
+        if let i=speedNames.firstIndex(where:{item.title=="Play at \($0) Speed"}) {item.state=editor.speed==speeds[i] ? .on:.off}
         guard editor.home != nil else{return item.title != "Add Drum Tracks" || editor.p.drumsMissing}
         switch item.menu?.title {
         case "Cabin Studio","Help":return true

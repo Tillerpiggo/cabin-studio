@@ -18,7 +18,7 @@ class Editor:NSView {
     var p=Project.beat(),scene=Scene(.beat())
     var audio=Audio(),midi=Midi()
     var selected=0,bar=0,all=true,playing=false,record=false,perform=false,automate=false
-    var pos=0.0,live=[Double](repeating:-10,count:3),lastTick=0.0
+    var pos=0.0,speed=1.0,live=[Double](repeating:-10,count:3),lastTick=0.0
     var history=[EditSnapshot](),future=[EditSnapshot](),saved=Project.beat(),file:URL?
     var roll=true,compactMixer=false
     var arranging=true, maximized=false, follow=true, clicks=1
@@ -240,10 +240,10 @@ class Editor:NSView {
             if drag==nil {bar=min(p.bars-1,Int(pos/4));revealPlayhead(following:true)}
         }
         let decaying = coastPassage(clamp(clock-lastTick,0.001,0.05)) || !tails.isEmpty || !padFlashes.isEmpty
-        tails.removeAll{(clock-($0.released ?? $0.started))*p.tempo/60>memory($0)}
+        tails.removeAll{(clock-($0.released ?? $0.started))*beatRate>memory($0)}
         if playing || (held.isEmpty && tails.isEmpty) {helixLiveStart=nil}
-        padFlashes.removeAll{(clock-$0.start)*p.tempo/60>(p.tracks[$0.row].riftKeeps ? riftMemory:6)}
-        let active=playing || decaying || !held.isEmpty || live.contains(where:{(clock-$0)*p.tempo/60<5}) || live.contains(where:{(lastTick-$0)*p.tempo/60<5})
+        padFlashes.removeAll{(clock-$0.start)*beatRate>(p.tracks[$0.row].riftKeeps ? riftMemory:6)}
+        let active=playing || decaying || !held.isEmpty || live.contains(where:{(clock-$0)*beatRate<5}) || live.contains(where:{(lastTick-$0)*beatRate<5})
         if active {
             display.pending=true
             if previousStart != viewStart || previousRoll != rollStart || (!perform && !arranging) {redraw()}
@@ -283,7 +283,7 @@ class Editor:NSView {
         if !held.isEmpty {release()}
         if !playing,let a=p.cycle,!a.contains(pos) {seek(a.start)}
         freePassage()
-        previewRevision &+= 1;playing.toggle()
+        previewRevision &+= 1;retime{playing.toggle()}
         if !playing {record=false;settleTakes(true)}
         transport(audio.mixer,pos,playing)
         // Straight after the start, before any of the song can be heard.
@@ -389,6 +389,7 @@ class Editor:NSView {
         rollStart=0;rollLength=0;rollFollow=true;manualRow=nil;endInPiano=false
         gestureInPiano=nil;dismissTravel=0;scrollLockUntil=0;rackTop=0;learning=nil
         for panel in plugins.values {panel.close()}
+        speed=1;mixSpeed(audio.mixer,1)
         p=q.forEditing()
         if p.shown.isEmpty {p.addDrums()}
         saved=p

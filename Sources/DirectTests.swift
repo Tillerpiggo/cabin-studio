@@ -165,6 +165,9 @@ func directChecks()throws {
     q=riff
     let pair=Set(q.tracks[3].midi!.notes[1...2].map(\.id))
     try check(q.stretch(notes:pair,on:3,slower:true) && heard(q)==["60@0.00+0.50","62@1.00+0.50","64@6.00+1.00","65@6.00+1.00"],"chosen notes stretch from the first")
+    q=lane([(60,0,1),(62,2,1)],bars:4);q.tracks[3].midi?.regions=[MIDIRegion(start:0,cycle:4,length:16)]
+    try check(q.stretch(notes:Set(q.tracks[3].midi!.notes.map(\.id)),on:3,slower:true) && q.tracks[3].midi!.regions==[MIDIRegion(start:0,cycle:16,length:16)],"a loop is written out when its notes would land in the repeats");try q.validate()
+    try check(heard(q)==["60@0.00+2.00","60@4.00+1.00","62@4.00+2.00","62@6.00+1.00","60@8.00+1.00","62@10.00+1.00","60@12.00+1.00","62@14.00+1.00"],"  and the repeats play on")
     var rush=riff;rush.score=true;rush.bars=159
     try check(!rush.stretch(notes:pair,on:3,slower:true) || rush.length>600,"a score keeps its length")
     q=lane([(60,0,1),(62,4,1),(64,12,1)],bars:4)
@@ -188,7 +191,70 @@ func directChecks()throws {
     q=lane([(60,0,1)],bars:4);q.tracks[3].midi?.regions=[MIDIRegion(start:0,cycle:4,length:16)]
     try check(q.copySection(0,2,to:6),"copying over a loop");try q.validate()
     try check(heard(q)==["60@0.00+1.00","60@4.00+1.00","60@6.00+1.00","60@8.00+1.00","60@12.00+1.00"],"writes the loop out first")
-    print("Copies, removals, warps and sections passed")
+
+    // MARK: preview speed
+    // Hits, notes of every sound and an audio file, all on beats that fall on a
+    // sample, so that a slower mix can be compared sample by sample.
+    var tune=Project(name:"Speed",tempo:120,bars:4).forEditing();tune.version=5;tune.backing=0.5
+    for r in 0..<3 {
+        for i in 0..<8 {
+            let hit=Pitch(pitch:drumRoots[r]+i%3-1,start:Double(i)+Double(r)/4,duration:i%2==0 ? 0.25:0.1,velocity:0.7)
+            tune.tracks[r].midi?.notes.append(hit)
+        }
+    }
+    for sound in 0..<4 {
+        let notes=(0..<4).map{i in Pitch(pitch:52+i*5+sound,start:Double(i*2),duration:1.5,velocity:0.5)}
+        var part=Part(notes:notes);part.sound=sound
+        tune.tracks.append(Track(name:"\(sound)",color:0,instrument:2,midi:part))
+    }
+    var tone=[Float]()
+    for i in 0..<240000 {let v=Float(0.3*sin(tau*440*Double(i)/48000));tone+=[v,v]}
+    typealias Mix=UnsafeMutableRawPointer
+    func mix(_ p:Project,_ rate:Double?,_ frames:Int,_ set:(Mix)->Void={_ in},visit:(Int,Mix)->Void={_,_ in})->[Float] {
+        let m=newMixer()!;defer{freeMixer(m)}
+        Scene(p).configure(m);soundtrack(m,tone,240000,48000)
+        if let rate {mixSpeed(m,rate)}
+        transport(m,0,true);set(m)
+        var out=[Float](),l=[Float](repeating:0,count:480),r=l
+        while out.count<frames {audioBlock(m,&l,&r,480);out+=l;visit(out.count,m)}
+        return out
+    }
+    let full=mix(tune,nil,96000)
+    try check(full.map(abs).max()!>0.3 && full==mix(tune,1,96000),"normal speed changes nothing")
+    for k in [2,4] {
+        let slow=mix(tune,1/Double(k),96000*k)
+        var off:Float=0;for i in 0..<96000 {off=max(off,abs(slow[i*k]-full[i]))}
+        try check(off<0.002,"at 1/\(k) speed every \(k==2 ? "second":"fourth") sample is the song as it was, off by \(off)")
+    }
+    var bare=tune;for r in bare.tracks.indices {bare.tracks[r].mute=true}
+    func pitch(_ x:[Float])->Int {
+        var n=0;for i in 1..<x.count where x[i-1]<=0 && x[i]>0 {n+=1}
+        return n*48000/x.count
+    }
+    let heights=speeds.map{pitch(mix(bare,$0,96000))}
+    try check(zip(heights,[440,220,110]).allSatisfy{abs($0-$1)<=1},"the audio file drops an octave for each half: \(heights) Hz")
+    let turn=mix(bare,1,96000,visit:{n,m in if let s=[24000:0.5,48000:0.25,72000:1][n] {mixSpeed(m,s)}})
+    var leap:Float=0,most:Float=0
+    for i in 1..<turn.count {leap=max(leap,abs(turn[i]-turn[i-1]));most=max(most,abs(turn[i]))}
+    try check(most>0.1 && leap<most*0.06,"changing speed while it plays does not click")
+    var beats=[Double]()
+    for s in speeds {_=mix(tune,s,48000,visit:{n,m in if n==48000 {beats.append(positionOf(m))}})}
+    try check(zip(beats,[2,1,0.5]).allSatisfy{abs($0-$1)<0.001},"a second is 2 beats, then 1, then a half")
+    var hush2=bare;hush2.backing=0
+    func ticks(_ x:[Float])->[Int] {
+        var out=[Int](),quiet=9999
+        for (i,v) in x.enumerated() {if abs(v)>0.02 {if quiet>4800 {out.append(i)};quiet=0}else{quiet+=1}}
+        return out
+    }
+    let clicks=speeds.map{s in mix(hush2,s,96000,{setClick($0,true)})},counts=clicks.map{ticks($0).count}
+    try check(counts==[4,2,1] && clicks[0][0..<4000]==clicks[1][0..<4000],"the metronome slows with it and keeps its pitch: \(counts)")
+    var waited=[Double]()
+    _=mix(tune,0.5,144000,{leadIn($0,2)},visit:{n,m in if n==95520 || n==144000 {waited.append(positionOf(m))}})
+    try check(waited[0]==0 && abs(waited[1]-1)<0.02,"the countdown takes twice as long")
+    func tap(_ m:Mix) {transport(m,0,false);keyBass(m,1,440,0.5,1,1)}
+    let idle=mix(hush2,nil,24000,tap),slowIdle=mix(hush2,0.25,24000,tap)
+    try check(idle==slowIdle && idle.map(abs).max()!>0.05,"a key sounds as always while the song is stopped")
+    print("Copies, removals, warps, sections and playback speed passed")
 }
 
 // `--copy-sheets`: every pad of the presets that a copy can come with, on three

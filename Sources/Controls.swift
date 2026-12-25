@@ -248,6 +248,7 @@ extension Editor {
         text("BPM",x+370,32,10,violet,.bold)
         symbol("chevron.down",x+401,31,8,violet)
         tap(R(x:x+314,y:12,width:99,height:38),"Set BPM, detect tempo, halve or double"){self.tempoMenu()}
+        speedChip(x+413)
         icon("arrow.uturn.backward",width-253,31,"Undo  ·  ⌘Z",history.isEmpty ? dim:soft){self.restore()}
         icon("arrow.uturn.forward",width-221,31,"Redo  ·  ⇧⌘Z",future.isEmpty ? dim:soft){self.restore(true)}
         icon("folder",width-180,31,"Open project  ·  ⌘O"){self.open()}

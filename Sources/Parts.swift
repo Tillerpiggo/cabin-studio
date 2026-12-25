@@ -213,7 +213,7 @@ extension Editor {
         var result=[Int:[Pitch]]()
         for hit in padFlashes {
             result[hit.row,default:[]].append(Pitch(id:strikeID(hit.serial),pitch:p.tracks[hit.row].drumPads ? drumRoots[hit.row]:60,
-                                                        start:pos-(now-hit.start)*p.tempo/60,duration:1,velocity:hit.velocity))
+                                                        start:pos-(now-hit.start)*beatRate,duration:1,velocity:hit.velocity))
         }
         return result
     }
@@ -221,9 +221,9 @@ extension Editor {
         var out=[UUID:[Pitch]]()
         for h in held+tails {
             var e=h.event
-            e.start=pos-(now-h.started)*p.tempo/60
+            e.start=pos-(now-h.started)*beatRate
             if h.source != nil || p.tracks.contains(where:{($0.instrument==8 || $0.visualFX) && $0.midi?.id==h.lane}){
-                e.duration=max(0.001,((h.released ?? now)-h.started)*p.tempo/60)
+                e.duration=max(0.001,((h.released ?? now)-h.started)*beatRate)
             } else {e.duration=max(0.65,pos-e.start+0.15)}
             out[h.lane,default:[]].append(e)
         }
