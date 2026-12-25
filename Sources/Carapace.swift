@@ -454,21 +454,45 @@ extension Diorama {
         s.add("roadarm",arms)
 
         // MARK: Flare
+        // A flash between the horns that falls together to a point, while its
+        // reflection runs away over the glass.
         for n in c.strikes where n.pad==9 {
             let a=ago(n),z=Float(n.after),ink=here[.star],k=n.v*shine
-            let nest=body+way(0,0.80+0.02*sin(a*7),-0.98)
             if a<0 {
                 let d = -a*pace+0.98
                 if d<Road.front-4 {s.spark(road.place(d,0,0.80),0.10,ink*(1.6*k*smooth(-7,-6,a)),.star)}
-            }else if z<1.2 {
-                let p=z>0 ? road.place(0.98+46*z*(0.4+z),0,0.80+0.5*z):nest,left=1-smooth(0.5,1.2,z)
-                let burst=exp(-a*7)+0.4*exp(-z*8)*(z>0 ? 1:0),big:Float=(0.085+0.10*burst+0.006*sin(a*40))*(0.7+0.3*hard)
-                s.spark(p,big,ink*((5+9*burst)*k*left),.star);s.spark(p,big*5,here[.rail]*(0.16*k*left))
+                continue
+            }
+            let nest=body+way(0,0.80+0.02*sin(a*7),-0.98),flash=exp(-a/0.040),core=exp(-a/0.085)*(0.55+0.45*hard),left=on(n,0.12)
+            if left>0 || flash>0.01 {
+                let big=0.032+0.20*core,far=0.20+3.4*core
+                s.spark(nest,big,ink*((5+34*flash)*k*max(left,flash)),.star);s.spark(nest,big*0.45,ink*(9*k*left),.disc)
                 for (x,y,r) in [(Float(1),Float(0),Float(1)),(-1,0,1),(0,1,0.72),(0,-1,0.5)] {
-                    let far=(0.95+1.7*burst)*r
-                    s.beam(p,p+way(x*far,y*far,0),0.030,0.002,ink*((3+7*burst)*k*left),fade:2.4)
+                    s.beam(nest,nest+way(x*far*r,y*far*r,0),0.012+0.045*core,0.002,ink*((2+22*flash+5*core)*k*max(left,flash)),fade:2.4)
                 }
-                s.lamps.append(Lamp(at:p+Y*0.25,reach:11,color:ink*((2.2+4.5*exp(-a*7))*k*left),size:0.3))
+                // Splinters of light fall into it.
+                for i in 0..<22 {
+                    let l=(0..<4).map{Played.luck(n.start*2.7+Double(i)*1.9,$0)},t=a/(0.10+0.24*l[2]),w=(Float(i)+l[0])/22*Float.pi*2
+                    if t<1 {
+                        let r=(0.45+1.5*l[1])*(1-t*t),q=way(cos(w),sin(w),0.4*(l[3]-0.5))
+                        s.beam(nest+q*r,nest+q*(r+(0.10+0.55*l[3])*(1-t)),0.013,0.002,ink*(11*k*(1-t*t)),fade:1.6)
+                    }
+                }
+                s.lamps.append(Lamp(at:nest+way(0,-0.15,-1.3),reach:7,color:ink*((3.2*flash+0.25*left)*k),size:0.3))
+            }
+            // Its reflection: a streak on the glass and one on each rail, along every bend.
+            let d=1.2+30*a+14*a*a
+            for i in 0..<7 {
+                let far=d-Float(i)*2.4,near=max(0.7,far-2.4)
+                if far<=near || far>Road.front-5 {continue}
+                let dim=k*sq(1-Float(i)/7)*(1-0.8*far/Road.front)
+                for (x,y,w,b) in [(Float(0),Float(0.014),Float(0.075),Float(9)),(-1.16,0.084,0.020,20),(1.16,0.084,0.020,20)] {
+                    s.beam(road.place(far,x,y+ride(far)),road.place(near,x,y+ride(near)),w*(1+0.035*far),w*(1+0.035*near),ink*(b*dim))
+                }
+            }
+            if d<Road.front-5 {
+                s.spark(road.place(d,0,0.05+ride(d)),0.24+0.012*d,ink*(3.2*k*(1-d/Road.front)))
+                s.lamps.append(Lamp(at:road.place(d,0,0.6),reach:6,color:ink*(2.0*k*(1-d/Road.front)),size:0.3))
             }
         }
 
