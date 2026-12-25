@@ -100,14 +100,16 @@ private struct Light {
     var haze:V3,thick:Float,mirror:Float,rough:Float
     // How much the hall behind glows, and how wide the air spreads light.
     var glow:Float,soft:Float
+    // How white the heart of a beam is.
+    var hot:Float
     static func of(_ look:Int,_ tone:V3)->Light {
         switch look {
-        case 1:return Light(beam:light(0xffb450),air:light(0xff7a10),pearl:light(0xffa838),halo:light(0xff6a08),rest:light(0xc8701a),edge:light(0xffa040,0.9),above:light(0xffb860,0.8),
-                            haze:light(0x120802),thick:0.045,mirror:0.75,rough:0.13,glow:0.060,soft:1.7)
+        case 1:return Light(beam:light(0xffc845),air:light(0xff7e0c),pearl:light(0xffb838),halo:light(0xff7206),rest:light(0xd07a1c),edge:light(0xffa040,0.9),above:light(0xffb860,0.8),
+                            haze:light(0x0c0501),thick:0.040,mirror:0.75,rough:0.13,glow:0.030,soft:1.7,hot:0.06)
         case 2:return Light(beam:light(0xff2226),air:light(0xff0810),pearl:light(0x4a86ff),halo:light(0x0f3cff),rest:light(0x2a56d8),edge:light(0x3a6aff,0.9),above:light(0x5a80ff,0.8),
-                            haze:light(0x010207),thick:0.018,mirror:1.0,rough:0.03,glow:0.012,soft:0.9)
+                            haze:light(0x010207),thick:0.018,mirror:1.0,rough:0.03,glow:0.012,soft:0.9,hot:0.08)
         default:return Light(beam:blend(light(0xe6f1ff),tone,0.7),air:blend(light(0x3d8bff),tone*tone,0.35),pearl:blend(light(0xd6e6ff),tone,0.7),halo:blend(light(0x2f74ff),tone*tone,0.35),rest:light(0x5f93e6),
-                             edge:light(0x9fc4ff,1.0),above:light(0xbfd8ff,0.9),haze:light(0x02050c),thick:0.022,mirror:0.95,rough:0.05,glow:0.020,soft:1)
+                             edge:light(0x9fc4ff,1.0),above:light(0xbfd8ff,0.9),haze:light(0x02050c),thick:0.022,mirror:0.95,rough:0.05,glow:0.020,soft:1,hot:0.35)
         }
     }
 }
@@ -124,7 +126,7 @@ private struct Rig {
     var courses=[Course]()
     // The projectors: what they look at and how bright they are.
     var looks=stands.map{_ in hub},firing=[Float](repeating:0,count:stands.count)
-    var cups=[Float](repeating:0.02,count:24),lamps=[Float](repeating:0.006,count:24),gem:Float=0.05,fires:Float=0
+    var cups=[Float](repeating:0,count:24),lamps=[Float](repeating:0,count:24),gem:Float=0,fires:Float=0
     struct Course {let note:Played,from:Int,stops:[Int]}
 
     init(_ c:Cue) {
@@ -143,7 +145,7 @@ private struct Rig {
     func toward(_ p:V3,_ way:V3)->Float {pow(1.09-0.6*simd_dot(way,simd_normalize(s.eye-p)),-1.5)*1.138}
     // A beam: a hot thin core, the haze close to it, and a glow in the air around.
     mutating func ray(_ a:V3,_ b:V3,_ k:Float,step:Float=0.8,thin:Float=1,halo:Float=1,fade:Float=0) {
-        let v=b-a,long=simd_length(v),hot=blend(l.beam,pure*simd_reduce_max(l.beam),0.35)
+        let v=b-a,long=simd_length(v),hot=blend(l.beam,pure*simd_reduce_max(l.beam),l.hot)
         guard long>0.01,k>0.002,core>0 else{return}
         let way=v/long,n=min(28,max(1,Int(long/step))),wide=halo*l.soft
         var p=a,was=smoke(a)*toward(a,way)
@@ -156,12 +158,13 @@ private struct Rig {
         }
         s.beam(a,b,0.30*wide,0.30*wide,l.air*(0.026*k*whole*mist),fade:log(whole/max(1e-5,was)))
     }
-    // A cone of light. It is drawn in pieces, each a little wider, so that it opens evenly.
-    mutating func cone(_ a:V3,_ b:V3,_ ra:Float,_ rb:Float,_ color:V3,fade:Float=0,pieces:Int=6) {
-        for i in 0..<pieces {
-            let u=Float(i)/Float(pieces),v=Float(i+1)/Float(pieces)
-            s.beam(blend(a,b,u),blend(a,b,v),blend(ra,rb,u),blend(ra,rb,v),color*exp(-fade*u),fade:fade/Float(pieces))
-        }
+    // A cone of light. It is drawn in pieces that each open by the same share, or the two triangles of a line would bend it.
+    // The wider it gets, the thinner the light is spread.
+    mutating func cone(_ a:V3,_ b:V3,_ ra:Float,_ rb:Float,_ color:V3,fade:Float=0,pieces:Int=8) {
+        func wide(_ i:Int)->Float {ra*pow(rb/ra,Float(i)/Float(pieces))}
+        func part(_ r:Float)->Float {(r-ra)/(rb-ra)}
+        func shine(_ i:Int)->Float {pow(ra/wide(i),0.6)*exp(-fade*part(wide(i)))}
+        for i in 0..<pieces {s.beam(blend(a,b,part(wide(i))),blend(a,b,part(wide(i+1))),wide(i),wide(i+1),color*shine(i),fade:log(shine(i)/shine(i+1)))}
     }
     // A circle of light on the floor. Lines this flat would break up if they were part of a model.
     mutating func circle(_ r:Float,_ width:Float,_ color:V3) {
@@ -206,6 +209,10 @@ private struct Rig {
         let k=0.8+0.2*sin(c.turn(16))
         s.beam(V3(0,33,0),hub+V3(0,0.5,0),0.010,0.006,l.rest*(0.30*k*core),fade:-0.8);s.beam(V3(0,33,0),hub+V3(0,0.5,0),0.10,0.05,l.rest*(0.020*k*mist),fade:-0.8)
         s.beam(hub-V3(0,0.5,0),V3(0,0,0),0.008,0.008,l.rest*(0.12*k*core),fade:0.5);s.spark(V3(0,0.03,0),0.40,l.rest*(0.06*k))
+        for k in 0..<40 {
+            let a=(Float(k)+0.5)*Float(tau)/40
+            s.spark(V3(cos(a)*29.4,2.9,sin(a)*29.4),0.16*l.soft*l.soft,l.rest*(0.55*air))
+        }
         var room=Prop(at:.zero);room.glow=V4(l.rest*0.75,1);room.tint=V4(l.rest*0.6+0.15,1)
         s.add("heliohall",[room],shadow:false)
         s.add("heliotruss",[Prop(at:V3(0,ringAt,0))])
@@ -265,15 +272,15 @@ private struct Rig {
     mutating func drawPearls() {
         var cores=[Prop](),bulbs=[Prop]()
         for i in at.indices {
-            let p=at[i],beam=simd_reduce_max(struck[i]),mine=own[i]*max(0,1-1.6*beam),shine=max(beam,mine)
+            let p=at[i],beam=simd_reduce_max(struck[i]),alone=1-smooth(0.01,0.09,beam),mine=own[i]*alone,shine=max(beam,mine)
             // Without a note there is a point of light in the glass, which breathes.
-            let calm=0.6+0.4*sin(c.turn(16)+Float(i)*golden),glow=struck[i]+l.pearl*mine,halo=lit[i]+l.halo*mine
+            let calm=(0.6+0.4*sin(c.turn(16)+Float(i)*golden))*alone,glow=struck[i]+l.pearl*mine,halo=lit[i]+l.halo*mine
             // Each turns slowly on its line, so that hoops glint one after another.
             let turn=spin(Float(i)*golden+c.turn(32)*(i%2==0 ? 1:-1))
             var q=Prop(at:p,size:ball*2,turn:turn);q.glow=V4(glow*2.6+l.rest*(0.05*calm),1);cores.append(q)
-            q.glow=V4(halo*0.75+l.rest*0.030,1);q.run.w=1;bulbs.append(q)
+            q.glow=V4(halo*0.75+l.rest*(0.030*alone),1);q.run.w=1;bulbs.append(q)
             s.spark(p+simd_normalize(s.eye-p)*ball*0.4,0.026,l.pearl*(0.9*calm)+glow*2)
-            if shine>0.004 {s.spark(p,ball*0.75,blend(halo,glow,0.35)*0.85);s.spark(p,0.42*l.soft,halo*0.10);if shine>0.3 {s.spark(p,1.1*l.soft,halo*0.012)}}
+            if shine>0.004 {s.spark(p,ball*0.75,blend(halo,glow,0.35)*0.85);s.spark(p,0.42*l.soft,halo*(0.10/l.soft));if shine>0.3 {s.spark(p,1.1*l.soft,halo*(0.012/l.soft))}}
             let gone=simd_length(p-was[i])
             if gone>0.05 {s.beam(p,was[i],ball*0.30,0.006,(halo*0.9+l.halo*0.10)*min(1,gone*1.4),fade:1.6)}
             // The line it hangs on, which only shows near the light.
@@ -287,7 +294,7 @@ private struct Rig {
     mutating func hang() {
         places=(0..<mirrors).map{k in
             let a=Float(k)*Float(tau)/Float(mirrors)
-            return V3(cos(a)*ringWide,(k%2==0 ? 2.7:5.85)+0.10*sin(c.turn(32)+Float(k)*2.1),sin(a)*ringWide)
+            return V3(cos(a)*ringWide,(k==3 ? 9.4:k%2==0 ? 2.7:5.85)+0.10*sin(c.turn(32)+Float(k)*2.1),sin(a)*ringWide)
         }
         courses=c.strikes.filter{$0.pad==1 && $0.after<0.7}.map{n in
             let first=Int(n.luck(1)*11.99),step=n.luck(2)<0.5 ? 5:7,stops=(0..<12).map{(first+$0*step)%12}
@@ -320,12 +327,12 @@ private struct Rig {
     mutating func drawMirrors() {
         s.add("heliomirror",(0..<mirrors).map{k in
             var q=Prop(at:places[k],size:mirrorSize,turn:turned(k))
-            q.glow=V4(l.rest*0.16+l.beam*1.5*spots[k],1);return q
+            q.glow=V4(l.rest*(0.16*max(0,1-6*spots[k]))+l.beam*1.5*spots[k],1);return q
         })
         s.add("helioyoke",(0..<mirrors).map{Prop(at:places[$0],size:mirrorSize,turn:fork($0))})
         for k in 0..<mirrors {
             let m=places[k]
-            s.beam(m+V3(0,0.80*mirrorSize,0),V3(m.x,ringAt-0.1,m.z),0.004,0.004,l.rest*0.10+l.air*0.10*spots[k],fade:0.4)
+            s.beam(m+V3(0,0.80*mirrorSize,0),V3(m.x,max(ringAt-0.1,m.y+4),m.z),0.004,0.004,l.rest*0.10+l.air*0.10*spots[k],fade:0.4)
             if spots[k]>0.01 {
                 s.spark(m+faces[k]*0.03,0.075,l.beam*2.6*spots[k]);s.spark(m+faces[k]*0.03,0.34*l.soft,l.air*0.20*spots[k])
                 s.lamps.append(Lamp(at:m-V3(0,0.75,0),reach:3,color:l.air*0.5*spots[k],size:0.15))
@@ -374,7 +381,7 @@ private struct Rig {
             if on>0 {
                 ray(a,to-way*ball*0.5,on*(1+0.9*exp(-Float(n.age)*8)))
                 // The glass gathers the light behind it and lets it go again.
-                cone(to+way*ball,to+way*4,0.02,0.34,l.air*(0.7*on*mist),fade:3.6)
+                cone(to+way*ball,to+way*3.4,0.03,0.20,l.air*(0.6*on*mist),fade:3.0)
             }
             strike(pick,l.beam,l.air,1.5*left)
             // Its light falls on those around it.
@@ -448,7 +455,7 @@ private struct Rig {
                 s.spark(a+V3(0,0.05,0),0.10,l.beam*1.4*on);s.spark(a+V3(0,0.05,0),0.40*l.soft,l.air*0.12*on)
             }
         }
-        s.add("heliocup",(0..<24).map{k in var q=Prop(at:foot(k),size:1.2);q.glow=V4(l.beam*3*cups[k],1);return q},shadow:false)
+        s.add("heliocup",(0..<24).map{k in var q=Prop(at:foot(k),size:1.2);q.glow=V4(l.rest*0.06+l.beam*3*cups[k],1);return q},shadow:false)
     }
 
     // MARK: Mirrors that turn over
@@ -489,7 +496,7 @@ private struct Rig {
                 if head<ground,head>ground-4 {s.spark(V3(top.x,0.03,top.z),0.22,l.beam*(0.9*on*exp((head-ground)*0.9)))}
             }
         }
-        s.add("heliolamp",(0..<24).map{k in var q=Prop(at:above(k),size:1.5,turn:spin(-Float(k)*Float(tau)/24));q.glow=V4(l.beam*3*lamps[k],1);return q})
+        s.add("heliolamp",(0..<24).map{k in var q=Prop(at:above(k),size:1.5,turn:spin(-Float(k)*Float(tau)/24));q.glow=V4(l.rest*0.02+l.beam*3*lamps[k],1);return q})
         for k in 0..<24 where lamps[k]>0.06 {
             let p=above(k)-V3(0,0.36,0)
             s.spark(p,0.12,l.beam*lamps[k]*1.8);s.spark(p,0.5*l.soft,l.air*lamps[k]*0.12);s.lamps.append(Lamp(at:p-V3(0,0.15,0),reach:2.6,color:l.beam*0.8*lamps[k],size:0.1))
@@ -504,6 +511,7 @@ private struct Rig {
             gem=max(gem,on*1.5);fires=max(fires,on)
             // White light falls in from above, and every facet lets out a blade of colors, which come apart.
             for (r,k) in [(Float(0.016),Float(9)),(0.09,1.0),(0.5,0.05)] {s.beam(V3(0,26,0),hub+V3(0,0.5,0),r,r,pure*(k*on*(r>0.05 ? mist:core)),fade:-0.6)}
+            for k in 0..<mirrors {spots[k]=max(spots[k],0.22*on)}
             let split=0.12+0.88*(1-exp(-t*2.6)),many=30
             for j in 0..<many {
                 let y=0.93-1.86*(Float(j)+0.5)/Float(many),yaw=Float(j)*golden+t*0.14,flat=sqrt(1-y*y),way=V3(cos(yaw)*flat,y,sin(yaw)*flat)
@@ -513,7 +521,7 @@ private struct Rig {
                 for i in 0..<9 {
                     let u=Float(i)/8,a=(u-0.4)*0.085*split,w=way*cos(a)+up*sin(a),lands=w.y<0 && hub.y / -w.y<15
                     let long=min(hit?.far ?? 15,lands ? hub.y / -w.y:15),hue=spectrum(u)
-                    cone(hub+w*0.42,hub+w*long,0.006,0.0046*long,hue*(2.4*bright*smoke(hub+w*3)*mist),fade:0.17*long,pieces:3)
+                    cone(hub+w*0.42,hub+w*long,0.016,0.016+0.0050*long,hue*(1.9*bright*smoke(hub+w*3)*mist),fade:0.09*long,pieces:4)
                     if lands,hit==nil {s.spark(hub+w*long+V3(0,0.02,0),0.13,hue*(1.4*bright*exp(-long*0.10)))}
                 }
             }
@@ -531,10 +539,10 @@ private struct Rig {
     mutating func floor() {
         for n in c.of(4) {
             let t=Float(n.age),k=n.v*power,r=2.2+t*7.6
-            if r<stageWide {circle(r,0.05,l.beam*(1.6*k*exp(-t*0.6)))}
+            if r<stageWide {circle(r,0.020,l.beam*(1.3*k*exp(-t*0.9)));circle(r,0.16,l.air*(0.05*k*exp(-t*0.9)))}
             for (j,x) in Shapes.rings.prefix(5).enumerated() {
                 let since=t-Float(j)*0.25
-                if since>0 {circle(x.wide,0.022,l.halo*(1.1*k*exp(-since*1.6)))}
+                if since>0 {circle(x.wide,0.016,l.halo*(0.9*k*exp(-since*2.4)))}
             }
         }
         s.add("heliodial",[Prop(at:.zero)],shadow:false)
