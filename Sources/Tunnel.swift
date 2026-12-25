@@ -93,7 +93,7 @@ final class TunnelEngine {
         view.film.x=Float(n);view.film.y=base==nil ? 0:1
         let rows=view.bytes
         take.enter("passage trace \(n)"){take.compute(trace,[first,shine],rows)}
-        take.enter("passage edges \(n)"){take.compute(edges,[first,clean,shine],rows)}
+        take.enter("passage edges \(n)"){take.compute(edges,[first,clean,shine],rows,grid:Take.tiles(first))}
         take.shrink(clean,a);take.blur(2.2,a,near,edge:.clamp);take.shrink(near,b);take.blur(6,b,wide,edge:.clamp)
         take.compute(develop,[out,clean,near,wide,base ?? take.blank],rows)
         take.done(first,shine,clean,a,near,b,wide)

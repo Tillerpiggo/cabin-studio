@@ -300,37 +300,60 @@ kernel void tunnel(texture2d<float,access::write> out [[texture(0)]],texture2d<f
 }
 static float3 press(float3 c) {return c/(1+max(c.r,max(c.g,c.b)));}
 static float3 lift(float3 c) {return c/max(0.02,1-max(c.r,max(c.g,c.b)));}
-// Edges get two more rays. Flat areas keep the one they have.
-kernel void edges(texture2d<float,access::read> raw [[texture(0)]],texture2d<float,access::write> out [[texture(1)]],texture2d<float,access::read> shine [[texture(2)]],
-                  constant Tunnel &u [[buffer(0)]],uint2 id [[thread_position_in_grid]]) {
-    int2 top=int2(raw.get_width()-1),p=int2(id);
-    const int2 near[5]={int2(0,0),int2(1,0),int2(-1,0),int2(0,1),int2(0,-1)};
-    float4 seen[5];
-    float3 lo=1,hi=0,m=0,here=0;
-    float clear=REACH;
+// What a pixel and its four neighbors saw, and whether an edge runs between them.
+struct Spot {float4 seen[5];float3 here,tone;float clear;bool edge;};
+constant int2 NEAR[5]={int2(0,0),int2(1,0),int2(-1,0),int2(0,1),int2(0,-1)};
+static uint2 beside(uint2 id,int i,uint n) {return uint2(clamp(int2(id)+NEAR[i],0,int(n)-1));}
+static Spot spot(texture2d<float,access::read> raw,texture2d<float,access::read> shine,uint2 id) {
+    Spot s;s.clear=REACH;
+    float3 lo=1,hi=0;
     for(int i=0;i<5;++i) {
-        uint2 q=uint2(clamp(p+near[i],int2(0),top));
-        float3 glow=shine.read(q).rgb;
-        seen[i]=raw.read(q);
-        float3 whole=seen[i].rgb+glow,c=press(whole);
-        if(i==0) {m=c;here=whole;}
-        lo=min(lo,c);hi=max(hi,c);clear=min(clear,seen[i].a);
+        uint2 q=beside(id,i,raw.get_width());
+        s.seen[i]=raw.read(q);
+        float3 whole=s.seen[i].rgb+shine.read(q).rgb,c=press(whole);
+        if(i==0) {s.tone=c;s.here=whole;}
+        lo=min(lo,c);hi=max(hi,c);s.clear=min(s.clear,s.seen[i].a);
     }
     float3 span=hi-lo;
-    if(max(span.r,max(span.g,span.b))<0.08 || seen[0].a>13) {out.write(float4(here,seen[0].a),id);return;}
-    const float2 grid[2]={float2(-0.33,-0.17),float2(0.33,0.17)};
-    float3 sum=m;
-    for(int i=0;i<2;++i) {
-        // These rays pass between the ones already drawn, so they start just
-        // before the nearest of those ended. Glow and reflections are the ones
-        // of whichever neighbor saw the same thing.
-        float3 rest;
-        float4 c=look(float2(id)+0.5+grid[i],clear*0.985-0.02,true,rest,u);
-        int same=0;
-        for(int k=1;k<5;++k) if(abs(seen[k].a-c.a)<abs(seen[same].a-c.a)) same=k;
-        sum+=press(c.rgb+shine.read(uint2(clamp(p+near[same],int2(0),top))).rgb);
+    s.edge=!(max(span.r,max(span.g,span.b))<0.08 || s.seen[0].a>13);
+    return s;
+}
+// Edges get two more rays. Flat areas keep the one they have. Edges are thin, so
+// the threads of a tile first list their pixels and then share them out. Otherwise
+// a whole block of threads would wait wherever a line passes. See Take.tiles.
+kernel void edges(texture2d<float,access::read> raw [[texture(0)]],texture2d<float,access::write> out [[texture(1)]],texture2d<float,access::read> shine [[texture(2)]],
+                  constant Tunnel &u [[buffer(0)]],uint2 tile [[threadgroup_position_in_grid]],uint2 at [[thread_position_in_threadgroup]]) {
+    threadgroup ushort list[1024];
+    threadgroup atomic_uint listed,taken;
+    if(at.x+at.y==0) {atomic_store_explicit(&listed,0,memory_order_relaxed);atomic_store_explicit(&taken,0,memory_order_relaxed);}
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    uint n=raw.get_width();
+    for(uint k=0;k<8;++k) {
+        uint2 own=at*uint2(2,4)+uint2(k&1,k>>1),id=tile*32+own;
+        if(any(id>=n)) continue;
+        Spot s=spot(raw,shine,id);
+        if(s.edge) list[atomic_fetch_add_explicit(&listed,1,memory_order_relaxed)]=ushort(own.x|own.y<<5);
+        else out.write(float4(s.here,s.seen[0].a),id);
     }
-    out.write(float4(lift(sum/3),seen[0].a),id);
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    uint all=atomic_load_explicit(&listed,memory_order_relaxed);
+    const float2 grid[2]={float2(-0.33,-0.17),float2(0.33,0.17)};
+    for(uint k;(k=atomic_fetch_add_explicit(&taken,1,memory_order_relaxed))<all;) {
+        uint2 id=tile*32+uint2(list[k]&31,list[k]>>5);
+        Spot s=spot(raw,shine,id);
+        float3 sum=s.tone;
+        for(int i=0;i<2;++i) {
+            // These rays pass between the ones already drawn, so they start just
+            // before the nearest of those ended. Glow and reflections are the ones
+            // of whichever neighbor saw the same thing.
+            float3 rest;
+            float4 c=look(float2(id)+0.5+grid[i],s.clear*0.985-0.02,true,rest,u);
+            int same=0;
+            for(int j=1;j<5;++j) if(abs(s.seen[j].a-c.a)<abs(s.seen[same].a-c.a)) same=j;
+            sum+=press(c.rgb+shine.read(beside(id,same,n)).rgb);
+        }
+        out.write(float4(lift(sum/3),s.seen[0].a),id);
+    }
 }
 kernel void develop(texture2d<float,access::write> out [[texture(0)]],texture2d<float,access::read> raw [[texture(1)]],
                     texture2d<float> tight [[texture(2)]],texture2d<float> broad [[texture(3)]],
