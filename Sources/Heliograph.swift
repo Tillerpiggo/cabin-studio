@@ -104,7 +104,7 @@ private struct Light {
     var hot:Float
     static func of(_ look:Int,_ tone:V3)->Light {
         switch look {
-        case 1:return Light(beam:light(0xffdc50),air:light(0xff8e10),pearl:light(0xffc844),halo:light(0xff820a),rest:light(0xd4821e),edge:light(0xffa040,0.9),above:light(0xffb860,0.8),
+        case 1:return Light(beam:light(0xffd048),air:light(0xff8e10),pearl:light(0xffc844),halo:light(0xff820a),rest:light(0xd4821e),edge:light(0xffa040,0.9),above:light(0xffb860,0.8),
                             haze:light(0x0c0501),thick:0.040,mirror:0.75,rough:0.13,glow:0.030,soft:1.7,hot:0.06)
         case 2:return Light(beam:light(0xff2226),air:light(0xff0810),pearl:light(0x4a86ff),halo:light(0x0f3cff),rest:light(0x2a56d8),edge:light(0x3a6aff,0.9),above:light(0x5a80ff,0.8),
                             haze:light(0x010207),thick:0.018,mirror:1.0,rough:0.03,glow:0.012,soft:0.9,hot:0.08)
@@ -416,6 +416,7 @@ private struct Rig {
             let t=Float(n.age),dim=n.age<0 ? 0:n.v*power*(1-smooth(0,1,Float(n.after/0.4)))
             aim(x.from,places[x.stops[0]],n,dim)
             if dim<=0 {continue}
+            heart=max(heart,l.beam*(0.09*dim))
             var k=x.stops[0],a=lens(x.from,places[k]),b=places[k]
             // One leg on every quarter of a beat, for as long as the note lasts.
             let legs=min(13,1+Int((min(t,Float(n.long))+0.001)*4))
@@ -460,6 +461,7 @@ private struct Rig {
     mutating func cage() {
         for n in c.of(3) {
             let t=Float(n.age),way:Float=n.luck(1)<0.5 ? -1.5:1.5,twist=way*(1-exp(-max(0,t-0.6)*0.22))
+            heart=max(heart,l.beam*(0.09*n.v*power*(1-smooth(0,1,Float(n.after/0.6)))))
             for k in 0..<24 {
                 let since=t-Float(k%6)*0.125
                 if since<0 {continue}
@@ -560,9 +562,9 @@ private struct Rig {
     mutating func people() {
         let shape=own.reduce(0,+)/Float(own.count),lines=max(cups.max()!,firing.max()!*0.4)
         let some=[l.halo*(0.045*shape),l.air*(0.022*lines),heart*0.022].max{simd_reduce_max($0)<simd_reduce_max($1)}!
-        let edge=simd_reduce_max(some)>simd_reduce_max(l.rest)*0.012 ? some:l.rest*0.012
+        let calm=simd_reduce_max(l.rest)*0.012,bright=simd_reduce_max(some),edge=bright>calm ? some:l.rest*0.012,cloth=blend(pure*0.8,some*(0.8/max(1e-5,bright)),smooth(calm,calm*3,bright))
         s.add("helioguest",[(V3(-2.5,0,-6.4),Float(1),Float(0.90)),(V3(-1.9,0,-6.7),0.94,1.12)].map{at,size,way in
-            var q=Prop(at:at,size:size,turn:spin(Float.pi*way),tint:V4(0.8,0.8,0.8,1));q.glow=V4(edge,1);q.run.w=0.8;return q
+            var q=Prop(at:at,size:size,turn:spin(Float.pi*way),tint:V4(cloth,1));q.glow=V4(edge,1);q.run.w=0.8;return q
         })
     }
 
@@ -570,7 +572,7 @@ private struct Rig {
     mutating func floor() {
         for n in c.of(4) {
             let t=Float(n.age),k=n.v*power,r=2.2+t*7.6
-            if r<stageWide {circle(r,0.020,l.beam*(1.3*k*exp(-t*0.9)));circle(r,0.16,l.air*(0.05*k*exp(-t*0.9)))}
+            if r<stageWide {circle(r,0.020,l.pearl*(1.3*k*exp(-t*0.9)));circle(r,0.16,l.halo*(0.05*k*exp(-t*0.9)))}
             for (j,x) in Shapes.rings.prefix(5).enumerated() {
                 let since=t-Float(j)*0.25
                 if since>0 {circle(x.wide,0.016,l.halo*(0.9*k*exp(-since*2.4)))}
