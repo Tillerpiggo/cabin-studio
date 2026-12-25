@@ -5,8 +5,8 @@ import AudioToolbox
 import CoreMIDI
 
 func clamp<T:Comparable>(_ x:T,_ a:T,_ b:T)->T { min(b,max(a,x)) }
-let instruments = ["Confluence Rush","Sine Stack","Orrery","Clover","Starfall","Prism","Supernova","Eventide","Seismic","Helix","Lattice","Rosette","Loom","Rift","Murmur","Masque","Solids","Pop","Passage"]
-let families = ["Perspective","Waves","Orbit","Harmonics","Particles","Geometry","Metal · Particles","Metal · Water","Bass · Water","Metal · Shapes","Metal · Mirrors","Metal · Ink","Metal · Thread","Warps the stage","Metal · Swarm","Dancing masks","Metal · Ray-traced","Metal · Flat color","Metal · Tunnel"]
+let instruments = ["Confluence Rush","Sine Stack","Orrery","Clover","Starfall","Prism","Supernova","Eventide","Seismic","Helix","Lattice","Rosette","Loom","Rift","Murmur","Masque","Solids","Pop","Passage"]+stagings.map(\.name)
+let families = ["Perspective","Waves","Orbit","Harmonics","Particles","Geometry","Metal · Particles","Metal · Water","Bass · Water","Metal · Shapes","Metal · Mirrors","Metal · Ink","Metal · Thread","Warps the stage","Metal · Swarm","Dancing masks","Metal · Ray-traced","Metal · Flat color","Metal · Tunnel"]+stagings.map(\.family)
 let tones = [0x67caff,0xffa656,0x57f4c0,0xfa86b8,0xb199ff,0xffdf7a,0xe7f1ff]
 let keys = ["A","S","D"]
 struct Problem: LocalizedError {
@@ -39,6 +39,8 @@ struct Track: Codable, Equatable {
     var pan:Double?
     // A drum lane that was deleted. See Copies.swift.
     var gone:Bool?
+    // The model an Exhibit shows, by its file name in the Models folder.
+    var model:String?
     func value(_ t:Double,_ parameter:String="Height") -> Double {
         let envelope=points(parameter)
         let x=t*4

@@ -116,7 +116,8 @@ extension Scene {
         let rosette=rosettePage(time,midi,pads),loom=loomPage(time,midi,pads)
         // Pictures that mix with others stand on the night sky, and on black
         // when they are drawn alone for an effect.
-        let empty=helix==nil && lattice==nil && passage==nil && swarm==nil && solids==nil && pop==nil && rosette==nil && loom==nil
+        let sets=stagings.compactMap{s in diorama(s,time,input).map{(s,$0)}}
+        let empty=sets.isEmpty && helix==nil && lattice==nil && passage==nil && swarm==nil && solids==nil && pop==nil && rosette==nil && loom==nil
         if (lake==nil || !paths.isEmpty) && (mixed || empty),let engine=Stage.engine {
             if bare && paths.isEmpty {add("clear"){take.clear($1)}}
             else{
@@ -129,6 +130,7 @@ extension Scene {
             add("water"){engine.encode(take,lake,bursts,$0,$1)}
         }
         if let passage,let engine=TunnelEngine.shared {add("passage"){engine.encode(take,passage,$0,$1)}}
+        for (s,set) in sets where !s.front {if let engine=Backlot.engine {add(s.name){engine.encode(take,set,$0,$1)}}}
         if let helix,let engine=Helix.engine {add("helix"){engine.encode(take,helix,symmetry:false,$0,$1)}}
         if let lattice,let engine=Helix.engine {add("lattice"){engine.encode(take,lattice,symmetry:true,$0,$1)}}
         if !voices.isEmpty,let engine=Stage.engine {steps.append(("lines",true,{engine.lines(take,voices,fresh:$0==nil,$1)}))}
@@ -141,6 +143,7 @@ extension Scene {
             // Nothing sounds: the picture under it is already finished.
             if let stage,let engine=Solids.engine,stage.count>0 || steps.isEmpty {add(flat ? "pop":"solids"){engine.encode(take,stage,pop:flat,$0,$1)}}
         }
+        for (s,set) in sets where s.front {if let engine=Backlot.engine {add(s.name){engine.encode(take,set,$0,$1)}}}
         // Paper goes under the finished light-on-black picture, never over it.
         if let rosette,let engine=Rosette.engine {add("rosette"){engine.encode(take,rosette,$0,$1)}}
         if let loom,let engine=Loom.engine {add("loom"){engine.encode(take,loom,$0,$1)}}

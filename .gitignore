@@ -1,3 +1,4 @@
 build/
 Resources/arealsong_mix.mp3
 .DS_Store
+art/**/__pycache__/

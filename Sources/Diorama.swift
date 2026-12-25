@@ -1,0 +1,306 @@
+import Metal
+import simd
+
+// A small film set for models: what stands where at one moment, how it is lit
+// and where the camera is. An instrument describes it and the backlot shoots
+// it. Colors are linear light. One unit is about a meter.
+typealias V3=SIMD3<Float>
+typealias V4=SIMD4<Float>
+func light(_ hex:Int,_ k:Float=1)->V3 {
+    func one(_ v:Int)->Float {let c=Float(v&255)/255;return c<=0.04045 ? c/12.92:pow((c+0.055)/1.055,2.4)}
+    return V3(one(hex>>16),one(hex>>8),one(hex))*k
+}
+struct Prop {
+    // The rows of a matrix, then color and opacity, light, and how the shape
+    // moves: pose, sway, twist and melt.
+    var x=V4(1,0,0,0),y=V4(0,1,0,0),z=V4(0,0,1,0),tint=V4(1,1,1,1),glow=V4(0,0,0,0),move=V4(0,0,0,0)
+    // How much it is gold, glass and wire. How far light has come along its
+    // stems, how softly that ends, and how bright the head of it is.
+    var skin=V4(0,0,0,0),run=V4(9,0.1,0,0)
+    init() {}
+    init(at p:V3,size:Float=1,turn q:simd_quatf=simd_quatf(ix:0,iy:0,iz:0,r:1),tint:V4=V4(1,1,1,1),glow:V4=V4(0,0,0,0),move:V4=V4(0,0,0,0)) {
+        self.init(at:p,sizes:V3(repeating:size),turn:q,tint:tint,glow:glow,move:move)
+    }
+    init(at p:V3,sizes s:V3,turn q:simd_quatf=simd_quatf(ix:0,iy:0,iz:0,r:1),tint:V4=V4(1,1,1,1),glow:V4=V4(0,0,0,0),move:V4=V4(0,0,0,0)) {
+        let m=simd_float3x3(q),a=m.columns.0*s.x,b=m.columns.1*s.y,c=m.columns.2*s.z
+        x=V4(a.x,b.x,c.x,p.x);y=V4(a.y,b.y,c.y,p.y);z=V4(a.z,b.z,c.z,p.z)
+        self.tint=tint;self.glow=glow;self.move=move
+    }
+}
+func spin(_ a:Float,_ axis:V3=V3(0,1,0))->simd_quatf {simd_quatf(angle:a,axis:simd_normalize(axis))}
+
+struct Diorama {
+    struct Set {
+        // How a model is drawn: as it is, in pieces that fly apart, or as glass.
+        enum Style:Int {case whole,broken,glass}
+        var model:Model,props:[Prop],style:Style = .whole,shadow=true
+    }
+    // Lights that glow in reflections and light everything softly.
+    struct Card {var way:V3,up=V3(0,1,0),half=SIMD2<Float>(0.5,0.5),color:V3,soft:Float=0.15}
+    struct Lamp {var at:V3,reach:Float=4,color:V3,size:Float=0.05}
+    enum Glint:Float {case glow,disc,star}
+
+    var eye=V3(0,1.2,5),aim=V3(0,0.6,0),lean:Float=0,angle:Float=36,far:Float=400
+    var beat:Float=0,seconds:Float=0,exposure:Float=1
+    // A world of its own fills the picture. Without one the models stand in
+    // front of whatever the other instruments drew.
+    var world=true
+    var key=simd_normalize(V3(0.5,0.8,0.4)),sun=V3(2.6,2.5,2.3),softness:Float=0.12,dark:Float=1
+    // The part of the world that catches shadows.
+    var middle=V3.zero,reach:Float=4
+    var top=V3(0.10,0.13,0.20),horizon=V3(0.05,0.06,0.09),bottom=V3(0.02,0.02,0.03)
+    var haze=V3(0.05,0.06,0.09),thick:Float=0,clear:Float=0,settle:Float=0
+    var floor:Float?=nil,ground=V3(0.02,0.02,0.025),groundRough:Float=0.35,mirror:Float=0.6,ripple:Float=0,edge:Float=1000
+    var focus:Float=5,aperture:Float=0,bloom:Float=1,vignette:Float=0.25,grain:Float=0.4,corners:Float=0.8
+    var cards=[Card](),lamps=[Lamp](),sets=[Set](),sparks=[V4](),beams=[V4]()
+    // The sky at night: how many stars and how they twinkle, clouds of dust,
+    // curtains of light in two colors, and a moon.
+    struct Moon {var way:V3,size:Float,color:V3,halo:Float=1}
+    var stars:Float=0,twinkle:Float=0,dust:Float=0,aurora:Float=0,wave:Float=0,low=V3(0.1,1,0.5),high=V3(0.5,0.2,1),moon:Moon?
+    var wire=V3(0.4,0.8,1)
+    // How far the water has moved, and rings on it: place, spread and height.
+    var drift=SIMD2<Float>(0,0),rings=[V4]()
+
+    mutating func add(_ name:String,_ props:[Prop],_ style:Set.Style = .whole,shadow:Bool=true) {
+        if !props.isEmpty,let m=Models.find(name) {sets.append(Set(model:m,props:props,style:style,shadow:shadow))}
+    }
+    // A ring on the water, some beats after something touched it.
+    mutating func ring(_ x:Float,_ z:Float,_ age:Float,_ height:Float,speed:Float=0.55,fade:Float=1.4) {
+        let h=height*exp(-age/fade)*smooth(0,0.08,age)
+        if age>=0,h>0.004 {rings.append(V4(x,z,speed*age,h))}
+    }
+    mutating func spark(_ at:V3,_ size:Float,_ color:V3,_ kind:Glint = .glow) {sparks+=[V4(at,size),V4(color,kind.rawValue)]}
+    // A line of light. It fades towards `b` by `fade`.
+    mutating func beam(_ a:V3,_ b:V3,_ ra:Float,_ rb:Float,_ color:V3,fade:Float=0) {beams+=[V4(a,ra),V4(b,rb),V4(color,fade)]}
+}
+
+extension simd_float4x4 {
+    static func looking(_ eye:V3,_ aim:V3,_ lean:Float)->simd_float4x4 {
+        let z=simd_normalize(eye-aim),flat=abs(z.y)>0.999 ? V3(0,0,-1):V3(0,1,0),a=simd_normalize(simd_cross(flat,z)),b=simd_cross(z,a)
+        let x=a*cos(lean)+b*sin(lean),y=b*cos(lean)-a*sin(lean)
+        return simd_float4x4(V4(x.x,y.x,z.x,0),V4(x.y,y.y,z.y,0),V4(x.z,y.z,z.z,0),V4(-simd_dot(x,eye),-simd_dot(y,eye),-simd_dot(z,eye),1))
+    }
+    // Near things are 1 deep and far ones 0, which keeps distant depth exact.
+    static func lens(_ degrees:Float,_ near:Float,_ far:Float)->simd_float4x4 {
+        let f=1/tan(degrees*Float.pi/360),a=near/(far-near)
+        return simd_float4x4(V4(f,0,0,0),V4(0,f,0,0),V4(0,0,a,-1),V4(0,0,far*a,0))
+    }
+}
+
+final class Backlot {
+    static let engine:Backlot? = {
+        do{return try Backlot()}catch{print("Model shader error",error);return nil}
+    }()
+    private let gpu:Gpu
+    private let whole:[MTLRenderPipelineState],glass:[MTLRenderPipelineState],shade:[MTLRenderPipelineState]
+    private let sky:MTLRenderPipelineState,floor:MTLRenderPipelineState,spark:MTLRenderPipelineState,beam:MTLRenderPipelineState
+    // The same without multisampling, for the picture in the floor.
+    private let wholeBelow:[MTLRenderPipelineState],glassBelow:[MTLRenderPipelineState],skyBelow:MTLRenderPipelineState,sparkBelow:MTLRenderPipelineState,beamBelow:MTLRenderPipelineState
+    private let hull:MTLRenderPipelineState,hullBelow:MTLRenderPipelineState
+    private let near:MTLDepthStencilState,look:MTLDepthStencilState,any:MTLDepthStencilState
+    private let down:MTLComputePipelineState,up:MTLComputePipelineState,occlude:MTLComputePipelineState,soften:MTLComputePipelineState,defocus:MTLComputePipelineState,develop:MTLComputePipelineState
+    private let bright:MTLTexture
+    static let shadows=2048
+    init() throws {
+        guard let gpu=Gpu.shared else{throw Problem("Missing Metal support")}
+        self.gpu=gpu
+        let lib=try gpu.library("Props")
+        func pass(_ v:String,_ f:String?,_ samples:Int,add:Bool=false,over:Bool=false,color:Bool=true)throws->MTLRenderPipelineState {
+            let d=MTLRenderPipelineDescriptor()
+            d.vertexFunction=lib.makeFunction(name:v);d.fragmentFunction=f.flatMap{lib.makeFunction(name:$0)};d.rasterSampleCount=samples
+            d.depthAttachmentPixelFormat = .depth32Float
+            if f != nil || !color {
+                let a=d.colorAttachments[0]!,b=d.colorAttachments[1]!
+                a.pixelFormat = .rgba16Float;b.pixelFormat = .rg16Float
+                if !color {a.writeMask=[];b.writeMask=[]}
+                if add || over {
+                    a.isBlendingEnabled=true;a.sourceRGBBlendFactor = .one;a.destinationRGBBlendFactor=add ? .one:.oneMinusSourceAlpha
+                    a.sourceAlphaBlendFactor = .one;a.destinationAlphaBlendFactor=add ? .one:.oneMinusSourceAlpha
+                    b.writeMask=[]
+                }
+            }
+            return try gpu.device.makeRenderPipelineState(descriptor:d)
+        }
+        let shapes=["propCorner","brokenCorner","propCorner"],flat=["propShade","brokenShade"]
+        whole=try shapes.map{try pass($0,"propSurface",4)};glass=try shapes.map{try pass($0,"propSurface",4,over:true)}
+        wholeBelow=try shapes.map{try pass($0,"propSurface",1)};glassBelow=try shapes.map{try pass($0,"propSurface",1,over:true)}
+        shade=try flat.map{try pass($0,nil,1)}
+        sky=try pass("wholeFrame","backdrop",4);skyBelow=try pass("wholeFrame","backdrop",1);floor=try pass("floorCorner","floorSurface",4,over:true)
+        spark=try pass("sparkCorner","sparkLight",4,add:true);sparkBelow=try pass("sparkCorner","sparkLight",1,add:true)
+        hull=try pass("propCorner",nil,4,color:false);hullBelow=try pass("propCorner",nil,1,color:false)
+        beam=try pass("beamCorner","beamLight",4,add:true);beamBelow=try pass("beamCorner","beamLight",1,add:true)
+        func depth(_ compare:MTLCompareFunction,_ write:Bool)->MTLDepthStencilState {
+            let d=MTLDepthStencilDescriptor();d.depthCompareFunction=compare;d.isDepthWriteEnabled=write
+            return gpu.device.makeDepthStencilState(descriptor:d)!
+        }
+        near=depth(.greater,true);look=depth(.greaterEqual,false);any=depth(.always,false)
+        func kernel(_ name:String)throws->MTLComputePipelineState {try gpu.device.makeComputePipelineState(function:lib.makeFunction(name:name)!)}
+        down=try kernel("bloomDown");up=try kernel("bloomUp");occlude=try kernel("occlude");soften=try kernel("soften");defocus=try kernel("defocus");develop=try kernel("develop")
+        let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.r8Unorm,width:1,height:1,mipmapped:false)
+        bright=gpu.device.makeTexture(descriptor:d)!
+        bright.replace(region:MTLRegionMake2D(0,0,1,1),mipmapLevel:0,withBytes:[UInt8(255)],bytesPerRow:1)
+    }
+    private func rows(_ s:Diorama,_ view:simd_float4x4,_ project:simd_float4x4,_ shade:simd_float4x4,_ eye:V3,_ n:Int,below:Bool)->[V4] {
+        var out=[view,project,shade].flatMap{[$0.columns.0,$0.columns.1,$0.columns.2,$0.columns.3]}
+        let cards=s.cards.prefix(8),lamps=s.lamps.sorted{simd_length_squared($0.color)*$0.reach>simd_length_squared($1.color)*$1.reach}.prefix(24)
+        out+=[V4(eye,Float(n)),V4(s.beat,s.seconds,s.exposure,s.world ? 1:0),V4(s.key,s.softness),V4(s.sun,s.dark),V4(s.top,0),V4(s.horizon,0),V4(s.bottom,0),
+              V4(s.haze,s.thick),V4(s.clear,s.settle,s.floor ?? -1000,below ? 1:0),V4(s.ground,s.groundRough),V4(s.mirror,s.ripple,s.edge,0),
+              V4(s.focus,s.aperture,s.bloom,s.vignette),V4(Float(cards.count),Float(lamps.count),s.grain,s.corners)]
+        let rings=s.rings.sorted{$0.w>$1.w}.prefix(16)
+        out+=[V4(s.stars,s.twinkle,s.dust,Float(rings.count)),V4(s.low,s.aurora),V4(s.high,s.wave),V4(s.moon.map{simd_normalize($0.way)} ?? .zero,s.moon?.size ?? 0),V4(s.moon?.color ?? .zero,s.moon?.halo ?? 0),
+              V4(s.wire,0),V4(s.drift.x,s.drift.y,0,0)]
+        out+=rings+[V4](repeating:.zero,count:16-rings.count)
+        for c in cards {let w=simd_normalize(c.way),side=simd_normalize(simd_cross(c.up,w)),u=simd_cross(w,side);out+=[V4(w,c.half.x),V4(u,c.half.y),V4(c.color,c.soft)]}
+        out+=[V4](repeating:.zero,count:3*(8-cards.count))
+        for l in lamps {out+=[V4(l.at,l.reach),V4(l.color,l.size)]}
+        return out+[V4](repeating:.zero,count:2*(24-lamps.count))
+    }
+    func encode(_ take:Take,_ s:Diorama,_ base:MTLTexture?,_ out:MTLTexture) {
+        let n=out.width
+        var s=s
+        if base != nil {s.world=false}
+        let view=simd_float4x4.looking(s.eye,s.aim,s.lean),project=simd_float4x4.lens(s.angle,0.05,s.far)
+        // The key light looks at a ball around the middle of the scene.
+        let r=s.reach,z=s.key,a=simd_normalize(simd_cross(abs(z.y)>0.99 ? V3(0,0,1):V3(0,1,0),z)),b=simd_cross(z,a),texel=2*r/Float(Backlot.shadows)
+        func snapped(_ v:Float)->Float {(v/texel).rounded()*texel}
+        let c=V3(snapped(simd_dot(s.middle,a)),snapped(simd_dot(s.middle,b)),simd_dot(s.middle,z)),deep=r*2.2
+        let shadow=simd_float4x4(V4(a.x/r,b.x/r,z.x/(2*deep),0),V4(a.y/r,b.y/r,z.y/(2*deep),0),V4(a.z/r,b.z/r,z.z/(2*deep),0),V4(-c.x/r,-c.y/r,0.5-c.z/(2*deep),1))
+        let sets=s.sets.map{set in (set,take.store(set.props))}
+        let sparks=s.sparks.isEmpty ? nil:take.store(s.sparks),beams=s.beams.isEmpty ? nil:take.store(s.beams)
+
+        // What the key light sees.
+        let shades=s.dark>0 && !sets.isEmpty
+        let map=take.light(shades ? Backlot.shadows:1,.ink,.depth32Float)
+        let world=rows(s,view,project,shadow,s.eye,n,below:false)
+        func corners(_ pass:MTLRenderCommandEncoder,_ set:Diorama.Set,_ store:(MTLBuffer,Int)) {
+            pass.setVertexBuffer(set.model.corners,offset:0,index:0);pass.setVertexBuffer(store.0,offset:store.1,index:1)
+            pass.setVertexBytes(set.model.shape,length:48,index:3);pass.setVertexBuffer(set.model.materials,offset:0,index:4)
+            pass.setVertexBuffer(set.model.motion ?? set.model.corners,offset:0,index:5)
+            if set.style == .broken {pass.setVertexBuffer(set.model.faces,offset:0,index:6)}
+        }
+        func draw(_ pass:MTLRenderCommandEncoder,_ set:Diorama.Set,_ start:Int,_ count:Int) {
+            if set.style == .broken {pass.drawPrimitives(type:.triangle,vertexStart:start,vertexCount:count,instanceCount:set.props.count);return}
+            pass.drawIndexedPrimitives(type:.triangle,indexCount:count,indexType:.uint32,indexBuffer:set.model.faces,indexBufferOffset:start*4,instanceCount:set.props.count)
+        }
+        do {
+            let d=MTLRenderPassDescriptor()
+            d.depthAttachment.texture=map;d.depthAttachment.loadAction = .clear;d.depthAttachment.clearDepth=0;d.depthAttachment.storeAction = .store
+            let pass=take.cmd.makeRenderCommandEncoder(descriptor:d)!
+            if shades {
+                pass.setDepthStencilState(near);pass.setDepthBias(-2,slopeScale:-1.5,clamp:-0.01);pass.setDepthClipMode(.clamp)
+                world.withUnsafeBytes{pass.setVertexBytes($0.baseAddress!,length:$0.count,index:2)}
+                for (set,store) in sets where set.shadow && set.style != .glass {
+                    pass.setRenderPipelineState(shade[set.style == .broken ? 1:0]);corners(pass,set,store)
+                    for run in set.model.solid {draw(pass,set,run.start,run.count)}
+                }
+            }
+            pass.endEncoding()
+        }
+        func shoot(_ pass:MTLRenderCommandEncoder,_ world:[V4],below:Bool) {
+            world.withUnsafeBytes{pass.setVertexBytes($0.baseAddress!,length:$0.count,index:2);pass.setFragmentBytes($0.baseAddress!,length:$0.count,index:2)}
+            // Seen in a mirror, everything turns the other way.
+            pass.setFrontFacing(below ? .clockwise:.counterClockwise);pass.setCullMode(.none)
+            pass.setFragmentTexture(map,index:0)
+            if s.world {
+                pass.setRenderPipelineState(below ? skyBelow:sky);pass.setDepthStencilState(any);pass.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:3)
+            }
+            func models(_ clear:Bool) {
+                for (set,store) in sets {
+                    // Glass is drawn once its nearest surface is known, so that
+                    // only that one shows.
+                    let glassy=set.style == .glass
+                    let runs=glassy ? (clear ? set.model.head.parts:[]):clear ? set.model.clear:set.model.solid
+                    if runs.isEmpty {continue}
+                    if glassy {
+                        pass.setRenderPipelineState(below ? hullBelow:hull);pass.setDepthStencilState(near);corners(pass,set,store)
+                        for run in runs {draw(pass,set,run.start,run.count)}
+                    }
+                    pass.setRenderPipelineState((clear ? (below ? glassBelow:glass):(below ? wholeBelow:whole))[set.style.rawValue])
+                    pass.setDepthStencilState(clear ? look:near)
+                    corners(pass,set,store);pass.setFragmentBuffer(set.model.materials,offset:0,index:4)
+                    var i=0
+                    while i<runs.count {
+                        // Runs without pictures of their own are drawn together.
+                        func maps(_ r:ModelHead.Run)->[Int] {set.model.head.materials[r.material].maps}
+                        var last=i
+                        let own=maps(runs[i])
+                        while last+1<runs.count && maps(runs[last+1])==own && runs[last+1].start==runs[last].start+runs[last].count {last+=1}
+                        for (k,m) in own.enumerated() {pass.setFragmentTexture(set.model.pictures.indices.contains(m) ? set.model.pictures[m]:take.blank,index:1+k)}
+                        draw(pass,set,runs[i].start,runs[last].start+runs[last].count-runs[i].start)
+                        i=last+1
+                    }
+                }
+            }
+            models(false)
+            if !below,s.floor != nil {
+                pass.setRenderPipelineState(floor);pass.setDepthStencilState(near);pass.setFragmentTexture(mirror ?? take.blank,index:1)
+                pass.drawPrimitives(type:.triangleStrip,vertexStart:0,vertexCount:4)
+            }
+            models(true)
+            pass.setDepthStencilState(look)
+            for (list,state,size) in [(beams,below ? beamBelow:beam,3),(sparks,below ? sparkBelow:spark,2)] {
+                guard let (buffer,at)=list else{continue}
+                pass.setRenderPipelineState(state);pass.setVertexBuffer(buffer,offset:at,index:0)
+                pass.drawPrimitives(type:.triangleStrip,vertexStart:0,vertexCount:4,instanceCount:(size==3 ? s.beams.count:s.sparks.count)/size)
+            }
+        }
+        // The world upside down, for the floor to reflect.
+        var mirror:MTLTexture?
+        if let level=s.floor,s.mirror>0 {
+            let m=take.light(max(8,n/2),.mips),deep=take.light(m.width,.passing,.rg16Float),depth=take.light(m.width,.passing,.depth32Float)
+            var flip=matrix_identity_float4x4;flip.columns.1.y = -1;flip.columns.3.y=2*level
+            let d=MTLRenderPassDescriptor()
+            d.colorAttachments[0].texture=m;d.colorAttachments[0].loadAction = .clear;d.colorAttachments[0].storeAction = .store
+            d.colorAttachments[1].texture=deep;d.colorAttachments[1].loadAction = .clear;d.colorAttachments[1].storeAction = .dontCare
+            d.depthAttachment.texture=depth;d.depthAttachment.loadAction = .clear;d.depthAttachment.clearDepth=0;d.depthAttachment.storeAction = .dontCare
+            let pass=take.cmd.makeRenderCommandEncoder(descriptor:d)!
+            shoot(pass,rows(s,view*flip,project,shadow,V3(s.eye.x,2*level-s.eye.y,s.eye.z),m.width,below:true),below:true)
+            pass.endEncoding();take.mips(m);take.done(deep,depth);mirror=m
+        }
+        let scene=take.light(n),far=take.light(n,.plain,.rg16Float)
+        do {
+            let color=take.light(n,.samples),deep=take.light(n,.samples,.rg16Float),depth=take.light(n,.samples,.depth32Float),d=MTLRenderPassDescriptor()
+            for (i,(t,to)) in [(color,scene),(deep,far)].enumerated() {
+                let a=d.colorAttachments[i]!
+                a.texture=t;a.resolveTexture=to;a.loadAction = .clear;a.storeAction = .multisampleResolve
+                a.clearColor=i==0 ? MTLClearColorMake(0,0,0,0):MTLClearColorMake(1000,0,0,0)
+            }
+            d.depthAttachment.texture=depth;d.depthAttachment.loadAction = .clear;d.depthAttachment.clearDepth=0;d.depthAttachment.storeAction = .dontCare
+            let pass=take.cmd.makeRenderCommandEncoder(descriptor:d)!
+            shoot(pass,world,below:false);pass.endEncoding();take.done(color,deep,depth)
+        }
+        take.done(map)
+        if let mirror {take.done(mirror)}
+
+        // The darkroom: corners, focus, glow, film.
+        let half=max(8,n/2),scale=project.columns.0.x*0.5
+        var open=bright,soft=take.blank
+        if s.corners>0 {
+            let raw=take.light(half,.plain,.r8Unorm),fine=take.light(half,.plain,.r8Unorm)
+            take.compute(occlude,[raw,far],[V4(scale,0.45,0,0)]);take.compute(soften,[fine,raw,far]);take.done(raw);open=fine
+        }
+        if s.aperture>0 {
+            let wide=take.light(half);soft=take.light(half)
+            take.compute(down,[wide,scene],[V4(0,0,0,0)])
+            take.compute(defocus,[soft,wide,far],[V4(s.aperture*scale/s.focus,s.focus,0.028,0)]);take.done(wide)
+        }
+        var chain=[scene],size=n
+        while size>12 && chain.count<8 {
+            size/=2
+            let next=take.light(max(4,size))
+            take.compute(down,[next,chain.last!],[V4(chain.count==1 ? 1:0,0,0,0)]);chain.append(next)
+        }
+        var glow=chain.last!
+        for i in stride(from:chain.count-2,to:0,by:-1) {
+            let next=take.light(chain[i].width)
+            take.compute(up,[next,chain[i],glow],[V4(0.62,0,0,0)]);take.done(glow);glow=next
+        }
+        take.compute(develop,[out,scene,far,glow,open,soft,base ?? take.blank]){pass in
+            world.withUnsafeBytes{pass.setBytes($0.baseAddress!,length:$0.count,index:0)}
+        }
+        for t in chain.dropFirst() {take.done(t)}
+        take.done(glow,scene,far)
+        if open !== bright {take.done(open)}
+        if soft !== take.blank {take.done(soft)}
+    }
+}
