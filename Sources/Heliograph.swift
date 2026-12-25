@@ -561,7 +561,7 @@ private struct Rig {
     // The strongest light in the room draws the edges of their coats, never two at once.
     mutating func people() {
         let shape=own.reduce(0,+)/Float(own.count),lines=max(cups.max()!,firing.max()!*0.4)
-        let some=[l.halo*(0.045*shape),l.air*(0.022*lines),heart*0.022].max{simd_reduce_max($0)<simd_reduce_max($1)}!
+        let some=[l.pearl*(0.026*shape),l.beam*(0.014*lines),heart*0.020].max{simd_reduce_max($0)<simd_reduce_max($1)}!
         let calm=simd_reduce_max(l.rest)*0.012,bright=simd_reduce_max(some),edge=bright>calm ? some:l.rest*0.012,cloth=blend(pure*0.8,some*(0.8/max(1e-5,bright)),smooth(calm,calm*3,bright))
         s.add("helioguest",[(V3(-2.5,0,-6.4),Float(1),Float(0.90)),(V3(-1.9,0,-6.7),0.94,1.12)].map{at,size,way in
             var q=Prop(at:at,size:size,turn:spin(Float.pi*way),tint:V4(cloth,1));q.glow=V4(edge,1);q.run.w=0.8;return q
