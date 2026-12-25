@@ -128,7 +128,8 @@ kind in order, and each morph leaves from wherever the last had got to. Written
 notes land or start, and pads always start. The editor keeps pads that were
 played as grips, because a choice outlives the press. A loop covers a whole,
 even number of hoops, so its ends meet. Edges get two extra rays and the rest
-keep one. Run --passage-check with --logic, --looks, --smooth, --stills or
+keep one. The threads of a tile share those few pixels out, so none waits for
+another. Run --passage-check with --logic, --looks, --smooth, --stills or
 --speed for one part. --looks writes a sheet of all 64 to build/PassageLooks.png.
 
 Models come from Blender. art/models holds the scripts that build them and the
@@ -502,7 +503,8 @@ and a standalone render benchmark. --test also writes the full demo MP4.
 Tide.swift and Resources/Tide.metal share the Metal queue, noise volume and
 HDR surfaces with Supernova. Relief and ridges cache the static terrain per
 resolution. The sky pass lights it, optionally sampling Nova’s linear spark
-and dust buffers behind the ridge. When a bass plays, `rise` first works out
+and dust buffers behind the ridge. Several lakes in one picture share a sky
+where theirs would look the same. When a bass plays, `rise` first works out
 the height and slope of its waves for what the camera sees, and the rays of the
 lake read that. Lake evaluates ripples, impacts and Fresnel reflection. A
 separate additive spray pass precedes MPS bloom and filmic

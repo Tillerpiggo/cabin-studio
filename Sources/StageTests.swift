@@ -154,7 +154,7 @@ private func livePair(_ e:Editor,_ open:(Project,Double,Int?)->Void,_ need:(Bool
     let b=(e.display.frames-a.0,e.duo.frames-a.1)
     print("In one second of Glass Garden:",b.0,"finished frames,",b.1,"of the track alone")
     try need(b.0>4 && b.1>0 && b.1<=b.0+2,"both pictures must play")
-    e.stop()
+    e.stop();try settle("stopped")
     // Hidden, it costs nothing. The switch is remembered.
     let store=Duo.store;Duo.store=UserDefaults(suiteName:"studio.cabin.tests")!;defer{Duo.store=store}
     let one=e.stageRect
