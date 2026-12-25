@@ -105,6 +105,14 @@ struct Diorama {
     mutating func spark(_ at:V3,_ size:Float,_ color:V3,_ kind:Glint = .glow) {sparks+=[V4(at,size),V4(color,kind.rawValue)]}
     // A line of light. It fades towards `b` by `fade`.
     mutating func beam(_ a:V3,_ b:V3,_ ra:Float,_ rb:Float,_ color:V3,fade:Float=0) {beams+=[V4(a,ra),V4(b,rb),V4(color,fade)]}
+    // A circle of light that lies flat.
+    mutating func circle(_ at:V3,_ r:Float,_ width:Float,_ color:V3,_ pieces:Int=48) {
+        var last=at+V3(r,0,0)
+        for i in 1...pieces {
+            let a=Float(i)/Float(pieces)*Float(tau),next=at+V3(cos(a)*r,0,sin(a)*r)
+            beam(last,next,width,width,color);last=next
+        }
+    }
 }
 
 extension simd_float4x4 {
