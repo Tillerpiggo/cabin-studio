@@ -37,17 +37,29 @@ extension Diorama {
         func sway(_ x:Float,_ z:Float)->Float {0.07*sin(c.turn(8)+x*1.3+z)+0.035*sin(c.turn(5,0.3)+x*2.9)}
         let gust=c.hit(4,1.2)*0.35+c.hold(8,rise:0.3)*0.05
 
-        // Where we stand: close to the water, on a slow crane.
-        let kick=c.any(0.22),far=blend(0.55,1.0,clamp(c.spread,0,1.5))
-        let rise=c.hold(9,rise:1.7,fall:4.5),dawn=c.hold(9,rise:0.9,fall:3)*shine,crane=c.turn(64)
-        s.eye=V3(0.85*sin(crane),0.74+0.30*sin(crane+1.1),(5.0-0.35*cos(crane*2))*far-0.06*kick)
-        s.aim=V3(0.10*sin(crane),0.28+0.80*far+0.16*rise,0);s.angle=41
+        // Where we stand: close to the water, on a slow crane. The camera leans
+        // over to whoever is playing, and looks sharply at them.
+        let kick=c.any(0.22),far=blend(0.55,1.0,clamp(c.spread,0,1.5)),crane=c.turn(64)
+        let rise=c.hold(9,rise:1.9,fall:3.2),dawn=c.hold(9,rise:0.9,fall:3)*shine
+        var lean=V3.zero,look=V3.zero,sharp=V3(0,0.4,-0.1)*0.35,all:Float=0.35
+        for (pad,eye,aim,at) in [(0,V3(0.45,0.10,-1.0),V3(0.55,0.10,0),V3(1.2,1.2,-0.9)),(1,V3(-0.25,-0.22,-1.5),V3(-0.10,-0.42,0),V3(-0.6,0.6,-0.7)),
+                                 (2,V3(-0.95,-0.20,-1.7),V3(-0.95,-0.38,0),V3(-1.6,0.8,-0.6)),(3,V3(0.05,-0.20,-1.75),V3(0.05,-0.80,0),V3(0.1,0.2,1.18)),
+                                 (4,V3(-0.60,-0.10,-0.7),V3(-0.75,0.05,0),V3(-2.2,1.2,-1.1)),(5,V3(0.10,-0.35,-0.9),V3(0,0.62,0),V3(0,2,-1)),
+                                 (6,V3(0.10,0,0),V3(0,0.45,0),V3(0,2.2,-3)),(7,V3(0,0.10,-0.6),V3(0,-0.12,0),V3(0,0.7,0)),(8,V3(-0.10,0.55,0.2),V3(0,-0.32,0),V3(0,0,1)),
+                                 (9,V3(0,0.05,0.35),V3(0.12,0.38,0),V3(0.8,3,-9)),(10,V3(0,-0.15,0.3),V3(0,0.75,0),V3(0,2,-3)),(11,V3(0.15,0,-0.3),V3(0,0.15,0),V3(0,0.8,0))] {
+            let w=c.hold(pad,rise:1.1,fall:2.0)
+            lean+=eye*w;look+=aim*w;sharp+=at*w;all+=w
+        }
+        // Several at once pull it in different directions.
+        lean/=max(1,all-0.35);look/=max(1,all-0.35)
+        s.eye=V3(0.70*sin(crane),0.74+0.26*sin(crane+1.1),(5.0-0.35*cos(crane*2))*far-0.06*kick)+lean
+        s.aim=V3(0.10*sin(crane),0.28+0.80*far,0)+look;s.angle=41
         s.lean=0.014*sin(c.turn(40,0.1))
-        s.focus=simd_length(s.eye-V3(0,0.4,-0.1));s.aperture=0.012
+        s.focus=simd_length(s.eye-sharp/all);s.aperture=0.013
         s.beat=Float(c.beat);s.seconds=Float(c.beat*60/c.tempo)
-        // The moon stands half in the water. A note lifts it, and its light
-        // comes over the garden from behind.
-        let moon=V3(1.55-0.75*rise,0.55+4.0*rise,-13),size:Float=1.55
+        // The moon is under the water. A note lifts it out, and its light comes
+        // over the garden from behind.
+        let moon=V3(1.45-0.65*rise,-2.0+6.4*rise,-13),size:Float=1.55
         let from=simd_normalize(moon+V3(0.6,2.2,3))
         s.key=c.look==2 ? simd_normalize(V3(0.55,0.62,-0.52)):from
         s.sun=m.key*(0.22+3.6*dawn);s.glare=c.look==2 ? 0.6:0.05;s.softness=0.09;s.middle=V3(0,0.4,0);s.reach=4.2
@@ -65,8 +77,8 @@ extension Diorama {
             var p=Prop(at:moon,size:size,turn:spin(c.turn(128)))
             p.tint=V4(m.top*2+V3(0.03,0.03,0.04),1)
             s.add("moon",[p],shadow:false)
-            // The rim of the sun: a crescent at rest, all of it when it is up.
-            // It stands right behind the moon from where we are.
+            // The sun stands right behind it from where we are, and only its rim
+            // shows: a crescent at first, all of it once it is up.
             let glow=m.moon*(0.10+1.15*dawn),ray=simd_normalize(moon-s.eye),back=moon+ray*1.6,grown=size*(1+1.6/simd_length(moon-s.eye))
             s.spark(back+V3(-0.05,0.06,0)*(1-rise),grown*(1.018+0.012*dawn),m.moon*(0.8+5*dawn),.disc)
             s.spark(back+ray*0.1,size*(1.20+0.10*dawn),glow*0.9);s.spark(back+ray*0.2,size*(2.0+0.9*dawn),glow*0.22)
@@ -76,7 +88,7 @@ extension Diorama {
                 let way=V3(cos(a),sin(a),0),root=back
                 s.beam(root+way*size*0.97,root+way*long*(0.75+0.45*dawn),0.10,0.03,m.moon*(0.34*dawn),fade:2.4)
             }
-            // At rest the ring lies on the water around it.
+            // The ring lies in the water in pieces.
             let since=Float(c.of(9).last?.age ?? 0),down=spin(-1.50,V3(1,0,0)),tilt=spin(0.42,V3(1,0,0))*spin(-0.30,V3(0,1,0))
             var pieces=[Prop]()
             for k in 0..<3 {
@@ -86,7 +98,7 @@ extension Diorama {
                     // One after the other they stand up and close the gaps.
                     let own=c.hold(9,rise:1.1,fall:2.2,late:Double(0.12*Float(k)+0.5*l[0])),loose=1-own
                     let plane=simd_slerp(down,tilt,own),body=plane*spin(-a,V3(0,0,1))*spin(loose*(0.10*sin(c.turn(12)+l[1]*6)+0.5*(l[2]-0.5)*4*own),V3(1,0,0))
-                    let middle=blend(V3(moon.x,0.10+0.05*sin(c.turn(16)+l[3]*6),moon.z),moon,own)
+                    let middle=blend(V3(moon.x,-0.45,moon.z),moon,own)
                     // The model turns around the middle of its ring.
                     let out=body.act(V3(0,r*(1+0.10*loose*(0.4+l[4])),0))
                     var x=Prop(at:middle+out-body.act(V3(0,r,0)),size:r,turn:body)
@@ -116,12 +128,14 @@ extension Diorama {
         s.add("reeds",[(V3(-2.45,-0.05,-1.1),1.0,0.3),(V3(2.55,-0.05,-1.5),1.1,1.7),(V3(2.05,-0.10,2.1),0.95,3.0),(V3(-1.95,-0.12,2.3),0.80,4.4),(V3(-0.75,-0.05,-3.6),1.0,5.2),(V3(1.2,-0.05,-4.2),1.15,0.9)].enumerated().map{i,r in
             var p=Prop(at:r.0,size:Float(r.1),turn:spin(Float(r.2)))
             p.move.y=sway(r.0.x,r.0.z)*1.5+gust*(1.1+0.5*Played.luck(Double(i)));p.glow=V4(m.reed*3.2*seed,0.08+0.95*seed)
+            // Light shoots up from the roots and sets the seeds alight.
+            if let n=c.of(4).last {let a=Float(max(0,n.age-0.06*Double(i)));p.run=V4(a*2.6,0.06,9*exp(-a*1.3),0)}
             return p})
         for n in c.of(4) where n.after<4 {
             for i in 0..<34 {
                 let l=(0..<5).map{Played.luck(n.start*3.1+Double(i),$0)},age=Float(n.age),root=[V3(-2.45,1.2,-1.1),V3(2.55,1.3,-1.5),V3(-0.75,1.2,-3.6),V3(2.05,1.0,2.1)][i%4]
-                let go=age*(0.35+0.5*l[0]),up=root+V3((l[1]-0.5)*0.3+go*(0.8+0.5*sin(age*2+l[2]*6)),(l[3]-0.5)*0.5+0.30*go*(0.4+l[4])+0.06*sin(age*5+l[0]*9),(l[2]-0.5)*0.3+0.25*go)
-                s.spark(up,0.014+0.012*l[4],m.reed*3.2*n.v*shine*smooth(0,0.05,age)*exp(-age*0.75))
+                let go=max(0,age-0.35)*(0.35+0.5*l[0]),up=root+V3((l[1]-0.5)*0.3+go*(0.8+0.5*sin(age*2+l[2]*6)),(l[3]-0.5)*0.5+0.30*go*(0.4+l[4])+0.06*sin(age*5+l[0]*9),(l[2]-0.5)*0.3+0.25*go)
+                s.spark(up,0.014+0.012*l[4],m.reed*3.2*n.v*shine*smooth(0.35,0.42,age)*exp(-max(0,age-0.35)*0.75))
             }
         }
 
@@ -176,8 +190,10 @@ extension Diorama {
 
         // The lotus opens on the water in front, with gold inside.
         for (i,(p,size,turn)) in [(V3(0.10,0.015,1.18),Float(0.60),Float(0.2)),(V3(-0.93,0.010,0.78),0.36,1.4),(V3(1.03,0.010,0.38),0.30,2.8)].enumerated() {
-            let late=Double(i)*0.12,open=min(1,c.hold(3,rise:0.35,fall:3,late:late)*(0.55+0.5*grow)),on=c.hold(3,rise:0.04,fall:2.4,late:late)*shine
-            var q=Prop(at:p+V3(0,0.006*sin(c.turn(6)+Float(i)*2),0),size:size*(0.82+0.58*open),turn:spin(turn+0.05*sin(c.turn(16)+Float(i))))
+            // It keeps opening for as long as the note lasts, and folds after it.
+            let late=Double(i)*0.12,quick=c.hold(3,rise:0.5,fall:2.0,late:late),slow=c.hold(3,rise:3.0,fall:1.6,late:late)
+            let open=min(1,(0.52*quick+0.48*slow)*(0.55+0.5*grow)),on=c.hold(3,rise:0.04,fall:2.0,late:late)*shine
+            var q=Prop(at:p+V3(0,0.006*sin(c.turn(6)+Float(i)*2),0),size:size*(0.82+0.62*open),turn:spin(turn+0.05*sin(c.turn(16)+Float(i))))
             q.move.x=0.5*(0.10+0.90*open);q.glow=V4(blend(m.lotus,V3(1,0.55,0.35),0.25)*0.55*on,0.07+1.5*on)
             s.add("lotus",[q])
             if on>0.02 || i==0 {s.lamps.append(Lamp(at:p+V3(0,0.30*size,0.05),reach:1.9,color:blend(m.lotus,V3(1,0.58,0.18),0.75)*(0.006+0.42*on)*size*1.6,size:0.10))}
@@ -197,7 +213,8 @@ extension Diorama {
             // Every hit adds one whole squeeze, so it ends where it began.
             let extra=c.of(5).reduce(Float(0)){$0+swim($1.age-late)},rise=c.of(5).reduce(Float(0)){let a=Float(max(0,$1.age-late));return $0+$1.v*a*exp(-a*0.85)}
             let lift=0.85*grow*min(1.5,rise)*size
-            var q=Prop(at:p+V3(0.12*sin(c.turn(32,0.2)+k*2),0.10*sin(c.turn(8,0.1)+k*1.7)+lift,0.1*cos(c.turn(24)+k)),size:size*(0.86+0.26*on),turn:spin(c.turn(64)+k,V3(0,1,0))*spin(0.16*sin(c.turn(16)+k),V3(0,0,1)))
+            // They make room for the moon.
+            var q=Prop(at:p+V3((i==2 ? 0.9:-1.15)*rise+0.12*sin(c.turn(32,0.2)+k*2),0.10*sin(c.turn(8,0.1)+k*1.7)+lift,0.1*cos(c.turn(24)+k)),size:size*(0.86+0.26*on),turn:spin(c.turn(64)+k,V3(0,1,0))*spin(0.16*sin(c.turn(16)+k),V3(0,0,1)))
             q.move.x=(c.turn(8,Double(k)*0.31)/Float(tau)+extra).truncatingRemainder(dividingBy:1)
             q.glow=V4(blend(m.jelly,c.partner,i==1 ? 0.7:0.15)*(0.025+1.9*on),0.10+1.15*on);q.tint=V4(1,1,1,0.40+0.60*on)
             s.add("jelly",[q],shadow:false)
@@ -214,12 +231,13 @@ extension Diorama {
         for n in c.of(6).suffix(5) {
             let age=Float(n.age),u=age/5.5
             if u>=1 {continue}
-            // From the back on one side, low over the water, out on the other.
+            // Out of the haze on one side, banked in front of the moon so that all
+            // of it can be seen, and close by overhead on the other.
             let side:Float=n.luck()<0.5 ? -1:1,v=1-(1-u)*(1-u)*0.55-(1-u)*0.45
-            func path(_ v:Float)->V3 {V3(side*(3.4-6.6*v),1.05+2.1*pow(abs(v-0.42)*1.45,1.8)+0.25*n.luck(1),-4.6+6.6*v-0.8*v*v)}
-            let at=path(v),way=simd_normalize(path(v+0.02)-at),bank=side*(0.55-0.75*v)
+            func path(_ v:Float)->V3 {V3(side*(3.0-6.2*v)+0.25,1.45+1.35*sin(v*2.4)+0.2*(n.luck(1)-0.5),-6.6+5*v+3*v*v*v)}
+            let at=path(v),way=simd_normalize(path(v+0.02)-at),turn=(v-0.45)/0.26,bank=side*(0.20+0.95*exp(-turn*turn))
             let q0=simd_quatf(from:V3(0,0,-1),to:way)
-            var q=Prop(at:at,size:0.95*(0.8+0.25*grow),turn:q0*spin(bank,V3(0,0,1)))
+            var q=Prop(at:at,size:1.15*(0.8+0.25*grow),turn:q0*spin(bank,V3(0,0,1)))
             q.move.x=(age*0.55).truncatingRemainder(dividingBy:1);q.glow=V4(m.manta*2.8*n.v*shine*(1-smooth(0.8,1,u)),1)
             rays.append(q)
             s.lamps.append(Lamp(at:at+V3(0,-0.1,0),reach:3,color:m.manta*0.9*n.v*shine*smooth(0,0.1,u)*(1-smooth(0.75,1,u)),size:0.4))
@@ -264,32 +282,35 @@ extension Diorama {
             s.lamps.append(Lamp(at:heart,reach:3.2,color:m.fly*1.0*n.v*shine*exp(-age*0.75)*gone,size:0.3))
         }
 
-        // Rain: the first drop of every note lands exactly on it.
+        // Rain: the first drop of every note lands exactly on it, and a slanting
+        // shower follows for as long as it lasts.
         for n in c.strikes where n.pad==8 {
-            for i in 0..<16 {
-                let l=(0..<3).map{Played.luck(n.start*4.3+Double(i),$0+11)},delay=i==0 ? 0:Float(i)*0.045+0.2*l[2]
-                let x=i==0 ? (l[0]-0.5)*1.6:(l[0]-0.5)*5,z=i==0 ? 0.6+0.6*l[1]:2.0-5.0*l[1],age=Float(n.age)-delay
+            let cool=V3(0.65,0.88,1)*shine,long=Float(min(6,n.long)),many=170+Int(long*70)
+            for i in 0..<many {
+                let l=(0..<4).map{Played.luck(n.start*4.3+Double(i),$0+11)},first=i==0
+                let z=first ? 0.6+0.6*l[1]:2.3-8.5*l[1]*l[1],x=first ? (l[0]-0.5)*1.6:(l[0]-0.5)*(2.2+0.95*(4.6-z))
+                let age=Float(n.age)-(first ? 0:Float(i)/Float(many)*(long+0.45)+0.10*l[2])
                 if age<0 {
-                    let y = -age*6.5
-                    if y<4.4 {s.beam(V3(x,y,z),V3(x,y+0.46,z),0.0052,0.0024,blend(m.moon,V3(0.75,0.9,1),0.75)*(2.4*n.v),fade:1.6)}
-                }else{
-                    s.ring(x,z,age,(i==0 ? 0.46:0.26)*n.v,speed:0.62,fade:1.1)
-                    // A ring of light goes out with the first one.
-                    if i==0 {
-                        for k in 0..<48 {
-                            let a=Float(k)/48*Float(tau),r=0.05+0.62*age
-                            s.spark(V3(x+cos(a)*r,0.012,z+sin(a)*r),0.010+0.008*age,V3(0.65,0.88,1)*2.6*n.v*shine*exp(-age*1.9))
-                        }
-                    }
-                    if age<0.5 {
-                        for k in 0..<5 {
-                            let a=Float(k)*1.2566+l[0]*6,h=0.95*age-2.6*age*age
-                            if h>0 {s.spark(V3(x+cos(a)*age*0.35,h,z+sin(a)*age*0.35),0.009,m.moon*2.4*n.v*(1-age*2))}
-                        }
-                        s.spark(V3(x,0.02,z),i==0 ? 0.16:0.08,V3(0.75,0.9,1)*(i==0 ? 2.0:1.1)*n.v*exp(-age*5))
-                        if i==0 {s.lamps.append(Lamp(at:V3(x,0.25,z),reach:2.2,color:V3(0.7,0.85,1)*0.5*n.v*exp(-age*4),size:0.2))}
-                    }
+                    let y = -age*7.5,tall:Float=first ? 0.46:0.20+0.22*l[3]
+                    if y<4.8 {s.beam(V3(x+0.20*y,y,z),V3(x+0.20*(y+tall),y+tall,z),first ? 0.0052:0.0026,0.0012,cool*(first ? 2.4:0.9+0.9*l[3])*n.v,fade:1.6)}
+                    continue
                 }
+                if first || i%14==0 {s.ring(x,z,age,(first ? 0.46:0.22)*n.v,speed:0.62,fade:1.1)}
+                if age>1.4 {continue}
+                // A crown jumps up where it hits, and a ring of light goes out.
+                if age<0.42 {
+                    for k in 0..<(first ? 6:2) {
+                        let a=Float(k)*(first ? 1.047:3.1)+l[0]*6,h=(first ? 0.95:0.62)*age-2.6*age*age
+                        if h>0 {s.spark(V3(x+cos(a)*age*0.35,h,z+sin(a)*age*0.35),first ? 0.010:0.006,cool*(first ? 2.6:1.5)*n.v*(1-age/0.42))}
+                    }
+                    s.spark(V3(x,0.02,z),first ? 0.16:0.035,cool*(first ? 2.0:1.6)*n.v*exp(-age*(first ? 5:9)))
+                }
+                let dots=first ? 48:z>0.4 && i%3==0 ? 14:0
+                for k in 0..<dots {
+                    let a=Float(k)/Float(dots)*Float(tau),r=0.04+(first ? 0.62:0.30)*age
+                    s.spark(V3(x+cos(a)*r,0.012,z+sin(a)*r),(first ? 0.010:0.005)+0.008*age,cool*(first ? 2.6:0.9)*n.v*exp(-age*(first ? 1.9:3.2)))
+                }
+                if first {s.lamps.append(Lamp(at:V3(x,0.25,z),reach:2.2,color:V3(0.7,0.85,1)*0.5*n.v*exp(-age*4),size:0.2))}
             }
         }
 
@@ -336,9 +357,9 @@ extension Project {
     static func gladeDemo()->Project {
         var n=[(Int,Double,Double,Double)]()
         func at(_ bar:Double,_ list:[(Int,Double,Double,Double)]) {for x in list {n.append((x.0,bar*4+x.1,x.2,x.3))}}
-        at(0,[(0,0,1.2,1),(0,2,0.4,0.6),(0,2.5,0.8,0.9)]);at(1,[(1,0,2.2,1),(8,2,0.3,0.8),(8,2.75,0.3,0.7),(8,3.5,0.3,0.9)])
+        at(0,[(0,0,1.2,1),(0,2,0.4,0.6),(0,2.5,0.8,0.9)]);at(1,[(1,0,2.2,1),(8,2,1.8,1)])
         at(2,[(2,0,0.4,1),(2,0.75,0.4,0.8),(5,1.5,1,1),(2,2.5,0.4,1),(5,3,0.8,0.9)]);at(3,[(3,0,2.8,1),(7,1,2,1),(4,2.5,1.2,1)])
-        at(4,[(9,0,7,1),(6,1,2,1),(0,2.5,0.5,0.7)]);at(5,[(1,0,1.5,0.9),(8,1,0.3,0.8),(5,2,1,1),(2,3,0.4,0.9)])
+        at(4,[(9,0,7,1),(6,1,2,1),(0,2.5,0.5,0.7)]);at(5,[(1,0,1.5,0.9),(8,1.5,1.2,0.8),(5,2,1,1),(2,3,0.4,0.9)])
         at(6,[(11,0,2,1),(10,0,6,1),(4,1.5,1,1),(6,2.5,2,1)]);at(7,[(3,0,2.4,1),(2,0.5,0.4,0.9),(7,1,2,1),(2,1.5,0.4,1),(5,2,1,1),(0,2.5,0.5,0.8),(0,3,0.7,1)])
         return staged(gladeID,96,8,n)
     }
