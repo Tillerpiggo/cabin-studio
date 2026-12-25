@@ -91,6 +91,10 @@ func directChecks()throws {
     var hush=song;for r in 0..<3 {hush.tracks[r].mute=true}
     func frame(_ p:Project,_ t:Double)->Data {Scene(p).render(t,size:240).dataProvider!.data! as Data}
     try check(frame(q,5)==frame(hush,5) && frame(q,17.3)==frame(hush,17.3),"and out of the picture")
+    // The flag alone is enough, whatever a file still has on such a lane.
+    var loud=song,quiet=song;loud.tracks[0].gone=true;quiet.tracks[0].mute=true
+    try check(loud.heard()==quiet.heard() && !loud.heard()[0] && loud.tracks.indices.allSatisfy{loud.enabled($0)==loud.heard()[$0]},"a deleted lane is not heard, even with hits on it")
+    try check(frame(loud,5)==frame(quiet,5) && frame(loud,5) != frame(song,5),"nor seen")
     let back=try JSONDecoder().decode(Project.self,from:bytes(q))
     try check(back==q,"they stay away in a saved file")
     q.addDrums()
