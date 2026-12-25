@@ -160,14 +160,6 @@ private struct Rig {
         let round=l.air*(0.026*k*whole*mist),soon=min(0.9,long*0.4)
         s.beam(a,a+way*soon,0.30*wide,0.30*wide,round*0.10,fade:-2.3);s.beam(a+way*soon,b,0.30*wide,0.30*wide,round,fade:log(whole/max(1e-5,was)))
     }
-    // A cone of light. It is drawn in pieces that each open by the same share, or the two triangles of a line would bend it.
-    // The wider it gets, the thinner the light is spread.
-    mutating func cone(_ a:V3,_ b:V3,_ ra:Float,_ rb:Float,_ color:V3,fade:Float=0,pieces:Int=8) {
-        func wide(_ i:Int)->Float {ra*pow(rb/ra,Float(i)/Float(pieces))}
-        func part(_ r:Float)->Float {(r-ra)/(rb-ra)}
-        func shine(_ i:Int)->Float {pow(ra/wide(i),0.6)*exp(-fade*part(wide(i)))}
-        for i in 0..<pieces {s.beam(blend(a,b,part(wide(i))),blend(a,b,part(wide(i+1))),wide(i),wide(i+1),color*shine(i),fade:log(shine(i)/shine(i+1)))}
-    }
     // A circle of light on the floor. Lines this flat would break up if they were part of a model.
     mutating func circle(_ r:Float,_ width:Float,_ color:V3) {
         let n=max(28,Int(r*9))
@@ -238,10 +230,10 @@ private struct Rig {
                 let x=(r-2.2-t*7.6)/1.7
                 p.y+=1.7*reach*n.v*exp(-x*x)*exp(-t*0.25)-0.45*reach*n.v*exp(-(x+1.9)*(x+1.9)*0.8)*exp(-t*0.4)
             case 5,6,7:
-                // They leave early, those in the middle first, and the last of them arrives on the note.
-                let late=Double(min(12,r))*0.011,x=Float((age-late+0.5)/0.368)
-                if x<=0 {continue}
-                let come=x>=1 ? 1:x*x*x,go=1-smooth(0,1,Float((after-late*2)/2.2))
+                // They gather early, those in the middle first, and hang back. The last third of the way they all snap shut together, on the note.
+                let late=min(12,r)*0.011,x=Float(age),near=smooth(-0.5+late,-0.24+late*0.6,x),shut=clamp((x+0.12)/0.12,0,1)
+                if near<=0 {continue}
+                let come=blend(0.61*near+0.06*smooth(-0.30,-0.12,x),1,shut*shut),go=1-smooth(0,1,(Float(after)-late*2)/2.2)
                 p=blend(p,place(n.pad,i,t),come*go)
             case 8:
                 let luck=V3(n.luck(i,1),n.luck(i,2),n.luck(i,3))-0.5
@@ -286,7 +278,7 @@ private struct Rig {
             var q=Prop(at:p,size:ball*2,turn:turn,tint:V4(hue,1));q.glow=V4(glow*2.6+l.rest*(0.05*calm),1);cores.append(q)
             q.glow=V4(halo*0.75+l.rest*(0.030*alone),1);q.run.w=1;bulbs.append(q)
             s.spark(p+simd_normalize(s.eye-p)*ball*0.4,0.026,l.pearl*(0.9*calm)+glow*2)
-            if shine>0.004 {s.spark(p,ball*0.75,blend(halo,glow,0.35)*0.85);s.spark(p,0.42*l.soft,halo*(0.10/l.soft));if shine>0.3 {s.spark(p,1.1*l.soft,halo*(0.012/l.soft))}}
+            if shine>0.004 {s.spark(p,ball*0.75,blend(halo,glow,0.35)*0.85);s.spark(p,0.27*l.soft,halo*(0.085/l.soft))}
             let gone=simd_length(p-was[i])
             if gone>0.05 {s.beam(p,was[i],ball*0.30,0.006,(halo*0.9+l.halo*0.10)*min(1,gone*1.4),fade:1.6)}
             // The line it hangs on, which only shows near the light.
@@ -470,7 +462,7 @@ private struct Rig {
                 let on=n.v*power*(1-smooth(0,1,Float((n.after-Double(k%6)*0.05)/0.3)))*(0.75+0.9*exp(-since*6))
                 if on<=0 {continue}
                 let a=foot(k),way=simd_normalize(spin(twist).act(V3(a.x,2*hub.y,a.z))-a)
-                ray(a,a+way*17,on*0.8,step:1.2,halo:0.9,fade:0.09);cups[k]=max(cups[k],on)
+                ray(a,a+way*17,on*0.8,step:1.2,halo:0.55,fade:0.09);cups[k]=max(cups[k],on)
                 s.spark(a+V3(0,0.05,0),0.10,l.beam*1.4*on);s.spark(a+V3(0,0.05,0),0.24*l.soft,l.air*0.16*on)
             }
         }
@@ -527,36 +519,86 @@ private struct Rig {
     }
 
     // MARK: The crystal
+    // The blades of color that it lets out, no two alike: which way, how steep, how long, how far they open and how bright.
+    // The white light comes from above, so most of them leave below.
+    static let blades:[(yaw:Float,rise:Float,long:Float,open:Float,bright:Float)]=[
+        (2.95,-0.62,17,0.20,1.00),(-0.28,0.17,17,0.15,0.95),(0.42,-0.88,13,0.12,0.90),(3.62,0.58,14,0.10,0.65),(3.28,-0.07,9,0.07,0.60),(4.40,-1.05,9,0.09,0.60),
+        (5.55,-0.52,10,0.06,0.55),(-0.75,0.95,7,0.05,0.45),(1.20,-1.18,7,0.05,0.45),(0.10,-0.25,5.5,0.04,0.50),(3.30,0.27,5,0.035,0.45)]
     mutating func bloom() {
         for n in c.of(11) {
             let on=n.v*power*(1-smooth(0,1,Float(n.after/0.9))),t=Float(n.age)
             if on<=0 {continue}
-            heart=max(heart,pure*(on*1.5));fires=max(fires,on)
-            // White light falls in from above, and every facet lets out a blade of colors, which come apart.
-            for (r,k) in [(Float(0.016),Float(9)),(0.09,1.0),(0.5,0.05)] {s.beam(V3(0,26,0),hub,r,r,pure*(k*on*(r>0.05 ? mist:core)),fade:-0.6)}
-            rims=max(rims,pure*(0.35*on))
-            let split=0.12+0.88*(1-exp(-t*2.6)),many=30
-            for j in 0..<many {
-                let y=0.93-1.86*(Float(j)+0.5)/Float(many),yaw=Float(j)*golden+t*0.14,flat=sqrt(1-y*y),way=V3(cos(yaw)*flat,y,sin(yaw)*flat)
-                let side=simd_normalize(simd_cross(way,V3(0,1,0))),up=simd_cross(side,way),bright=on*(0.35+0.65*n.luck(j,5))*(1-smooth(0.93,0.99,simd_dot(way,simd_normalize(s.eye-hub))))
-                let hit=meet(hub,way,15)
-                if let hit {strike(hit.pearl,pure,spectrum(0.5+0.5*sin(yaw)),0.9*on)}
+            // It steps back at once for each note that comes after it, so that the eye can go there. A chord played by hand is still one hit.
+            let other=c.strikes.filter{$0.pad != 11 && $0.age>=0 && $0.age<n.age-0.12}.map{1-smooth(0.2,1.6,Float($0.after))}.max() ?? 0,quiet=1-0.67*other
+            // White light hits. The blades shoot out, stay for a moment, and fall back to short dim ones.
+            let out=1-pow(1-min(1,t/0.15),3),back=smooth(0.28,1.0,t),k=on*quiet*(1-0.75*back)
+            heart=max(heart,pure*(k*1.5));fires=max(fires,k)
+            for (r,x) in [(Float(0.016),Float(9)),(0.09,1.0),(0.5,0.05)] {s.beam(V3(0,26,0),hub,r,r,pure*(x*k*(r>0.05 ? mist:core)),fade:-0.6)}
+            rims=max(rims,pure*(0.35*k))
+            // They turn with the sphere, so a pearl keeps the color that hit it.
+            let turn=spin((n.luck(1)-0.5)*0.7+t*0.30),flip:Float=n.luck(2)<0.5 ? -1:1
+            for b in Rig.blades {
+                let way=turn.act(V3(flip*cos(b.yaw)*cos(b.rise),sin(b.rise),sin(b.yaw)*cos(b.rise))),side=simd_normalize(simd_cross(way,V3(0,1,0))),up=simd_cross(side,way)
+                let most=b.long*(0.15+0.85*out),far=blend(most,2.7+0.08*b.long,back),open=b.open*(0.3+0.7*out)*(1-0.35*back),glare=1-smooth(0.90,0.985,simd_dot(way,simd_normalize(s.eye-hub)))
+                // Only the wide ones are still there after that.
+                let bright=b.bright*glare*k*(1-back*(1-smooth(0.05,0.10,b.open)))
+                var last:(V3,V3)?
                 for i in 0..<9 {
-                    let u=Float(i)/8,a=(u-0.4)*0.085*split,w=way*cos(a)+up*sin(a),lands=w.y<0 && hub.y / -w.y<15
-                    let long=min(hit?.far ?? 15,lands ? hub.y / -w.y:15),hue=spectrum(u)
-                    cone(hub+w*0.42,hub+w*long,0.016,0.016+0.0080*long,hue*(1.7*bright*smoke(hub+w*3)*mist),fade:0.08*long,pieces:4)
-                    if lands,hit==nil {s.spark(hub+w*long+V3(0,0.02,0),0.13,hue*(1.4*bright*exp(-long*0.10)))}
+                    let u=Float(i)/8,a=(u-0.4)*open,w=way*cos(a)+up*sin(a),down=w.y<0 ? hub.y / -w.y:1000,hue=spectrum(u)*bright
+                    streak(w,far,min(far,down),open/8,hue*1.7)
+                    if down>=far {last=nil;continue}
+                    // On the floor its colors lie side by side.
+                    let p=hub+w*down+V3(0,0.02,0),lies=hue*((1-smooth(0.45,1,down/far))*exp(-0.08*down))
+                    if let last {s.beam(last.0,p,0.045,0.045,(last.1+lies)*0.9)}
+                    s.spark(p,max(0.13,1.3*open/8*down/max(0.2,-w.y)),lies*0.45);last=(p,lies)
+                }
+                // The pearls it strikes go on sparkling, each in the color of its place in the blade.
+                for i in at.indices {
+                    let d=at[i]-hub,long=simd_length(d),q=d/max(0.1,long)
+                    if simd_dot(q,way)<0.85 {continue}
+                    let u=0.4+simd_dot(q,up)/max(0.22,b.open),past=max(0,abs(u-0.5)-0.5)*0.22,off=simd_dot(q,side),hit=smooth(0.25,0.6,exp(-(off*off+past*past)*40))*smooth(most+0.4,most-0.4,long)
+                    if hit<=0 {continue}
+                    let hue=spectrum(u),wink=0.5+0.5*sin(t*(5+4*n.luck(i,1))+6.28*n.luck(i,2)),kept=on*(0.5+0.5*quiet)*(0.6+0.8*exp(-t))*(0.45+0.85*wink)
+                    strike(i,blend(l.pearl*own[i],blend(hue,pure,0.30)*kept,hit),blend(l.halo*own[i],hue*kept,hit),1)
+                    s.spark(at[i]+simd_normalize(s.eye-at[i])*ball,0.20,blend(hue,pure,0.25)*(2.2*kept*hit*pow(wink,6)),.star)
                 }
             }
-            s.lamps.append(Lamp(at:hub+V3(0,-0.2,0.3),reach:9,color:pure*2.4*on,size:0.5))
+            s.lamps.append(Lamp(at:hub+V3(0,-0.2,0.3),reach:9,color:pure*2.4*k,size:0.5))
             let front=hub+simd_normalize(s.eye-hub)*0.56
-            s.spark(front,0.13,pure*4*on);s.spark(front,0.42,pure*0.35*on)
+            s.spark(front,0.13,pure*4*k);s.spark(front,0.42,pure*0.35*k)
         }
         let lit=simd_reduce_max(heart),k=smooth(0,0.10,lit)
         var stone=Prop(at:hub,size:1.0,turn:spin(c.turn(32)),tint:V4(blend(pure,heart/max(1e-4,lit),k),1));stone.glow=V4(l.rest*(0.06*(1-k))+heart,fires)
         s.add("heliogem",[stone],shadow:false)
+        rings()
+    }
+    // One color of a blade. It opens on its way, haze drifts through it, and it ends in nothing or on the floor.
+    mutating func streak(_ way:V3,_ far:Float,_ stop:Float,_ open:Float,_ color:V3) {
+        let first:Float=0.42,grow=max(1e-4,0.75*open),n=7
+        guard stop>first+0.05,simd_reduce_max(color)*mist>0.002 else{return}
+        func wide(_ x:Float)->Float {0.014+grow*x}
+        func shine(_ x:Float)->Float {max(0.002,pow(wide(first)/wide(x),0.6)*(1-smooth(0.45,1,x/far))*exp(-0.05*x)*smoke(hub+way*x))}
+        // In pieces that each open by the same share, or the two triangles of a line would bend it.
+        var x=first,k=shine(x)
+        for i in 1...n {
+            let y=(wide(first)*pow(wide(stop)/wide(first),Float(i)/Float(n))-0.014)/grow,now=shine(y)
+            s.beam(hub+way*x,hub+way*y,wide(x),wide(y),color*(k*mist),fade:log(k/now));x=y;k=now
+        }
+    }
+    // The rings round the crystal. Each has a thin silver line on its edge, brightest where it runs across the light above,
+    // and that place glides along as the ring turns. Light in the crystal falls on the inside of its far half.
+    mutating func rings() {
         let outer=spin(c.turn(48)),middle=outer*spin(0.35+c.turn(40),V3(1,0,0)),inner=middle*spin(Float.pi/2)*spin(0.9+c.turn(28),V3(1,0,0)),upright=spin(Float.pi/2,V3(1,0,0))
-        s.add("helioring",[Prop(at:hub,size:1.12,turn:outer*spin(Float.pi/2,V3(0,0,1))*upright),Prop(at:hub,size:0.97,turn:middle*upright),Prop(at:hub,size:0.82,turn:inner*upright)])
+        let see=simd_normalize(s.eye-hub),half=simd_normalize(see+simd_normalize(V3(-0.45,1,-0.30))),n=60
+        s.add("helioring",[(Float(1.12),outer*spin(Float.pi/2,V3(0,0,1))*upright),(0.97,middle*upright),(0.82,inner*upright)].map{size,turn in
+            func at(_ i:Int)->(V3,V3) {
+                let a=Float(i)*Float(tau)/Float(n),out=turn.act(V3(cos(a),0,sin(a))),across=simd_dot(turn.act(V3(-sin(a),0,cos(a))),half)
+                return (hub+out*size+see*0.04,l.above*(0.20+2.6*pow(max(0,1-across*across),36))+heart*(0.25+0.9*max(0,-simd_dot(out,see))))
+            }
+            var last=at(0)
+            for i in 1...n {let next=at(i);s.beam(last.0,next.0,0.008,0.008,(last.1+next.1)*0.5);last=next}
+            return Prop(at:hub,size:size,turn:turn)
+        })
     }
 
     // Two people stand at the far side and look up. Beside them everything is as large as it is.

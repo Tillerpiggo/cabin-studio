@@ -333,14 +333,14 @@ def gem():
 def ring():
     """One of the rings around the crystal, with marks of degrees on both sides. It turns on its two pins."""
     w, t = 0.026, 0.020
-    parts = [turned([(1 - t, -w), (1 - t + 0.004, -w - 0.003), (1 - 0.004, -w - 0.003), (1, -w), (1, w), (1 - 0.004, w + 0.003), (1 - t + 0.004, w + 0.003), (1 - t, w)], 180, 0, color=BRASS, glow=0)]
+    parts = [turned([(1 - t, -w), (1 - t + 0.004, -w - 0.003), (1 - 0.004, -w - 0.003), (1, -w), (1, w), (1 - 0.004, w + 0.003), (1 - t + 0.004, w + 0.003), (1 - t, w)], 180, 0, color=STEEL, glow=0)]
     for k in range(72):
         long = 0.020 if k % 6 == 0 else 0.011
         for side in (-1, 1):
             parts.append(block(0.0025, 0.0035 if k % 6 else 0.006, long, 0.0005, 1, color=DARK * 0.6, glow=0).move(1.0, 0, side * (w - long / 2)).turn(k * TAU / 72))
     for side in (-1, 1):
         parts.append(plug([(0, 0.965), (0.020, 0.965), (0.024, 0.972), (0.024, 0.984), (0.036, 0.988), (0.040, 0.996), (0.040, 1.012), (0.034, 1.018), (0.018, 1.020), (0.018, 1.060), (0, 1.060)], 28, 2, color=STEEL, glow=0).turn(side * math.pi / 2, "y"))
-    place("Graduated Ring", join(parts), [paint("Brass", closed=True, metal=1, rough=0.34), paint("Marks", closed=True, metal=0.5, rough=0.5), paint("Steel", closed=True, metal=1, rough=0.22)], sharp=32)
+    place("Graduated Ring", join(parts), [paint("Silver", closed=True, metal=1, rough=0.28), paint("Marks", closed=True, metal=0.5, rough=0.5), paint("Steel", closed=True, metal=1, rough=0.22)], sharp=32)
     return {"title": "Graduated Ring"}
 
 
