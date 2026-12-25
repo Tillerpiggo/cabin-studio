@@ -13,7 +13,7 @@ struct KeyLook:Codable,Equatable {
     var lane:Track,host:Track?=nil
     var row=3               // some instruments draw differently on each row
     var usual=[Int]()       // what the host of an effect mostly plays
-    var model:Date?=nil     // an imported model can be replaced by one of the same name
+    var model:Date?=nil     // an imported model can be missing and come back
 }
 private let laneID=UUID(uuidString:"00000000-0000-0000-0000-00000000C11A")!
 private let hostID=UUID(uuidString:"00000000-0000-0000-0000-00000000C11B")!
@@ -86,8 +86,9 @@ struct KeyFrame {
         }
         if look.host != nil {
             whole=true
-            // Copies spread over the whole stage.
-            if [motionFX,tunnelFX,clonesFX].contains(look.lane.fx) {
+            // These change the picture where it is. The others move it or spread
+            // copies over the whole stage, and one that is new may do so too.
+            if ![echoFX,invertFX,reverbFX,distortFX,symmetryFX,lightFX,textureFX,muteFX].contains(look.lane.fx) {
                 center(0.5,look.lane.fx==clonesFX ? 1:crop.height/crop.width)
                 if light>1 {light=6;size=480}
             }
