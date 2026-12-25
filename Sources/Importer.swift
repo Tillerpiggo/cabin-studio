@@ -111,7 +111,8 @@ extension Models {
     static let shelf:[(name:String,icon:String,ids:[(id:String,title:String,note:String)])]=[
         ("Creatures","fish",[("jelly","Jellyfish","Swims with the beat"),("ray","Manta Ray","Flies in place")]),
         ("Plants","leaf",[("lotus","Lotus","Opens and closes"),("lantern","Lantern Plant","A lamp on a stem"),("fern","Fern","Light runs along it"),("caps","Mushrooms","Glow from below"),("reeds","Reeds","Tall and thin")]),
-        ("Things","shippingbox",[("planet","Ringed Planet","Bands and a ring"),("stone","Mossy Stone","Heavy and quiet"),("bubble","Bubble","Thin colored skin")])]
+        ("Things","shippingbox",[("speaker","Speaker","Its cones move"),("mirrorball","Mirror Ball","Hangs on a chain"),("planet","Ringed Planet","Bands and a ring"),("bubble","Bubble","Thin colored skin")]),
+        ("Stones","mountain.2",[("crystal","Crystal","Smoky points on rock"),("moon","Dark Moon","Full of craters"),("stone","Mossy Stone","Heavy and quiet")])]
     static func title(_ id:String)->String {
         if let own=shelf.lazy.flatMap(\.ids).first(where:{$0.id==id}) {return own.title}
         // An import is called after its file, with a mark that tells versions apart.
@@ -198,7 +199,7 @@ extension Editor {
         fresh.show(id)
         let r=p.tracks.count,end=p.children(nil).count
         edit{q in q.tracks.append(fresh);q.place(.lane(r),in:nil,at:end)}
-        all=false;openDock(r)
+        all=false;openDock(r);pickLane(r)
         message("Added \(name) · ⌘K for Musical Typing · R to record")
     }
     private func offerBlender(_ e:Error) {

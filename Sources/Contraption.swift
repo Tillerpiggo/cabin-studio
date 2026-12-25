@@ -1,4 +1,3 @@
-import Foundation
 import simd
 
 // Contraption: a brass music machine on a small stage. It shoots steel balls
@@ -62,9 +61,6 @@ private struct Throw {
     }
 }
 
-private let env=ProcessInfo.processInfo.environment
-private func K(_ n:String,_ v:Float)->Float {env["CT_"+n].flatMap{Float($0)} ?? v}
-private func H(_ n:String,_ v:Int)->Int {env["CT_"+n].flatMap{Int($0,radix:16)} ?? v}
 extension Diorama {
     static func contraption(_ c:Cue)->Diorama? {
         var s=Diorama()
@@ -95,64 +91,64 @@ extension Diorama {
         // Where we stand: low before the stage, drifting slowly from side to side.
         let far=blend(0.62,1.0,clamp(c.spread,0,1.6))
         s.aim=V3(0.04*sin(c.turn(64)),1.42,0);s.eye=s.aim+V3(1.05*sin(c.turn(64)),1.70+0.14*sin(c.turn(48,0.2)),7.75)*far;s.angle=34
-        s.focus=simd_length(s.eye-V3(0,1.2,0.35));s.aperture=K("ap",0.042)
+        s.focus=simd_length(s.eye-V3(0,1.2,0.35));s.aperture=0.042
         s.beat=Float(c.beat);s.seconds=Float(c.beat*60/c.tempo)
 
         // Light. Every look has one strong lamp that throws the shadows, cards of
         // light that brass can mirror, and its own night behind the stage.
         func lamp(_ at:V3,_ reach:Float,_ color:V3,_ size:Float=0.1) {if simd_reduce_max(color)>0.004 {s.lamps.append(Lamp(at:at,reach:reach,color:color,size:size))}}
         func card(_ way:V3,_ wide:Float,_ tall:Float,_ color:V3,_ soft:Float=0.15,up:V3=V3(0,1,0)) {s.cards.append(Card(way:way,up:up,half:SIMD2(wide,tall),color:color,soft:soft))}
-        s.floor=deck;s.mirror=K("mirror",4.5);s.ground=V3(0,0,0);s.groundRough=0.10;s.rim=1.95
-        s.middle=V3(0,1.0,-0.1);s.reach=2.95;s.bloom=K("bloom",0.8);s.vignette=0.35;s.grain=0.3
+        s.floor=deck;s.mirror=4.5;s.ground=V3(0,0,0);s.groundRough=0.10;s.rim=1.95
+        s.middle=V3(0,1.0,-0.1);s.reach=2.95;s.bloom=0.8;s.vignette=0.35;s.grain=0.3
         switch c.look {
         case 0:
             // A lamp up on the left lights the stage. The moon stands outside.
-            s.key=simd_normalize(V3(K("kx",-0.62),K("ky",0.80),K("kz",0.62)));s.sun=light(H("sunc",0xfff0dc),K("sun",4.6));s.softness=0.10;s.pool=K("pool",2.9);s.poolSoft=K("poolSoft",0.35);s.exposure=K("exp",1.05)
-            s.top=light(H("top",0x0e1220));s.horizon=light(H("hor",0x0a0c14));s.bottom=light(H("bot",0x120a08));s.haze=light(0x0a1024);s.thick=0.03;s.clear=9
-            card(V3(-0.55,0.70,0.60),0.45,0.34,light(H("card",0xffecd4),K("c0",3.0)))
-            card(V3(-1,0.05,0.25),0.20,0.95,light(H("card",0xffecd4),K("c1",1.8)),0.10)
-            card(V3(0.95,0.10,-0.35),0.16,0.95,light(0x6f9cff,K("c2",2.2)),0.08)
-            card(V3(K("bx",-0.35),0.87,-0.49),0.42,0.24,light(H("card",0xffecd4),K("c3",1.9)),K("bs",0.32),up:V3(0,0.49,0.87))
-            card(V3(K("sx",-0.34),-0.05,1),0.13,0.62,light(H("card",0xffecd4),K("c5",2.4)),0.12)
-            card(V3(0.48,0,1),0.10,0.62,light(0x9cb8ff,K("c6",1.0)),0.12)
-            card(V3(0.35,0.0,1),0.75,0.55,light(0xffb070,K("c4",0.25)),0.5)
-            s.add("cthall",[Prop(at:V3(0,0,-7.2),glow:V4(light(H("nightc",0x4a78d8),K("night",0.45)),0))],shadow:false)
-            lamp(V3(1.7,3.2,-5.2),7,light(0x6f9cff,K("moon",9)),0.3);lamp(V3(-2.6,3.0,-4.6),7,light(0x6f9cff,K("moon",9)*0.6),0.3)
+            s.key=simd_normalize(V3(-0.62,0.80,0.62));s.sun=light(0xfff0dc,4.6);s.softness=0.10;s.pool=2.9;s.poolSoft=0.35;s.exposure=1.05
+            s.top=light(0x0e1220);s.horizon=light(0x0a0c14);s.bottom=light(0x120a08);s.haze=light(0x0a1024);s.thick=0.03;s.clear=9
+            card(V3(-0.55,0.70,0.60),0.45,0.34,light(0xffecd4,3.0))
+            card(V3(-1,0.05,0.25),0.20,0.95,light(0xffecd4,1.8),0.10)
+            card(V3(0.95,0.10,-0.35),0.16,0.95,light(0x6f9cff,2.2),0.08)
+            card(V3(-0.35,0.87,-0.49),0.42,0.24,light(0xffecd4,1.9),0.32,up:V3(0,0.49,0.87))
+            card(V3(-0.34,-0.05,1),0.13,0.62,light(0xffecd4,2.4),0.12)
+            card(V3(0.48,0,1),0.10,0.62,light(0x9cb8ff,1.0),0.12)
+            card(V3(0.35,0.0,1),0.75,0.55,light(0xffb070,0.25),0.5)
+            s.add("cthall",[Prop(at:V3(0,0,-7.2),glow:V4(light(0x4a78d8,0.45),0))],shadow:false)
+            lamp(V3(1.7,3.2,-5.2),7,light(0x6f9cff,9),0.3);lamp(V3(-2.6,3.0,-4.6),7,light(0x6f9cff,9*0.6),0.3)
             for (i,p) in [V3(-3.3,3.55,-4.6),V3(-1.95,4.15,-5.6),V3(2.15,3.95,-5.0),V3(3.55,3.3,-3.6),V3(1.2,4.6,-6.2)].enumerated() {
                 let b:Float=0.9+0.1*sin(c.turn(8,Double(i)*0.3))
                 s.add("ctlamp",[Prop(at:p+V3(0.03*sin(c.turn(32,Double(i)*0.21)),0,0),glow:V4(m.bulb*0.5*b,b))],shadow:false)
-                s.spark(p,0.34,m.bulb*K("halo",0.10)*b);lamp(p,3.4,m.bulb*K("bulbs",1.6)*b)
+                s.spark(p,0.34,m.bulb*0.10*b);lamp(p,3.4,m.bulb*1.6*b)
             }
-            s.add("ctlamp",[Prop(at:V3(K("lx",-1.22),K("ly",3.12),K("lz",3.2))+V3(0.02*sin(c.turn(16)),0,0),glow:V4(m.bulb*0.5,0.9))],shadow:false)
-            s.spark(V3(K("lx",-1.22),K("ly",3.12),K("lz",3.2)),0.20,m.bulb*K("near",0.12))
+            s.add("ctlamp",[Prop(at:V3(-1.22,3.12,3.2)+V3(0.02*sin(c.turn(16)),0,0),glow:V4(m.bulb*0.5,0.9))],shadow:false)
+            s.spark(V3(-1.22,3.12,3.2),0.20,m.bulb*0.12)
             for (x,far) in [(Float(-2.9),Float(-6.2)),(0,-7.0),(2.9,-6.2)] {
-                for i in 0..<2 {let y=2.0+1.3*Float(i);s.beam(V3(x,y+0.6,far),V3(x*0.72-1.5,y-2.6,far+4.6),0.42,0.75,light(0x5f8ce8,K("shaft",0.030)),fade:1.1)}
+                for i in 0..<2 {let y=2.0+1.3*Float(i);s.beam(V3(x,y+0.6,far),V3(x*0.72-1.5,y-2.6,far+4.6),0.42,0.75,light(0x5f8ce8,0.030),fade:1.1)}
             }
         case 1:
-            s.middle=V3(0,K("my",1.4),-0.4);s.reach=3.2;s.key=simd_normalize(V3(K("kx",0.42),K("ky",0.24),K("kz",0.88)));s.sun=light(0xe6eeff,K("sun",4.2));s.softness=0.05;s.pool=K("pool",2.75);s.poolSoft=K("poolSoft",0.05);s.exposure=K("exp",1.05)
+            s.middle=V3(0,1.4,-0.4);s.reach=3.2;s.key=simd_normalize(V3(0.42,0.24,0.88));s.sun=light(0xe6eeff,4.2);s.softness=0.05;s.pool=2.75;s.poolSoft=0.05;s.exposure=1.05
             s.top=light(0x07080d);s.horizon=light(0x050609);s.bottom=light(0x07060a);s.haze=light(0x05060c);s.thick=0.03;s.clear=8
-            card(V3(0.55,0.75,0.55),0.30,0.30,light(0xe4eeff,K("c0",4.0)),0.08)
-            card(V3(-1,0.05,-0.10),0.14,0.95,light(0x7ea2ff,K("c1",2.0)),0.08)
-            card(V3(1,0.05,-0.25),0.12,0.95,light(0xcfe0ff,K("c2",2.0)),0.08)
-            card(V3(0.05,0.87,-0.49),0.60,0.20,light(0xdfe8ff,K("c3",1.2)),0.20,up:V3(0,0.49,0.87))
-            card(V3(-0.2,0.0,1),0.60,0.45,light(0xffc890,K("c4",0.20)),0.5)
-            s.add("ctdrape",[Prop(at:V3(0,0,K("dz",-3.0)),tint:V4(1,1,1,1)*K("drape",0.8))],shadow:false)
+            card(V3(0.55,0.75,0.55),0.30,0.30,light(0xe4eeff,4.0),0.08)
+            card(V3(-1,0.05,-0.10),0.14,0.95,light(0x7ea2ff,2.0),0.08)
+            card(V3(1,0.05,-0.25),0.12,0.95,light(0xcfe0ff,2.0),0.08)
+            card(V3(0.05,0.87,-0.49),0.60,0.20,light(0xdfe8ff,1.2),0.20,up:V3(0,0.49,0.87))
+            card(V3(-0.2,0.0,1),0.60,0.45,light(0xffc890,0.20),0.5)
+            s.add("ctdrape",[Prop(at:V3(0,0,-3.0),tint:V4(1,1,1,1)*0.8)],shadow:false)
         default:
-            s.key=simd_normalize(V3(0.72,0.62,0.42));s.sun=light(0xffb8a4,K("sun",4.0));s.softness=0.16;s.pool=K("pool",3.4);s.poolSoft=0.6;s.exposure=K("exp",1.05)
-            s.top=light(0x3a2446);s.horizon=light(0x3a1c34);s.bottom=light(0x1c0e1a);s.haze=light(0x6a3a62,K("haze",0.6));s.thick=K("thick",0.14);s.clear=7;s.settle=K("settle",0.35)
-            card(V3(0.60,0.65,0.55),0.45,0.34,light(0xffd0c0,K("c0",2.6)))
-            card(V3(1,0.05,0.2),0.22,0.95,light(0xffa8b8,K("c1",1.7)),0.10)
-            card(V3(-0.95,0.10,-0.30),0.18,0.95,light(0xb088ff,K("c2",1.8)),0.08)
-            card(V3(0.05,0.87,-0.49),0.75,0.26,light(0xffd8e4,K("c3",1.3)),0.20,up:V3(0,0.49,0.87))
-            card(V3(0.34,-0.05,1),0.13,0.62,light(0xffd0c8,K("c5",2.0)),0.12)
-            card(V3(-0.48,0,1),0.10,0.62,light(0xc0a0ff,K("c6",1.0)),0.12)
-            card(V3(-0.35,0.0,1),0.75,0.55,light(0xff9ab0,K("c4",0.25)),0.5)
-            s.add("cthall",[Prop(at:V3(0,0,-7.2),tint:V4(1.5,1.2,1.7,1),glow:V4(light(0xff8fb4,K("night",2.6)),0))],shadow:false)
+            s.key=simd_normalize(V3(0.72,0.62,0.42));s.sun=light(0xffb8a4,4.0);s.softness=0.16;s.pool=3.4;s.poolSoft=0.6;s.exposure=1.05
+            s.top=light(0x3a2446);s.horizon=light(0x3a1c34);s.bottom=light(0x1c0e1a);s.haze=light(0x6a3a62,0.6);s.thick=0.14;s.clear=7;s.settle=0.35
+            card(V3(0.60,0.65,0.55),0.45,0.34,light(0xffd0c0,2.6))
+            card(V3(1,0.05,0.2),0.22,0.95,light(0xffa8b8,1.7),0.10)
+            card(V3(-0.95,0.10,-0.30),0.18,0.95,light(0xb088ff,1.8),0.08)
+            card(V3(0.05,0.87,-0.49),0.75,0.26,light(0xffd8e4,1.3),0.20,up:V3(0,0.49,0.87))
+            card(V3(0.34,-0.05,1),0.13,0.62,light(0xffd0c8,2.0),0.12)
+            card(V3(-0.48,0,1),0.10,0.62,light(0xc0a0ff,1.0),0.12)
+            card(V3(-0.35,0.0,1),0.75,0.55,light(0xff9ab0,0.25),0.5)
+            s.add("cthall",[Prop(at:V3(0,0,-7.2),tint:V4(1.5,1.2,1.7,1),glow:V4(light(0xff8fb4,2.6),0))],shadow:false)
             lamp(V3(1.7,3.2,-5.2),7,light(0xff8fc0,8),0.3);lamp(V3(-2.6,3.0,-4.6),7,light(0xb088ff,7),0.3)
             // Behind the gong the sun has just gone.
-            s.spark(V3(0,2.7,-6.6),K("sunset",2.1),light(0xffa070,K("sunk",0.55)))
+            s.spark(V3(0,2.7,-6.6),2.1,light(0xffa070,0.55))
         }
-        s.add("ctroom",[upright(V3(0,0,0),0,m.wood*K("room",0.55))],shadow:false)
+        s.add("ctroom",[upright(V3(0,0,0),0,m.wood*0.55)],shadow:false)
 
         // The stage and what stands on it.
         s.add("ctstage",[upright(V3(0,0,0),0,m.wood)]);s.add("ctfloor",[upright(V3(0,deck+0.0015,0),0,m.wood)],shadow:false)
@@ -226,7 +222,7 @@ extension Diorama {
             // A fine trace of light behind it.
             let k=n.v*shine*(1-smooth(2.0,3.4,t))*(n.pad>=10 && t>0 ? exp(-t*5):1)
             if k>0.01 {
-                var a=at;let trace=blend(m.pads[n.pad],light(0xffe2b0),0.5)*K("trail",3)
+                var a=at;let trace=blend(m.pads[n.pad],light(0xffe2b0),0.5)*3
                 for i in 1...14 {
                     let back=Float(i)*0.042
                     if back>u {break}
@@ -260,11 +256,11 @@ extension Diorama {
             let blow=swing(c.of(i),4.5,17),q=d.turn
             s.add(d.name,[upright(d.base-V3(0,0.012*blow,0),d.yaw,m.metal)])
             var p=Prop(at:d.top-V3(0,0.012*blow,0),size:d.wide,turn:q*spin(Float(i)*2.2));p.move.x=blow>=0 ? blow/3:1+blow/3
-            p.glow=V4(m.pads[i]*K("skin",1.3)*on[i],0)
+            p.glow=V4(m.pads[i]*1.3*on[i],0)
             // Light runs from the blow to the rim.
-            if let n=c.of(i).last {p.run=V4(0.35+Float(n.age)*K("wave",4),0.22,K("head",1.0)*exp(-Float(n.age)*5),0)}
+            if let n=c.of(i).last {p.run=V4(0.35+Float(n.age)*4,0.22,1.0*exp(-Float(n.age)*5),0)}
             s.add("ctskin",[p])
-            lamp(d.top+d.way*0.45+V3(0,0,0.1),2.4,m.pads[i]*K("dl",0.45)*on[i]*(d.wide*2+0.2),0.2)
+            lamp(d.top+d.way*0.45+V3(0,0,0.1),2.4,m.pads[i]*0.45*on[i]*(d.wide*2+0.2),0.2)
         }
         // Cymbals rock on their pins.
         let both=c.of(2)
@@ -282,7 +278,7 @@ extension Diorama {
         s.add("ctbar",bars.enumerated().map{i,b in
             let notes=c.of(4+i),blow=swing(notes,3.6,19),q=spin(b.turn)*spin(0.4189,V3(1,0,0)),glow=on[4+i]*(1+0.18*sin(Float(notes.last?.age ?? 0)*31))
             let at=V3(1.27*sin(b.turn),deck+0.352,1.27*cos(b.turn))-q.act(V3(0,0.05*blow,0))
-            var p=Prop(at:at,sizes:V3(1,1,b.size),turn:q*spin(0.05*blow,V3(1,0,0)),tint:m.metal*V4(0.8,0.8,0.8,1),glow:V4(m.pads[4+i]*K("bar",2.6)*glow,0))
+            var p=Prop(at:at,sizes:V3(1,1,b.size),turn:q*spin(0.05*blow,V3(1,0,0)),tint:m.metal*V4(0.8,0.8,0.8,1),glow:V4(m.pads[4+i]*2.6*glow,0))
             p.run=V4(0.12+Float(notes.last?.age ?? 0)*3.2,0.14,1.0*exp(-Float(notes.last?.age ?? 9)*3),0)
             lamp(at+V3(0,0.30,0.10),2.0,m.pads[4+i]*0.8*glow)
             return p
@@ -345,7 +341,7 @@ extension Diorama {
         }
         let wink=0.5+0.5*sin(c.turn(2)+2*sin(c.turn(1)))*sin(c.turn(4,0.3))
         s.add("ctbulb",(0..<40).map{i in
-            let a=Float(i)*Float.pi/20,b=ring[i]*shine,rest=i==36 ? 0.20+0.4*wink:K("rest",0.30),at=V3(1.975*sin(a),0.181,1.975*cos(a))
+            let a=Float(i)*Float.pi/20,b=ring[i]*shine,rest=i==36 ? 0.20+0.4*wink:0.30,at=V3(1.975*sin(a),0.181,1.975*cos(a))
             if b>0.02 || i==36 {s.spark(at+V3(sin(a),0,cos(a))*0.05,0.10,warm*(0.8*b+(i==36 ? 0.10*wink:0)))}
             return Prop(at:at,size:1.5,turn:spin(a),glow:V4(warm*2.6*b,rest+b))
         })

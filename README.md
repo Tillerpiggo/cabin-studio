@@ -189,6 +189,44 @@ is stored as Track.rig, and a track without one uses the All shapes preset.
 Run --clone-check and --screens --clones-ui for the tests. --clone-sheets
 writes contact sheets of every preset to build/.
 
+## Select, delete, move and copy
+
+Direct.swift holds the one rule for everything on screen: a click picks a thing,
+Delete removes it, a drag moves it, Option copies it and ⌘D repeats it. Notes
+and regions have selections of their own. `Editor.picked` holds the rest, and
+picking one lets go of the others, so Delete always has one meaning. `aim` picks
+what a menu opens on, and rows show ⌫ and ⌘D only where the keys would do the
+same.
+
+A gesture remembers the project and its undo steps from the mouse-down. Escape
+restores them, and each mouse move starts from them again, so Option can change
+its mind in the middle of a drag. Haul.swift moves tracks, stacks and effects.
+The line on screen and the drop come from the same `landing`. Handles.swift
+moves markers, the loop area, automation points and drum hits, and Levels.swift
+the levels of a Clones chain. Something new on screen needs a case in `Pick`.
+
+Copies.swift copies and removes tracks, effects and stacks as plain data and
+gives every part and note a new id. `duplicateMenu(_:)` is the menu with the
+other ways to duplicate. Warp.swift moves music in time: canons, half and double
+speed, reversed, and a section played again. Curves are warped by asking which
+beat of the original the copy has reached.
+
+The first three tracks must exist, because their index is their drum. A deleted
+one stays in the file as an empty lane with `Track.gone`, and `Project.shown`
+leaves it out of the list, the sound and the picture. The flag is only written
+when it is set, so other projects save the same bytes as before.
+
+Speed.swift has the preview speed. `mixSpeed` makes Mixer.cpp advance the beat,
+the voices and the count-in by less for each sample. At normal speed the output
+is the same to the bit. Live notes are timed in seconds, so everything that
+turns their age into beats uses `beatRate`, and `retime` keeps the ages when the
+speed changes. Exports have a mixer of their own and never hear about it.
+
+Run --direct-check for the data and the mixer, with --files and a folder to
+check that your own projects read and save without a change. --screens
+--direct-ui drives real mouse and key events for every kind of thing, and
+--copy-sheets writes contact sheets of the effects a copy can come with.
+
 ## Recording, the library and quantize
 
 Carry.swift holds dragging from the library and the recording countdown. The
@@ -238,6 +276,19 @@ renders a window of frames at once. Session.swift
 decodes long audio in overlapping sections and opens the audio device and MIDI
 away from the main thread, so the window never waits for them.
 
+The editor stays quick on large projects, because an edit costs what it
+changes. EditIndex.swift follows the document and works out again only the
+lanes whose notes are new: their regions, their rows, their part of the score
+and the notes sent to the mixer. It knows an untouched lane by its array, which
+is still the same one in memory, so do not map or sort lanes that stay as they
+are. Paint.swift runs the drawing code of a pane once to make a list of steps,
+and puts only the tiles that differ into pixels, on several cores. Brush.cpp
+lays down the colors, because Core Graphics mixes them up as soon as two
+threads fill at once. Drawing that is not a step still works but is slower.
+ProjectFile.swift and NoteFile.cpp read and write the notes of a .cabin file
+on all cores. Foundation does the rest of the file, and all of it when they
+find anything unusual.
+
 Movies are encoded on two hardware encoders where the Mac has them. Movie.swift
 cuts the song into runs of about two seconds that each begin on a key frame,
 deals them to the encoders in turn and writes the packets in order, without
@@ -257,7 +308,16 @@ frames` times drawing without encoding.
 
 `--bench [--only load,render,edit,export] [--project "Helix"]` prints timings,
 `--bench --dump DIR` writes raw frames for comparing builds, and `--trace`
-prints the stages of a launch.
+prints the stages of a launch. `--trace --pauses` lists every time the main
+thread stood still in the first two seconds.
+
+`--bench --only studio --giant` times what a person waits for in the editor,
+from opening and dragging to undo and saving, with 67 tracks and 49,000 notes.
+`--huge` has 147 tracks and 201,000 notes, and `--dense` puts 200,000 notes on
+a few tracks. `--edit-check [files]` compares the kept lanes, scenes, sound and
+files with ones made from scratch, over random edits. `--paint-check` compares
+painted panes with Core Graphics, pixel by pixel, and with `--pictures` it
+writes the painted windows to build/Painted-*.png instead.
 
 ## Loop area and excerpts
 

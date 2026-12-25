@@ -113,6 +113,7 @@ extension Editor {
     // Trackpads already include macOS momentum. Only ease discrete wheel
     // ticks, preserving their total travel at any refresh rate.
     func glide(_ seconds:Double){
+        scrollHaul(seconds)
         if wheelDelta != .zero {
             let amount=1-exp(-seconds*34)
             let step=P(x:wheelDelta.x*amount,y:wheelDelta.y*amount)
