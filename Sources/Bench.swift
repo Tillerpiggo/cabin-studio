@@ -37,6 +37,7 @@ func bench()throws {
     }
     var projects=try benchProjects()
     if let i=args.firstIndex(of:"--project") {projects=projects.filter{args[i+1].contains($0.name)}}
+    if args.contains("--giant") {projects=[.giant()]}
     // Saved projects stress things the demos never do. Pass any number of files.
     if let i=args.firstIndex(of:"--file") {
         projects=try args[(i+1)...].prefix{!$0.hasPrefix("-")}.map{path in
