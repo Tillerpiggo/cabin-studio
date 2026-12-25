@@ -37,6 +37,14 @@ func bench()throws {
     }
     var projects=try benchProjects()
     if let i=args.firstIndex(of:"--project") {projects=projects.filter{args[i+1].contains($0.name)}}
+    // Saved projects stress things the demos never do. Pass any number of files.
+    if let i=args.firstIndex(of:"--file") {
+        projects=try args[(i+1)...].prefix{!$0.hasPrefix("-")}.map{path in
+            var p=try JSONDecoder().decode(Project.self,from:Data(contentsOf:URL(fileURLWithPath:path)))
+            if let url=p.audioURL,!FileManager.default.fileExists(atPath:url.path) {p.music=""}
+            return p
+        }
+    }
     if args.contains("--cancel") {
         let url=URL(fileURLWithPath:"build/bench-cancel.mp4")
         for p in projects {
@@ -253,6 +261,23 @@ func bench()throws {
                 e.scrollGrid(P(x:e.timelineX+285,y:e.laneStart+60),-4*cos(Double(i)*0.09),sin(Double(i)*0.09),[]);paint()
             }
             measure(p.name+": undo",5){i in e.restore();paint()}
+        }
+    }
+    // Frames spread over the whole song, with the slowest beats named.
+    if only?.contains("song")==true {
+        for n in [720,1080] {
+            print("— whole song \(n)")
+            for p in projects {
+                let s=Scene(p.forEditing(),try p.audioURL.map{try Clip($0)}),count=160
+                _=s.render(1,size:n)
+                var cost=[(Double,Double)]()
+                measure(p.name,count){i in
+                    let beat=p.length*(Double(i)+0.5)/Double(count),t=benchClock()
+                    _=s.render(beat,size:n)
+                    cost.append((1000*(benchClock()-t),beat))
+                }
+                print("    slowest:",cost.sorted{$0.0>$1.0}.prefix(6).map{String(format:"%.0f ms at beat %.1f",$0.0,$0.1)}.joined(separator:", "));fflush(stdout)
+            }
         }
     }
     // What an export would reach if encoding were free, for telling the two apart.
