@@ -136,7 +136,8 @@ extension Editor {
         let scrollOffset=Double(trackTop)+trackFraction
         let layout=[w,height,dockY,bottom,top,start,span,scrollOffset,row,Double(laneCount),Double(selected),activeRegion?.start ?? -1]
         let ctx=NSGraphicsContext.current!.cgContext
-        if (now<navigationUntil && layout != cacheLayout) || endPreview != nil || noteDrag != nil || trackBox != nil {
+        index.listen(p)
+        if Sketch.live != nil || (now<navigationUntil && layout != cacheLayout) || endPreview != nil || noteDrag != nil || trackBox != nil {
             ctx.saveGState()
             ctx.translateBy(x:left,y:y)
             ctx.clip(to:R(x:0,y:0,width:w,height:base-y))
@@ -164,13 +165,14 @@ extension Editor {
         addTrackButton(y+18)
         if audio.clip != nil {
             let cy=top-audioHeight/2-2
+            audioHandle()
             symbol("waveform",26,cy,15,violet)
             text(audio.url?.deletingPathExtension().lastPathComponent ?? "Audio",43,cy,11.5,soft,.medium,0,false,side-165)
             let label=p.detected.map{bpmText($0)+" BPM ⌄"} ?? "Detect ⌄"
             pill(R(x:side-119,y:cy-12,width:80,height:24),label,"Audio tempo options",true){
                 if self.p.detected==nil {self.reanalyze()}else{self.tempoMenu()}
             }
-            icon("xmark",side-24,cy,"Remove backing audio",dim,nil,22){self.detach()}
+            icon("xmark",side-24,cy,"Take the audio out of the song",dim,nil,22){self.detach()}
         }
         zone(R(x:left,y:y,width:w,height:top-y),"Drag anywhere on the ruler or waveform to scrub · ⌃ drag the ruler to loop an area"){point,_ in
             self.seek(start+(point.x-left)/scale)
@@ -187,27 +189,16 @@ extension Editor {
             let strip=strips[trackTop+j],t=top+(Double(j)-trackFraction)*row
             stripHeader(trackTop+j,t,row)
             let region=R(x:left,y:t,width:w,height:row-3)
-            if let moving,rowAt(pointer)==trackTop+j,strip.node != moving {
-                let fraction=(pointer.y-t)/row
-                if fraction<0.25 || fraction>0.75 {
-                    box(R(x:nestX(strip.depth),y:fraction<0.25 ? t-2:t+row-2,width:width-22-nestX(strip.depth),height:2),violet)
-                }else{outline(R(x:nestX(strip.depth),y:t,width:width-22-nestX(strip.depth),height:row-3),violet,5,1,2)}
-            }
+            if leaving(strip.node) {box(R(x:0,y:t,width:width,height:row-1),panelFill,0,0.55)}
             guard let r=strip.track else {
                 zone(region,"Scrub stack · Click the folder to collapse or expand"){pt,_ in self.seek(start+(pt.x-left)/scale)}
                 continue
             }
             if let name=strip.parameter {
-                zone(region,"Draw "+p.tracks[r].parameterTitle(name).lowercased()+" automation · Shift-drag erases · Right-click for more"){pt,first in
-                    if first {self.checkpoint();self.lastCell = -1;self.selectLane(r)}
-                    let k=clamp(Int(round(4*(start+Double(pt.x-left)/scale))),0,Int(ceil(self.p.length*4))-1)
-                    if self.shift {
-                        for key in min(k,self.lastCell<0 ? k:self.lastCell)...max(k,self.lastCell) {self.p.tracks[r].setPoint(name,key,nil)}
-                    }else{
-                        let v=clamp(2*(region.maxY-4-pt.y)/(region.height-8),0,2)
-                        self.p.tracks[r].setPoint(name,k,v)
-                    }
-                    self.lastCell=k;self.sync()
+                let plot=Plot(x:left-start*scale,step:scale/4,top:t+4,height:row-12)
+                drawPoints(r,name,plot,region)
+                zone(region,"Draw "+p.tracks[r].parameterTitle(name).lowercased()+" automation · Drag a point to move it, ⌥ drag to copy · ⌘-click or ⌘-drag to select several · Shift-drag erases"){pt,first in
+                    self.bend(r,name,plot,0...(Int(ceil(self.p.length*4))-1),pt,first)
                 }
                 continue
             }
@@ -229,7 +220,7 @@ extension Editor {
             phraseControls(r,region)
         }
         ctx.restoreGState();zoneClip=nil
-        drawDropSpot(base)
+        drawLanding(base)
         drawEnd(y,base)
         regionPreview(top,row,base)
         drawTrackBox()
@@ -323,7 +314,12 @@ extension Editor {
                 let step=h/Double(max(1,members.count))
                 for (k,r) in members.enumerated() {
                     let tr=scene.project.tracks[r],c=tones[tr.color]
-                    let lineY=topY+Double(k)*step,alpha=p.enabled(r) ? 0.76:0.19
+                    let lineY=topY+Double(k)*step,alpha=index.heard[r] ? 0.76:0.19
+                    if let m=tr.midi,let sketch=Sketch.live,sketch.takes(ctx) {
+                        let high=max(1,step*0.78)
+                        sketch.notes(index.table(r,m.notes),NoteLook(from:viewStart.nextDown,to:end,start:viewStart,scale:scale,least:1.3,middle:lineY+high/2,unit:0,high:high,corner:1),NoteDyes(dye(c,alpha)),nil)
+                        continue
+                    }
                     func segment(_ t:Double,_ d:Double){
                         if t>=end || t+d<viewStart{return}
                         box(R(x:x(t),y:lineY,width:max(1.3,d*scale),height:max(1,step*0.78)),c,1,alpha)
@@ -334,7 +330,7 @@ extension Editor {
                 continue
             }
             guard let r=strip.track else{continue}
-            let tr=scene.project.tracks[r],c=tones[tr.color],gain=p.enabled(r) ? 1.0:0.23
+            let tr=scene.project.tracks[r],c=tones[tr.color],gain=index.heard[r] ? 1.0:0.23
             if let name=strip.parameter {
                 let path=NSBezierPath()
                 func point(_ t:Double,_ v:Double)->P {P(x:x(t),y:topY+h*(1-v/2))}
@@ -349,7 +345,7 @@ extension Editor {
                     }
                 }
                 path.line(to:point(end,tr.value(end,name)))
-                ink(c,0.94*gain).setStroke();path.lineWidth=1.7;path.stroke()
+                trace(path.cgPath,c,0.94*gain,line:1.7,flat:0.6)
                 continue
             }
             if let m=tr.midi {
@@ -358,7 +354,7 @@ extension Editor {
                     let rect=R(x:x(clip.start)+0.6,y:lane.minY,width:max(1,clip.length*scale-1.4),height:lane.height)
                     drawPhrase(r,clip,rect)
                 }
-                let lo=m.notes.map(\.pitch).min() ?? 60,hi=m.notes.map(\.pitch).max() ?? 60
+                let table=index.table(r,m.notes),lo=table.low,hi=table.high
                 let band=regionBand(lane.height)
                 // Subtle beat divisions keep dense passages legible during a move.
                 if scale>=9 {
@@ -375,12 +371,15 @@ extension Editor {
                 let unit=min(6,room/Double(hi-lo+1))
                 let center=lane.midY+band/2
                 let thickness=min(4,max(2,unit*0.80))
-                for e in m.notes where e.start<end && e.end>viewStart {
+                if let sketch=Sketch.live,sketch.takes(ctx) {
+                    let look=NoteLook(from:viewStart,to:end,start:viewStart,scale:scale,dx:1.2,gap:1.45,least:max(1.8,min(7,scale*0.21)),middle:center,unit:unit,high:thickness,corner:0.7)
+                    sketch.notes(table,look,table.dyes(mix(c,ground,0.84)),r==selected ? index.marks(r,table,selection):nil)
+                }else{for e in m.notes where e.start<end && e.end>viewStart {
                     let y=center+Double(hi+lo-2*e.pitch)*unit/2
                     let rect=R(x:x(e.start)+1.2,y:y-thickness/2,width:max(1.8,min(7,scale*0.21),e.duration*scale-1.45),height:thickness)
                     let highlight=r==selected && selection.contains(e.id)
                     box(rect,highlight ? white:mix(c,ground,0.84),0.7,highlight ? 1:0.68+0.32*e.velocity)
-                }
+                }}
             } else {
                 for (k,hit) in tr.hits {
                     let beat=Double(k)/4
@@ -399,7 +398,7 @@ extension Editor {
                     if t>=viewStart && t<end {path.line(to:point(t,tr.envelope[k]!))}
                 }
                 path.line(to:point(end,tr.value(end)))
-                ink(white,0.85*gain).setStroke();path.lineWidth=1.2;path.stroke()
+                trace(path.cgPath,white,0.85*gain,line:1.2,flat:0.6)
             }
         }
     }

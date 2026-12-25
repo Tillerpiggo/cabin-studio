@@ -8,6 +8,10 @@ private var paints=[Paint:CGColor]()
 func box(_ r:R,_ color:Int,_ radius:Double=0,_ alpha:Double=1){
     guard r.width>0 && r.height>0 else{return}
     let context=NSGraphicsContext.current!.cgContext
+    if let sketch=Sketch.live,sketch.takes(context) {
+        if radius==0 || min(r.height,r.width)<2.2 {sketch.box(r,color,alpha)}else{sketch.round(r,color,min(radius,r.width*0.5,r.height*0.5),alpha)}
+        return
+    }
     let key=Paint(color:color,opacity:alpha)
     if let cached=paints[key] {context.setFillColor(cached)}
     else {
@@ -23,15 +27,12 @@ func box(_ r:R,_ color:Int,_ radius:Double=0,_ alpha:Double=1){
     }
 }
 func outline(_ r:R,_ color:Int,_ radius:Double=0,_ alpha:Double=1,_ line:Double=1){
+    if let sketch=Sketch.live,r.width>line,r.height>line,sketch.takes(NSGraphicsContext.current!.cgContext) {sketch.outline(r,color,radius,alpha,line);return}
     let path=NSBezierPath(roundedRect:r.insetBy(dx:line/2,dy:line/2),xRadius:radius,yRadius:radius)
     path.lineWidth=line;ink(color,alpha).setStroke();path.stroke()
 }
 private struct Label:Hashable {
     let value:String,size:Double,color:Int,weight:CGFloat,mono:Bool
-}
-private struct Typeset {
-    let line:CTLine,width:Double,baseline:Double
-    let attributes:[NSAttributedString.Key:Any]
 }
 private var labels=[Label:Typeset]()
 func text(_ value:String,_ x:Double,_ y:Double,_ size:Double=12,_ color:Int=white,_ weight:NSFont.Weight = .medium,_ align:Double=0,_ mono:Bool=false,_ limit:Double=1000) {
@@ -43,23 +44,20 @@ func text(_ value:String,_ x:Double,_ y:Double,_ size:Double=12,_ color:Int=whit
         let font=mono ? NSFont.monospacedSystemFont(ofSize:size,weight:weight):NSFont.systemFont(ofSize:size,weight:weight)
         let attr:[NSAttributedString.Key:Any]=[.font:font,.foregroundColor:ink(color)]
         let line=CTLineCreateWithAttributedString(NSAttributedString(string:value,attributes:attr))
-        run=Typeset(line:line,width:CTLineGetTypographicBounds(line,nil,nil,nil),baseline:(font.ascender+font.descender)/2,attributes:attr)
+        run=Typeset(line,(font.ascender+font.descender)/2,attr)
         if labels.count>=2048 {labels.removeAll(keepingCapacity:true)}
         labels[key]=run
     }
     let context=NSGraphicsContext.current!.cgContext
-    var line=run.line
-    if run.width>limit {
-        let dots=CTLineCreateWithAttributedString(NSAttributedString(string:"…",attributes:run.attributes))
-        guard let short=CTLineCreateTruncatedLine(line,limit,.end,dots) else{return}
-        line=short
-    }
+    guard let shown=run.cut(limit) else{return}
+    let left=round(x-min(run.width,limit)*align),base=round(y+run.baseline)
+    if let sketch=Sketch.live,sketch.takes(context) {sketch.text(shown,color,left,base);return}
     context.saveGState()
     context.textMatrix = .identity
-    context.translateBy(x:round(x-min(run.width,limit)*align),y:round(y+run.baseline))
+    context.translateBy(x:left,y:base)
     context.scaleBy(x:1,y:-1)
     context.textPosition = .zero
-    CTLineDraw(line,context)
+    CTLineDraw(shown.line,context)
     context.restoreGState()
 }
 func title(_ value:String,_ x:Double,_ y:Double){
@@ -91,23 +89,39 @@ func symbol(_ name:String,_ x:Double,_ y:Double,_ size:Double=14,_ color:Int=whi
 }
 func picture(_ image:CGImage,_ r:R,_ radius:Double=0){
     let ctx=NSGraphicsContext.current!.cgContext
+    if let sketch=Sketch.live,sketch.takes(ctx) {sketch.picture(image,r,radius,r.width<96 ? .low:.high);return}
     ctx.saveGState()
     if radius>0 {NSBezierPath(roundedRect:r,xRadius:radius,yRadius:radius).addClip()}
     ctx.translateBy(x:r.minX,y:r.maxY);ctx.scaleBy(x:1,y:-1)
     ctx.interpolationQuality = r.width<96 ? .low:.high
     ctx.draw(image,in:R(origin:.zero,size:r.size));ctx.restoreGState()
 }
+// Fills a path, or strokes it when it has a line. `flat` is how far a curve may
+// stray from its true shape. AppKit's own paths use 0.6 pixels.
+func trace(_ path:CGPath,_ color:Int,_ alpha:Double=1,line:Double?=nil,cap:CGLineCap = .butt,flat:Double?=nil){
+    let ctx=NSGraphicsContext.current!.cgContext
+    if let sketch=Sketch.live,sketch.takes(ctx) {sketch.path(path,color,alpha,line,cap,flat);return}
+    ctx.saveGState();ctx.addPath(path)
+    if let flat {ctx.setFlatness(flat)}
+    if let line {ctx.setLineCap(cap);ctx.setLineWidth(line);ctx.setStrokeColor(rgb(color,alpha));ctx.strokePath()}
+    else{ctx.setFillColor(rgb(color,alpha));ctx.fillPath()}
+    ctx.restoreGState()
+}
+// Anything with more than one color, such as a gradient. `look` is everything
+// besides the size that decides what it looks like.
+func art(_ r:R,_ look:[Int],_ draw:@escaping(CGContext,R)->Void){
+    let ctx=NSGraphicsContext.current!.cgContext
+    if let sketch=Sketch.live,sketch.takes(ctx) {sketch.art(r,look,draw);return}
+    ctx.saveGState();draw(ctx,r);ctx.restoreGState()
+}
 func logo(_ x:Double,_ y:Double,_ n:Double){
-    let g=NSGraphicsContext.current!.cgContext
-    g.saveGState();g.translateBy(x:x,y:y);g.scaleBy(x:n/32,y:n/32)
     for j in 0..<4 {
         let a=CGMutablePath()
         a.move(to:P(x:0,y:1.4));a.addCurve(to:P(x:0,y:16),control1:P(x:0.6,y:6),control2:P(x:9,y:10))
         a.addCurve(to:P(x:0,y:1.4),control1:P(x:-9,y:10),control2:P(x:-0.6,y:6))
-        g.addPath(a);g.setFillColor(rgb([0x88d9ff,0xcabaff,0x6bf3d3,0xffbb78][j]));g.fillPath()
-        g.rotate(by:.pi/2)
+        var turned=CGAffineTransform(translationX:x,y:y).scaledBy(x:n/32,y:n/32).rotated(by:Double(j) * .pi/2)
+        trace(a.copy(using:&turned)!,[0x88d9ff,0xcabaff,0x6bf3d3,0xffbb78][j])
     }
-    g.restoreGState()
 }
 extension Editor {
     func zone(_ r:R,_ help:String,resizeAt:((P)->Bool)?=nil,_ action:@escaping(P,Bool)->Void){
@@ -227,6 +241,7 @@ extension Editor {
         text("BPM",x+370,32,10,violet,.bold)
         symbol("chevron.down",x+401,31,8,violet)
         tap(R(x:x+314,y:12,width:99,height:38),"Set BPM, detect tempo, halve or double"){self.tempoMenu()}
+        speedChip(x+413)
         icon("arrow.uturn.backward",width-253,31,"Undo  ·  ⌘Z",history.isEmpty ? dim:soft){self.restore()}
         icon("arrow.uturn.forward",width-221,31,"Redo  ·  ⇧⌘Z",future.isEmpty ? dim:soft){self.restore(true)}
         icon("folder",width-180,31,"Open project  ·  ⌘O"){self.open()}

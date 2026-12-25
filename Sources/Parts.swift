@@ -79,9 +79,10 @@ struct Held {
 extension Editor {
     var isPart:Bool {selected>=3}
     func selectLane(_ r:Int) {
-        guard p.tracks.indices.contains(r) else{return}
+        guard p.tracks.indices.contains(r),p.tracks[r].gone != true else{return}
+        if selected != r && !isPicked(.lane(r)) {unpick()}
         if selected != r {typing?.reset();activeRegion=nil;selection=[];pitchRows=0;compactMixer=false;scrollTravel=0}
-        selected=r;duo.stack=nil;typing?.needsDisplay=true
+        selected=r;typing?.needsDisplay=true;mixerPanel?.board.needsDisplay=true
         if r>=3 {all=false}
         if !docked,r>=3,let m=p.tracks[r].midi {
             all=false
@@ -103,10 +104,7 @@ extension Editor {
         openDock(r)
         message("⌘-click to draw · Choose Sound to change playback · ⌘K for Musical Typing · R to record")
     }
-    func removePart(){
-        guard isPart else{return}
-        removeLane(selected)
-    }
+    func removePart(){removeLane(selected)}
     func insert(_ file:Import)throws {
         guard file.end<=2048.00001, !p.score || file.end<=p.length+0.001 else{
             throw Problem("The MIDI file exceeds this timeline. The Rush score has a fixed length. Pattern projects support up to 512 bars.")
@@ -159,7 +157,7 @@ extension Editor {
         let key="m\(channel)-\(pitch)"
         if v==0 {release(key);return}
         let routes=p.tracks.indices.filter{r in
-            guard let lane=p.tracks[r].midi,r>=3 || lane.pitchedInput==true || p.tracks[r].visualFX else{return false}
+            guard let lane=p.tracks[r].midi,p.tracks[r].gone != true,r>=3 || lane.pitchedInput==true || p.tracks[r].visualFX else{return false}
             return lane.input==channel || (lane.input==0 && r==selected)
         }
         if routes.isEmpty && !isPart && p.tracks[selected].midi?.pitchedInput != true {trigger(rowFor(UInt8(pitch)),v)}
@@ -217,7 +215,7 @@ extension Editor {
         var result=[Int:[Pitch]]()
         for hit in padFlashes {
             result[hit.row,default:[]].append(Pitch(id:strikeID(hit.serial),pitch:p.tracks[hit.row].drumPads ? drumRoots[hit.row]:60,
-                                                        start:pos-(now-hit.start)*p.tempo/60,duration:1,velocity:hit.velocity))
+                                                        start:pos-(now-hit.start)*beatRate,duration:1,velocity:hit.velocity))
         }
         return result
     }
@@ -225,9 +223,9 @@ extension Editor {
         var out=[UUID:[Pitch]]()
         for h in held+tails {
             var e=h.event
-            e.start=pos-(now-h.started)*p.tempo/60
+            e.start=pos-(now-h.started)*beatRate
             if h.source != nil || p.tracks.contains(where:{($0.instrument==8 || $0.visualFX) && $0.midi?.id==h.lane}){
-                e.duration=max(0.001,((h.released ?? now)-h.started)*p.tempo/60)
+                e.duration=max(0.001,((h.released ?? now)-h.started)*beatRate)
             } else {e.duration=max(0.65,pos-e.start+0.15)}
             out[h.lane,default:[]].append(e)
         }

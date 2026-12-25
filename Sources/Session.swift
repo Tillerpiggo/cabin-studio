@@ -37,6 +37,8 @@ struct Track: Codable, Equatable {
     var rig:CloneRig?
     // Stereo position of the track's sound, -1 left to 1 right.
     var pan:Double?
+    // A drum lane that was deleted. See Copies.swift.
+    var gone:Bool?
     // The model an Exhibit shows, by its file name in the Models folder.
     var model:String?
     func value(_ t:Double,_ parameter:String="Height") -> Double {
@@ -68,7 +70,7 @@ struct Project: Codable, Equatable {
         return music.isEmpty ? nil : URL(fileURLWithPath:music)
     }
     func enabled(_ r:Int)->Bool {
-        if tracks[r].mute {return false}
+        if tracks[r].mute || tracks[r].gone==true {return false}
         if tracks[r].isFX {return hostIndex(r).map(enabled) ?? false}
         var solo=tracks[r].solo
         for id in lineage(.lane(r)) {
@@ -77,7 +79,7 @@ struct Project: Codable, Equatable {
                 if g.solo {solo=true}
             }
         }
-        return solo || !(tracks.contains{$0.solo} || groups.contains{$0.solo})
+        return solo || !soloed
     }
     static func beat(_ index:Int=0)->Project {
         var p=Project()
@@ -125,6 +127,7 @@ struct Project: Codable, Equatable {
             guard (a.fx==nil)==(a.host==nil),a.fx==nil || (index>=3 && fxKinds.indices.contains(a.fx!) && hosts.contains(a.host!) && a.instrument==fxLane),
                   (a.extra ?? [:]).allSatisfy({$0.value.isFinite && (0...64).contains($0.value)}) else{throw Problem("Invalid effect lane")}
             guard a.rig==nil || (a.fx==clonesFX && a.rig!.valid) else{throw Problem("Invalid clones")}
+            guard a.gone==nil || index<3 else{throw Problem("Invalid track data")}
             guard a.parent==nil || groupIDs.contains(a.parent!),
                   (a.curves ?? [:]).allSatisfy({parameters.contains($0.key) && $0.value.allSatisfy{(0...8200).contains($0.key) && (0...2).contains($0.value)}}) else{throw Problem("Invalid automation or stack")}
             guard (a.midi != nil)==(version>=3 || index>=3) else {throw Problem("Missing MIDI track data")}
@@ -159,11 +162,12 @@ struct Scene {
     // `bare` pictures stand on black. `nightly` is false when Rush leaves its
     // night sky out.
     var bare=false,nightly=true
-    init(_ input:Project,_ clip:Clip?=nil) {
+    // The editor passes its index, which has most of this from the last edit.
+    init(_ input:Project,_ clip:Clip?=nil,_ index:EditIndex?=nil) {
         var p=input
         for r in p.tracks.indices {
             if let m=p.tracks[r].midi,m.regions?.contains(where:{$0.repeats})==true {
-                p.tracks[r].midi?.notes=m.performedNotes()
+                p.tracks[r].midi?.notes=index?.played(r,m) ?? m.performedNotes()
                 p.tracks[r].midi?.regions=nil
             }
         }
@@ -171,6 +175,11 @@ struct Scene {
         if let clip,p.tracks.contains(where:{$0.instrument==8 && $0.bassSource==2}) {
             spectrum=clip.analysis.spectrum(clip)
         }
+        (events,notes)=index?.drumRows(p){Scene.drums(p)} ?? Scene.drums(p)
+    }
+    // The kit's hits for the mixer and the crossings the first three lanes draw.
+    static func drums(_ p:Project)->([[E]],[Note]) {
+        var events=[[E]](),notes=[Note]()
         for (r,tr) in p.tracks.prefix(3).enumerated() {
             var row=[E]()
             let strikes=tr.drumNotes(r)
@@ -201,6 +210,7 @@ struct Scene {
             events.append(row)
         }
         notes.sort{$0.t<$1.t}
+        return (events,notes)
     }
     func nearby(_ r:Int,_ time:Double)->[E] {
         let t=Float(time), n=Float(project.length), row=events[r]
@@ -323,6 +333,14 @@ final class Audio {
         }
     }
     func wait(){opener.sync{}}
+    // The first question to the sound hardware takes a third of a second, and
+    // macOS asks one on the main thread as soon as the window is up. Asking
+    // before AppKit starts means that nobody has to wait for the answer.
+    static func wake() {
+        var at=AudioObjectPropertyAddress(mSelector:kAudioHardwarePropertyDefaultOutputDevice,mScope:kAudioObjectPropertyScopeGlobal,mElement:kAudioObjectPropertyElementMain)
+        var id=AudioDeviceID(0),size=UInt32(MemoryLayout<AudioDeviceID>.size)
+        AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject),&at,0,nil,&size,&id)
+    }
     private var node:AVAudioSourceNode?
     private func start() throws {
         if node != nil {try engine.start();return}

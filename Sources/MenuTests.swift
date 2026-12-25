@@ -327,7 +327,7 @@ extension MenuHand {
         rightClick(P(x:90,y:row(host)),e)
         try check(e.pick("Instrument","3D","Lattice") && e.p.tracks[host].instrument==latticeID && e.p.tracks.count==start.tracks.count,"its instrument");e.restore()
         rightClick(P(x:90,y:row(echo)),e)
-        try check(top(menu!.items).contains("Bypass") && top(menu!.items).last=="Remove Effect" && top(menu!.items).count<=11,"an effect has \(top(menu!.items).count) rows")
+        try check(top(menu!.items).contains("Bypass") && top(menu!.items).last=="Delete Effect" && top(menu!.items).count<=11,"an effect has \(top(menu!.items).count) rows")
         let state=Track.effect(symmetryFX,on:UUID()).factory[1]
         try check(e.pick("Replace With","Duplicate","Symmetry",state.name) && e.p.tracks[echo].fx==symmetryFX && e.p.tracks[echo].device==state.state,"another effect takes its place with a preset");e.restore()
         try check(e.p==start,"each choice is one undo step")
@@ -349,7 +349,7 @@ extension MenuHand {
         rightClick(P(x:e.timelineX+300,y:e.bottom+50),e)
         try check(e.pick("Add Marker Here") && e.p.markers?.count==1,"a marker from the ruler");paint(e)
         let mark=e.markerRect(e.p.markers![0]);rightClick(P(x:mark.minX+6,y:mark.midY),e)
-        try check(top(menu!.items)==["Rename Marker…","Delete Marker"] && e.pick("Delete Marker") && e.p.markers==nil,"and it goes again")
+        try check(top(menu!.items)==["Rename Marker…","Duplicate Marker","Delete Marker"] && e.pick("Delete Marker") && e.p.markers==nil,"and it goes again")
         e.restore();e.restore();try check(e.p==start,"both can be undone")
     }
     private func duplicateTitle(_ r:Int)->String {e.duplicateMenu(r).title}

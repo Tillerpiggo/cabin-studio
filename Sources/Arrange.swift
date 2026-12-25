@@ -86,6 +86,7 @@ extension Editor {
         guard alert.runModal() == .alertFirstButtonReturn else{return}
         let lanes=clip.mapAttacks(p.tempo,p.length)
         edit{q in
+            q.addDrums()
             for r in 0..<3 {q.tracks[r].loadDrums(r,lanes[r],q.length)}
             q.kit=0
         }

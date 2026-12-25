@@ -45,7 +45,7 @@ func stageUI(_ e:Editor,_ capture:(String)throws->Void)throws {
         let fx=Project.fxDemo(),insert=fx.tracks.lastIndex{$0.isFX}!
         open(fx,9.3,insert);try capture("StageEffect"+tag)
         let stacks=Project.stackedDemo()
-        open(stacks,5.2);e.pickStack(stacks.groups[0].id);try capture("StageStack"+tag)
+        open(stacks,5.2);e.pressRow(.stack(stacks.groups[0].id));try capture("StageStack"+tag)
         let rift=Project.riftDemo()
         open(rift,16.5,rift.tracks.firstIndex{$0.instrument==riftID});try capture("StageRift"+tag)
         let masque=Project.masqueDemo()
@@ -77,9 +77,9 @@ private func subjects(_ e:Editor,_ open:(Project,Double,Int?)->Void,_ need:(Bool
     e.selectLane(rack[0]);try need(s.note=="off","a bypassed effect says so")
     // Stacks.
     let stacks=Project.stackedDemo(),id=stacks.groups[0].id
-    open(stacks,5.2,3);e.pickStack(id)
+    open(stacks,5.2,3);e.pressRow(.stack(id))
     try need(s.keep==Set(stacks.members(id)) && s.name==stacks.groups[0].name,"a stack shows its tracks")
-    e.selectLane(4);try need(e.duo.stack==nil && s.keep==[4],"selecting a track lets go of the stack")
+    e.selectLane(4);try need(e.soloStack==nil && s.keep==[4],"selecting a track lets go of the stack")
     // Rift and Masque show what they are given.
     let rift=Project.riftDemo(),r=rift.tracks.firstIndex{$0.instrument==riftID}!
     open(rift,16.5,r)

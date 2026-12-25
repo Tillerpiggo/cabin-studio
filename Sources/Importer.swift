@@ -198,7 +198,7 @@ extension Editor {
         fresh.show(id)
         let r=p.tracks.count,end=p.children(nil).count
         edit{q in q.tracks.append(fresh);q.place(.lane(r),in:nil,at:end)}
-        all=false;openDock(r)
+        all=false;openDock(r);pickLane(r)
         message("Added \(name) · ⌘K for Musical Typing · R to record")
     }
     private func offerBlender(_ e:Error) {

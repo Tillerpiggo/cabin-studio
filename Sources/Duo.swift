@@ -56,8 +56,6 @@ final class Duo {
     // Tests keep their window behind the others, where nobody can see it.
     static let testing=CommandLine.arguments.contains("--screens") || CommandLine.arguments.contains("--latency")
     var on=Duo.testing || (Duo.store.object(forKey:"InstrumentView") as? Bool ?? true) {didSet{Duo.store.set(on,forKey:"InstrumentView")}}
-    // A stack picked in the track list. Selecting a track lets go of it.
-    var stack:UUID?
     var serial=0,key=SoloKey(serial:-1),source:SoloSource?
     var busy=false,pending=false,showMetal=false
     var shown:MTLTexture?           // on the Metal layer
@@ -109,7 +107,12 @@ extension Editor {
     var soloVisible:Bool {
         duo.on && !perform && !tracksOnly && !printingFrame && home==nil && (Duo.testing || window?.occlusionState.contains(.visible)==true)
     }
-    var soloKey:SoloKey {SoloKey(serial:duo.serial,lane:p.tracks[selected].midi?.id,stack:duo.stack)}
+    // A stack that was clicked in the track list stands in for the selected track.
+    var soloStack:UUID? {
+        guard case .rows(let ids)=picked,ids.count==1,let id=ids.first,p.group(id) != nil else{return nil}
+        return id
+    }
+    var soloKey:SoloKey {SoloKey(serial:duo.serial,lane:p.tracks[selected].midi?.id,stack:soloStack)}
     var solo:SoloSource {
         let key=soloKey
         if let s=duo.source,duo.key==key {return s}
@@ -130,7 +133,7 @@ extension Editor {
             return out
         }
         var s=Subject()
-        if let id=duo.stack,let g=p.group(id) {
+        if let id=soloStack,let g=p.group(id) {
             let all=p.members(id).filter{!p.tracks[$0].isFX},heard=all.filter(on.contains)
             s.keep=Set((heard.isEmpty ? all.filter{!p.tracks[$0].mute}:heard).flatMap{chain($0)})
             s.name=g.name;s.note=heard.isEmpty ? "muted":"\(all.count) track\(all.count==1 ? "":"s")"
@@ -190,7 +193,7 @@ extension Editor {
             let note=s.note.isEmpty ? 0:min(80,Double(s.note.count)*6+8)
             text(s.name,left.minX+13,y,11,soft,.semibold,0,false,left.width-13-note-meter)
             if note>0 {text(s.note,left.maxX-meter,y,10.5,dim,.medium,1)}
-            let device=duo.stack==nil && p.tracks.indices.contains(selected)
+            let device=soloStack==nil && p.tracks.indices.contains(selected)
             zone(left,s.card ? "What "+p.tracks[selected].instrumentName+" does to a test card, because nothing else is on stage":s.name+" on its own"+(device ? "  ·  Double-click for its device window":"")){_,first in
                 if first {self.drag=nil;if device && self.clicks==2 {self.openPlugin(self.selected)}}
             }
@@ -212,15 +215,11 @@ extension Editor {
         // The finished picture changes size, so it needs a frame of its own.
         invalidate()
     }
-    func pickStack(_ id:UUID?) {
-        guard duo.stack != id else{return}
-        duo.stack=id;redraw()
-    }
 
     // MARK: Frames
     func soloPicture(_ n:Int)->CGImage {
         let s=solo,card=s.subject.card
-        let state=liveScene(scene),ages=live.map{(now-$0)*p.tempo/60},parts=card ? [:]:liveParts(),pads=card ? [:]:flashes()
+        let state=liveScene(scene),ages=live.map{(now-$0)*beatRate},parts=card ? [:]:liveParts(),pads=card ? [:]:flashes()
         return Duo.queue.sync{s.picture(pos,n,state,ages,parts,pads).image!}
     }
     // The second Metal layer, when the next finished frame is also the left one.
@@ -262,7 +261,7 @@ extension Editor {
             size=n
         }
         u.pending=false;u.busy=true;u.last=clock
-        let state=liveScene(scene),time=pos,ages=live.map{(clock-$0)*p.tempo/60},parts=card ? [:]:liveParts(),pads=card ? [:]:flashes()
+        let state=liveScene(scene),time=pos,ages=live.map{(clock-$0)*beatRate},parts=card ? [:]:liveParts(),pads=card ? [:]:flashes()
         let plane=display.metalAvailable && window?.isVisible==true ? u.plane(size):nil
         Duo.queue.async { [weak self] in
             let begin=CACurrentMediaTime()
