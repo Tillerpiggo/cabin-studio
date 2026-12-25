@@ -419,16 +419,11 @@ func murmurUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     precondition(e.selected==3 && e.scene.visualOnly && e.p.allMurmur)
     e.window?.setContentSize(NSSize(width:1440,height:950))
     e.seek(17.5);try capture("MurmurStudio")
-    precondition(Set(e.effectPads.keys)==Set(rosetteKeys))
+    let keys=try e.struck();precondition(keys==rosetteKeys)
     // Each snare on the pads moves on to another shape, whatever is played between.
     e.murmurTurns=0
     var serials=[UInt8]()
-    for letter in ["X","Z","X","B","X"] {
-        guard let pad=e.zones.first(where:{$0.help.hasPrefix("Strike \(letter) ·")}) else{throw Problem("No pad "+letter)}
-        pad.action(pad.rect.origin,true)
-        if letter=="X" {serials.append(e.held.last!.event.id.uuid.15)}
-        e.release("helixPad")
-    }
+    for letter in "xzxbx" {try e.strike(letter){if letter=="x" {serials.append($0.id.uuid.15)}}}
     precondition(serials==[1,2,3])
     e.seek(17.5)
     // Both rows of options, then undo.

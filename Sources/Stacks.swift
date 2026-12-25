@@ -267,7 +267,7 @@ extension Editor {
         let strip=strips[index],n=strip.node, mid=y+(h-4)/2
         let rect=R(x:10,y:y,width:side-18,height:h-4)
         let color=strip.track.map{tones[p.tracks[$0].color]} ?? violet
-        let on=strip.track.map{$0==selected || marked.contains($0)} ?? false
+        let on=strip.track.map{duo.stack==nil && $0==selected || marked.contains($0)} ?? (strip.group==duo.stack)
         let x=nestX(strip.depth)+9,art=nestX(nesting)+21,label=art+26
         headerPanel(index,y,h,on ? color:nil)
         box(R(x:rect.minX,y:y,width:4,height:rect.height),color,1.5,strip.parameter==nil ? 1:0.45)
@@ -284,7 +284,7 @@ extension Editor {
                     if self.shift {self.marked.insert(self.selected);self.marked.insert(r)}else{self.marked=[]}
                     self.selectLane(r)
                     if self.clicks==2 {self.drag=nil;if pt.x>label-4 && pt.x<self.side-98 {self.renameInline(r,R(x:label-4,y:mid-11,width:max(60,self.side-label-94),height:22))}else{self.openDock(r)}}
-                }else if let id=strip.group,self.clicks==2 {self.drag=nil;self.renameStack(id)}
+                }else if let id=strip.group {self.pickStack(id);if self.clicks==2 {self.drag=nil;self.renameStack(id)}}
             }else if hypot(pt.x-self.origin.x,pt.y-self.origin.y)>4 {self.moving=n}
         }
         let name:String, mute:Bool,solo:Bool

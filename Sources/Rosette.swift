@@ -491,11 +491,8 @@ func rosetteUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     precondition(e.selected==3 && e.scene.visualOnly && e.p.allRosette)
     e.window?.setContentSize(NSSize(width:1440,height:950))
     e.seek(9.4);try capture("RosetteStudio")
-    precondition(Set(e.effectPads.keys)==Set(rosetteKeys))
-    let pad=e.zones.first{$0.help.hasPrefix("Strike X ·")}!
-    pad.action(pad.rect.origin,true)
-    precondition(e.held.first?.event.pitch==38)
-    e.release("helixPad");e.seek(22.3)
+    let keys=try e.struck();precondition(keys==rosetteKeys)
+    e.seek(22.3)
     e.window?.setContentSize(NSSize(width:1024,height:704))
     try capture("RosetteSmall")
     e.window?.setContentSize(NSSize(width:1440,height:950))

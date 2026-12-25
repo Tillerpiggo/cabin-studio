@@ -78,7 +78,7 @@ func tests() throws{
 func screens(_ e:Editor)throws {
     func capture(_ name:String)throws {
         e.printingFrame=true
-        let planes=[e.display.image,e.display.metal,e.display.tracks,e.display.piano,e.display.counter,e.display.count,e.display.ghost]
+        let planes=[e.display.image,e.display.metal,e.display.tracks,e.display.piano,e.display.counter,e.display.count,e.display.ghost,e.duo.screen,e.duo.metal]
         planes.forEach{$0.isHidden=true}
         defer{e.printingFrame=false;e.display.captureImage=nil;e.layoutDisplay()}
         if !e.tracksOnly {
@@ -91,6 +91,7 @@ func screens(_ e:Editor)throws {
     }
     e.audio.wait()
     e.audio.engine.mainMixerNode.outputVolume=0
+    if CommandLine.arguments.contains("--stage-ui") {try stageUI(e,capture);return}
     if CommandLine.arguments.contains("--record-ui") {try recordUI(e,capture);return}
     if CommandLine.arguments.contains("--quantize-ui") {try quantizeUI(e,capture);return}
     if CommandLine.arguments.contains("--rack-ui") {try rackUI(e,capture);return}
@@ -1317,10 +1318,11 @@ func helixUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     e.seek(8.72)
     try capture("HelixStudio")
     precondition(e.zones.filter{$0.help.contains("to an effect")}.count==12)
-    let pad=e.zones.first{$0.help.hasPrefix("Hold C ·")}!
-    pad.action(pad.rect.origin,true)
-    precondition(e.held.first?.event.pitch==62 && e.liveParts().count==1)
-    e.release("helixPad")
+    try e.strike("c"){precondition($0.pitch==62 && e.held.count==1 && e.liveParts().count==1)}
+    // The piano key plays the same pad.
+    let pad=e.zones.first{$0.help.hasPrefix("Play "+pitchName(62)+" ·")}!
+    pad.action(P(x:pad.rect.maxX-20,y:pad.rect.midY),true)
+    precondition(e.held.count==1 && e.held[0].event.pitch==62);e.release()
     e.seek(16.72)
     e.window?.setContentSize(NSSize(width:1024,height:704))
     try capture("HelixSmall")
@@ -1352,7 +1354,7 @@ func helixUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     try capture("LatticeGlobes")
     e.window?.setContentSize(NSSize(width:1024,height:704))
     try capture("LatticeSmall")
-    precondition(e.keyArea.height/e.pitchExtent>=9 && e.effectPads.count==12)
+    precondition(e.keyArea.height/e.pitchExtent>=9)
     e.window?.setContentSize(NSSize(width:1440,height:950))
     let unmapped=e.p
     e.setEffect(60,4)

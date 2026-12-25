@@ -14,7 +14,9 @@ struct EditSnapshot {
     var project:Project,lane:Int,notes:Set<UUID>,regions:Set<RegionKey>,noteFocus:Bool
 }
 class Editor:NSView {
-    var p=Project.beat(),scene=Scene(.beat())
+    var p=Project.beat()
+    var scene=Scene(.beat()) {didSet{duo.serial &+= 1}}
+    let duo=Duo()
     var audio=Audio(),midi=Midi()
     var selected=0,bar=0,all=true,playing=false,record=false,perform=false,automate=false
     var pos=0.0,live=[Double](repeating:-10,count:3),lastTick=0.0
@@ -44,7 +46,6 @@ class Editor:NSView {
     var previousLayout=[Double]()
     var libraryWidth:Double?,inspectorWidth:Double?
     var helixLiveStart:Double?,strikes=0
-    var effectPads=[Int:R]()
     var previewWindow:NSPanel?
     var typingPanel:TypingPanel?
     var home:HomeView?
@@ -254,6 +255,7 @@ class Editor:NSView {
         }
         applyControllers()
         tickGates()
+        tickSolo()
         if display.pending {requestPreview()}
         if until>0 && until<clock {until=0;repaint(.footer)}
         if clock>=meterTime {meterTime=clock+1.0/24;tickMeters()}

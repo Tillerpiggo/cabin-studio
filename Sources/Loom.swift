@@ -541,16 +541,11 @@ func loomUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     precondition(e.selected==3 && e.scene.visualOnly && e.p.allLoom)
     e.window?.setContentSize(NSSize(width:1440,height:950))
     e.seek(5.4);try capture("LoomStudio")
-    precondition(Set(e.effectPads.keys)==Set(rosetteKeys))
+    let keys=try e.struck();precondition(keys==rosetteKeys)
     // Kicks alternate even with other drums struck between them.
     e.loomKicks=0
     var ends=[UInt8]()
-    for letter in ["Z","X","Z","B","B","Z"] {
-        let pad=e.zones.first{$0.help.hasPrefix("Strike \(letter) ·")}!
-        pad.action(pad.rect.origin,true)
-        if letter=="Z" {ends.append(e.held.last!.event.id.uuid.15)}
-        e.release("helixPad")
-    }
+    for letter in "zxzbbz" {try e.strike(letter){if letter=="z" {ends.append($0.id.uuid.15)}}}
     precondition(ends==[0,1,2])
     e.seek(5.4)
     for (option,value) in [(0,2),(1,1),(2,3)] {e.setLoom(option,value)}

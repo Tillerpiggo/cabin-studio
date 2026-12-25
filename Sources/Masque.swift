@@ -351,7 +351,7 @@ func masqueUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     let demo=e.p,r=demo.tracks.firstIndex{$0.instrument==masqueID}!
     e.window?.setContentSize(NSSize(width:1440,height:950))
     e.selectLane(r);e.seek(14.6);try capture("MasqueStudio")
-    precondition(Set(e.effectPads.keys)==Set(60...71))
+    let keys=try e.struck();precondition(keys==Array(60...71))
     e.openPlugin(r)
     guard let view=e.plugins[demo.tracks[r].midi!.id]?.view else{throw Problem("No Masque window")}
     func paint(){let rep=view.bitmapImageRepForCachingDisplay(in:view.bounds)!;view.cacheDisplay(in:view.bounds,to:rep)}

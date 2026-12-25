@@ -81,7 +81,7 @@ extension Editor {
     func selectLane(_ r:Int) {
         guard p.tracks.indices.contains(r) else{return}
         if selected != r {typing?.reset();activeRegion=nil;selection=[];pitchRows=0;compactMixer=false;scrollTravel=0}
-        selected=r;typing?.needsDisplay=true
+        selected=r;duo.stack=nil;typing?.needsDisplay=true
         if r>=3 {all=false}
         if !docked,r>=3,let m=p.tracks[r].midi {
             all=false

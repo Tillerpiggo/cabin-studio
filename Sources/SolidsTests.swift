@@ -147,12 +147,8 @@ func solidsUI(_ e:Editor,_ capture:(String)throws->Void)throws {
         precondition(e.selected==3 && e.scene.visualOnly && e.p.only(id))
         e.seek(at);try capture(name+"Studio")
         // Hold two pads, then let go.
-        for letter in ["Z","C"] {
-            guard let pad=e.zones.first(where:{$0.help.hasPrefix("Hold \(letter) ·")}) else{throw Problem("No \(name) pad "+letter)}
-            pad.action(pad.rect.origin,true)
-        }
-        precondition(e.held.count==1 || e.held.count==2)
-        e.release("helixPad");e.release()
+        try e.strike("z"){_ in try e.strike("c"){_ in precondition(e.held.count==2)}}
+        precondition(e.held.isEmpty)
         // Every look can be picked, and undone.
         e.openPlugin(3)
         guard let view=e.plugins[demo.tracks[3].midi!.id]?.view else{throw Problem("No \(name) window")}
