@@ -3,7 +3,9 @@ import AppKit
 // `--bench --only studio --giant`: what a person waits for in the editor, through
 // native mouse events and the real panes. One number is one event together with
 // everything it repaints, the longest the main thread is held between two chances
-// to show something. `--huge` is 128 tracks and 200,000 notes.
+// to show something. `--huge` is 128 tracks and 200,000 notes, `--dense` a few
+// tracks with 50,000 notes each. `--spin note` repeats one gesture for ten seconds
+// instead, so that `sample` can see where its time goes.
 //
 // Other programs can take the processor away in the middle of an event, so the
 // time this thread really worked is listed beside the time on the wall.
@@ -35,6 +37,9 @@ func benchStudio(_ projects:[Project])throws {
         let watch=Stopwatch(),e=Editor(frame:R(x:0,y:0,width:1440,height:950))
         w.contentView=e;e.wantsLayer=true
         e.setup(false)
+        if let i=CommandLine.arguments.firstIndex(of:"--spin"),i+1<CommandLine.arguments.count {
+            e.spin(p,CommandLine.arguments[i+1]);continue
+        }
         try e.studio(p,watch)
         watch.report()
     }
@@ -134,8 +139,9 @@ extension Editor {
 
         // Controls.
         selectLane(r);redraw();paint()
-        let hint=p.tracks[selected].knobHint(0,selected)
-        guard let knob=zones.first(where:{$0.help==hint})?.rect else{throw missing("knob")}
+        // A short window shows no dials of the track, only the master ones.
+        let hints=[p.tracks[selected].knobHint(0,selected)]+masterHints
+        guard let knob=zones.first(where:{hints.contains($0.help)})?.rect,let hint=zones.first(where:{$0.rect==knob})?.help else{throw missing("knob")}
         try drag("turn a knob",P(x:knob.midX,y:knob.midY),P(x:knob.midX+20,y:knob.midY-60))
         restore();paint()
         if let k=strips.firstIndex(where:{$0.parameter != nil}) {
@@ -190,7 +196,7 @@ extension Editor {
         viewLength=0;viewStart=0;manualRow=nil;rollLength=min(32,p.length);constrainWindow();redraw();paint()
         for i in 0..<160 {
             let u=Double(i)/160
-            watch.lap("hover"){mouse(.mouseMoved,P(x:20+1400*u,y:40+860*abs(sin(u*9))));if needsDisplay {paint()}}
+            watch.lap("hover"){mouse(.mouseMoved,P(x:20+1400*u,y:40+860*abs(sin(u*9))));paint()}
         }
         mouse(.mouseMoved,P(x:2,y:height-2));paint()
 
@@ -242,6 +248,40 @@ extension Editor {
             edit{$0.name="Saved \(i)"};paint()
             watch.lap("save"){try? benchSave(p,out);saved=p;sync();message("Saved");paint()}
         }
+    }
+}
+extension Editor {
+    func spin(_ q:Project,_ kind:String) {
+        saved=p;replace(q)
+        let r=p.tracks.indices.first{$0>=3 && !p.tracks[$0].isFX} ?? 0,data=try? JSONEncoder().encode(p)
+        openDock(r);rollLength=min(32,p.length);constrainWindow();redraw();updateLayer()
+        let begin=now
+        var i=0
+        while now<begin+10 {
+            autoreleasepool {
+                i+=1
+                let wave=(-5*cos(Double(i)*0.11),4*sin(Double(i)*0.16))
+                switch kind {
+                case "sync":sync()
+                case "edit":edit{$0.tracks[r].mute.toggle()}
+                case "undo":if i%2==1 {edit{$0.tracks[r].mute.toggle()}}else{restore()}
+                case "knob":p.tracks[r].height=0.5+Double(i%50)*0.01;syncKnob()
+                case "note":checkpoint();p.tracks[r].midi?.notes[20].pitch=60+i%5;sync()
+                case "tracks":scrollGrid(P(x:timelineX+300,y:laneStart+60),wave.0,wave.1,[])
+                case "piano":scrollGrid(P(x:keyArea.midX,y:keyArea.midY),wave.0,wave.1,[])
+                case "top":display.panels=Pane.top.bits
+                case "lanes":trackCache=nil;display.panels=Pane.tracks.bits
+                case "dock":display.panels=Pane.piano.bits
+                case "decode":if let data {_=try? JSONDecoder().decode(Project.self,from:data)}
+                case "encode":_=try? JSONEncoder().encode(p)
+                case "scene":scene=Scene(p,audio.clip)
+                case "send":scene.configure(audio.mixer)
+                default:redraw()
+                }
+                if display.panels != 0 {updateLayer()}
+            }
+        }
+        print(String(format:"%@: %d times, %.3f ms each",kind,i,1000*(now-begin)/Double(i)));fflush(stdout)
     }
 }
 // What Open and Save do with a file, without adding it to the recent list.
