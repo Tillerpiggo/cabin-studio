@@ -345,9 +345,10 @@ the same, by what `Track.effectLabel` calls them, share a clip.
 
 A new instrument or effect needs nothing here. KeyHunt compares a few moments with
 the key and without it, frames the place that changes and brightens clips that come
-out dark. Clips of an effect keep the whole picture. KeyFrame is the place to frame
-an instrument by hand, and thin lines need more light. `--clip-sheets [names]`
-writes a contact sheet of every pad, at the size of a key and larger, to
+out dark. Clips of an effect keep the whole picture, and so do those of one object
+that stands in front, which a Staging says with `front:true`. KeyFrame is the place
+to frame an instrument by hand, and thin lines need more light. `--clip-sheets
+[names]` writes a contact sheet of every pad, at the size of a key and larger, to
 build/clips-*.png. Look at it after a change.
 
 KeyStore.swift keeps finished sheets, up to 96 MB in memory and 64 MB in the

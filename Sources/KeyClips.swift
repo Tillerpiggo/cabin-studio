@@ -255,22 +255,32 @@ final class KeySheet {
     // Where moment `i` is, in pixels from the top left.
     func place(_ i:Int)->R {R(x:i%Self.across*wide,y:i/Self.across*tall,width:wide,height:tall)}
     var bytes:Int {IOSurfaceGetAllocSize(surface)}
-    // Of the moments while the key is down, the one least like those before.
+    // Of the moments while the key is down, the one least like the first. One where
+    // the picture is gone does not count, unless it is gone most of the time. A wipe
+    // says more on its way, while a part is as before and the rest as at the end.
     func chooseStill() {
         IOSurfaceLock(surface,.readOnly,nil);defer{IOSurfaceUnlock(surface,.readOnly,nil)}
         let bytes=IOSurfaceGetBaseAddress(surface).assumingMemoryBound(to:UInt8.self),row=IOSurfaceGetBytesPerRow(surface),step=max(4,tall/16)
-        var most=0
-        for i in 3...16 {
-            let r=place(i),shift=Int(r.minY)*row+Int(r.minX)*4
-            var sum=0
-            for y in stride(from:step/2,to:tall,by:step) {
-                for x in stride(from:step/2,to:wide,by:step) {
-                    let p=y*row+x*4
-                    for k in p..<(p+3) {sum+=abs(Int(bytes[k])-Int(bytes[k+shift]))}
-                }
-            }
-            if sum>most {most=sum;still=i}
+        func dots(_ i:Int)->[Int] {
+            let r=place(i)
+            return stride(from:step/2,to:tall,by:step).flatMap{ y in stride(from:step/2,to:wide,by:step).flatMap{ x -> [Int] in
+                let p=(Int(r.minY)+y)*row+(Int(r.minX)+x)*4
+                return (0..<3).map{Int(bytes[p+$0])}
+            }}
         }
+        let first=dots(0),last=dots(16),turn=zip(first,last).map{abs($0-$1)},whole=turn.reduce(0,+)
+        let all=(3...16).map{ i -> (i:Int,change:Int,shape:Int,half:Int) in
+            let d=dots(i),mean=(0..<3).map{ k in stride(from:k,to:d.count,by:3).reduce(0){$0+d[$1]}*3/d.count}
+            var change=0,shape=0,neither=0,old=0
+            for k in d.indices {
+                let a=abs(d[k]-first[k]),b=abs(d[k]-last[k])
+                change+=a;shape+=abs(d[k]-mean[k%3]);neither+=min(a,b)
+                if a<b {old+=turn[k]}
+            }
+            return (i,change,shape,neither*4<whole ? min(old,whole-old):0)
+        }
+        let most=all.map(\.shape).max()!,seen=all.filter{$0.shape*12>=most},wipe=all.max{$0.half<$1.half}!
+        still=wipe.half*4>whole ? wipe.i:(seen.count*2>all.count ? seen:all).max{$0.change<$1.change}!.i
     }
     // The whole sheet for the processor.
     func bitmap(_ body:(CGContext)->Void) {
