@@ -57,7 +57,9 @@ All are procedurally generated from MIDI events. Each lane stores optional
 per-pitch overrides. Concurrent lanes of one type feed the same field.
 Helix.swift evaluates the live or scheduled envelopes and shares a Metal
 renderer between the interactive stage and movie export. Helix.metal draws
-instanced plates. Lattice.metal folds coordinates and traces sphere grids.
+instanced plates, their solid middles first, so that hidden ones cost nothing.
+Lattice.metal folds coordinates and traces sphere grids. It draws a quarter of
+the picture, because the other three mirror it.
 HelixControls.swift implements the independent note assignments. Pads have no
 buttons of their own: the piano keys, the computer keyboard and MIDI play them.
 
@@ -170,8 +172,9 @@ The Split Region at Playhead shortcut is now ⇧⌘K.
 ## Effects and mixing
 
 FX.swift defines the first five effects and runs a track's inserts on its layer
-before the layers are combined. An effect is a track with its own MIDI lane
-that points at its host. Rack.swift draws the channel strip, Plugin.swift the
+before the layers are combined. Copies of a track that differ only in their
+effects share one drawing of the instrument. An effect is a track with its own
+MIDI lane that points at its host. Rack.swift draws the channel strip, Plugin.swift the
 device windows and presets, and MixerView.swift the mixer. Daw.swift holds
 markers, the clipboard, quantize, nudging, MIDI Learn and the ruler's loop
 strip. Rift takes no inserts because it bends every other layer. Projects with
@@ -499,8 +502,10 @@ and a standalone render benchmark. --test also writes the full demo MP4.
 Tide.swift and Resources/Tide.metal share the Metal queue, noise volume and
 HDR surfaces with Supernova. Relief and ridges cache the static terrain per
 resolution. The sky pass lights it, optionally sampling Nova’s linear spark
-and dust buffers behind the ridge. Lake evaluates waves, impacts and Fresnel
-reflection. A separate additive spray pass precedes MPS bloom and filmic
+and dust buffers behind the ridge. When a bass plays, `rise` first works out
+the height and slope of its waves for what the camera sees, and the rays of the
+lake read that. Lake evaluates ripples, impacts and Fresnel reflection. A
+separate additive spray pass precedes MPS bloom and filmic
 tone mapping. Up to 12 concurrent surface strikes are shown. All Eventide
 lanes share one environment. Other non-particle instruments draw in front.
 
