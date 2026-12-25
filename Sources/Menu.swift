@@ -1,7 +1,8 @@
 import AppKit
 
 // One row of a menu. A row with children opens a submenu. A row that has
-// neither children nor an action is a heading, and MenuItem.line is a divider.
+// neither children nor an action is a heading, or only dim when it is not
+// enabled, and MenuItem.line is a divider.
 // A row with both runs its action on a click and shows its children on hover.
 struct MenuItem {
     enum Art {case symbol(String),instrument(Int),effect(Int),color(Int)}
@@ -15,7 +16,7 @@ struct MenuItem {
         self.on=on;self.enabled=enabled;self.children=children;self.action=action
     }
     var isLine:Bool {title.isEmpty}
-    var isHeading:Bool {!title.isEmpty && action==nil && children.isEmpty}
+    var isHeading:Bool {!title.isEmpty && enabled && action==nil && children.isEmpty}
     var usable:Bool {enabled && !title.isEmpty && !isHeading}
     // Instruments and effects to choose from say what they do on a second line.
     var tall:Bool {

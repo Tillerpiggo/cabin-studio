@@ -104,6 +104,7 @@ extension MenuHand {
             if s.isEmpty || long>141 {throw Problem("Menus: \(s) is \(Int(long)) wide")}
         }
         try check(Set(lines).count==lines.count,"each has a line of its own that fits the narrowest library")
+        try check(!MenuItem("Soon",enabled:false).isHeading && !MenuItem("Soon",enabled:false).usable && MenuItem("Head").isHeading,"a dim row without an action is not a heading")
         // Something that is still being added must not break a menu.
         let odd=MenuView(e,[MenuItem(Catalog.title(99),Catalog.about(99),art:.instrument(99)){},MenuItem(Catalog.title(effect:99),Catalog.about(effect:99),art:.effect(99)){}],nil)
         odd.frame=R(origin:.zero,size:odd.ideal);paint(odd)

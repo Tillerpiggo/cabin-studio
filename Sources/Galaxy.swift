@@ -108,7 +108,8 @@ enum Galaxy {
         }
     }
     private struct Key:Hashable {let w:Int,h:Int,x:Int,y:Int,radius:Int,look:Int,tint:Int}
-    private static var patches=[Key:CGImage]()
+    // At most 24 MB of them. A window full of lit buttons needs about two.
+    private static var patches=[Key:CGImage](),held=0
     // Whether the mouse button is down. The tests say so themselves.
     static var pressed:Bool?
     static var down:Bool {pressed ?? (NSEvent.pressedMouseButtons & 1==1)}
@@ -119,7 +120,9 @@ enum Galaxy {
         let x=wrap(seed.map{Double($0*149+31)} ?? r.minX+156),y=wrap(seed.map{Double($0*89+17)} ?? r.minY+168)
         let key=Key(w:Int((r.width*2).rounded()),h:Int((r.height*2).rounded()),x:x,y:y,radius:Int(radius*2),look:weight.rawValue*3+touch.rawValue,tint:tint ?? -1)
         if patches[key]==nil {
-            if patches.count>=320 {patches.removeAll(keepingCapacity:true)}
+            let bytes=key.w*key.h*4
+            if held+bytes>24<<20 {patches.removeAll(keepingCapacity:true);held=0}
+            held+=bytes
             patches[key]=paint(r.width,r.height,P(x:Double(x),y:Double(y)),radius,weight,touch,tint,2)
         }
         if let image=patches[key] {picture(image,r)}
