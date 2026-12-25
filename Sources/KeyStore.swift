@@ -105,7 +105,7 @@ final class KeyStore {
                     costs[o.large ? 1:0]=costs[o.large ? 1:0]*0.5+spent*0.5
                     if work.finished {
                         drawn+=1;add(o.name,work.sheet)
-                        if !o.large {write(o.name,work.sheet)}
+                        if !o.large {write(o.name,work.sheet);absent.remove(o.name)}
                         ready()
                     }else{painter=(o.name,work)}
                 }else{broken.insert(o.name);wanted.removeAll{$0.name==o.name}}

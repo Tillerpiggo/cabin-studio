@@ -58,7 +58,7 @@ func clipSheets()throws {
 func clipsUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     let t=ClipTest(e)
     defer{if let folder=e.deck.store.folder {try? FileManager.default.removeItem(at:folder)}}
-    if !CommandLine.arguments.contains("--short") {try t.everyPad()}
+    try t.everyPad()
     try t.keys(capture)
     try t.card(capture)
     try t.changes()
@@ -203,8 +203,8 @@ private struct ClipTest {
         let live=deck.roll.glass
         e.closeDock();refresh();run(0.1);try need(live.isHidden && deck.roll.films.isEmpty,"a closed piano keeps its clips")
         e.toggleDock();try settle("opening the piano");try check("opened again",12)
-        e.togglePerformance();refresh();run(0.1);try need(live.isHidden && deck.roll.films.isEmpty,"performance mode keeps the clips")
-        e.togglePerformance();try settle("leaving performance mode");try check("after performing",12)
+        e.showPerformance(true);refresh();run(0.1);try need(live.isHidden && deck.roll.films.isEmpty,"performance mode keeps the clips")
+        e.showPerformance(false);try settle("leaving performance mode");try check("after performing",12)
         // Reduce Motion gets a still.
         KeyDeck.still=true;run(0.7)
         try need(deck.roll.films.values.allSatisfy{$0.layer.animation(forKey:"film")==nil && !$0.layer.isHidden && $0.layer.contentsRect.width<0.2},"Reduce Motion must show one moment")
@@ -225,7 +225,7 @@ private struct ClipTest {
         hover(key(66),0.4);try need(deck.card?.spot?.pitch==66,"another key must bring it back")
         hover(P(x:700,y:300),0.1);try need(deck.card?.spot==nil,"the card must go with the pointer")
         // At any height of the rows.
-        try open(.glassGarden(),5.3,4);try need(places.isEmpty,"Glass Garden opens with low rows")
+        try open(.glassGarden(),5.3,4);try need(places.isEmpty,"Glass Garden opens with low rows, not \(e.pitchStep) points in a window \(e.height) high")
         hover(key(e.low+3));try settle("a pitch")
         try need(deck.card?.spot?.pitch==e.low+3 && deck.card?.face.title==pitchName(e.low+3) && deck.card?.face.far.sheet != nil,"low rows must have a card")
         hover(P(x:-1,y:-1),0.1)
@@ -365,6 +365,10 @@ private struct ClipTest {
         third.flush()
         try need(third.drawn==12 && size(place)<=third.room && size(place)>0,"the folder holds \(size(place)) bytes, more than \(third.room)")
         try need(orders.filter{third.sheet($0.name) != nil}.count<=4,"memory must stay within its limit")
+        // What memory let go of comes back from the folder.
+        third.limit=0;third.room=1<<30
+        for o in [orders[0],orders[1],orders[0]] {third.want([o]);try finish(third);third.flush()}
+        try need(third.drawn==14 && third.read==1,"a clip was drawn although its file was there: \(third.drawn) drawn, \(third.read) read")
         print(String(format:"A clip takes %d KB in memory and %d KB on disk",store.sheet(orders[0].name)!.bytes>>10,each>>10))
     }
 }

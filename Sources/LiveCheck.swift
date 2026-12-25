@@ -6,12 +6,12 @@ import QuartzCore
 // screen shows it, layers and all. The screenshots of `--screens` only hold what
 // the panes draw. `later` moves the clock of every animation.
 @discardableResult func photograph(_ view:NSView,_ name:String,later:Double=0)throws->CGImage {
-    guard let root=view.layer,let parent=root.superlayer,let gpu=MTLCreateSystemDefaultDevice(),let queue=gpu.makeCommandQueue() else{throw Problem("No layers to photograph")}
+    guard let root=view.layer,let parent=root.superlayer,let gpu=Gpu.shared else{throw Problem("No layers to photograph")}
     let scale=view.window?.backingScaleFactor ?? 2,w=Int(view.bounds.width*scale),h=Int(view.bounds.height*scale)
     let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.bgra8Unorm,width:w,height:h,mipmapped:false)
     d.usage=[.renderTarget,.shaderRead];d.storageMode = .shared
-    guard let film=gpu.makeTexture(descriptor:d) else{throw Problem("No texture for the photograph")}
-    let camera=CARenderer(mtlTexture:film,options:[kCARendererColorSpace:rgbSpace,kCARendererMetalCommandQueue:queue])
+    guard let film=gpu.device.makeTexture(descriptor:d) else{throw Problem("No texture for the photograph")}
+    let camera=CARenderer(mtlTexture:film,options:[kCARendererColorSpace:rgbSpace,kCARendererMetalCommandQueue:gpu.queue])
     let index=parent.sublayers?.firstIndex{$0===root} ?? 0,place=(root.anchorPoint,root.position),holder=CALayer()
     CATransaction.begin();CATransaction.setDisableActions(true)
     holder.frame=R(x:0,y:0,width:w,height:h)
@@ -20,7 +20,7 @@ import QuartzCore
     camera.layer=holder;camera.bounds=holder.bounds
     CATransaction.commit();CATransaction.flush()
     camera.beginFrame(atTime:CACurrentMediaTime()+later,timeStamp:nil);camera.addUpdate(camera.bounds);camera.render();camera.endFrame()
-    if let done=queue.makeCommandBuffer() {done.commit();done.waitUntilCompleted()}
+    if let done=gpu.queue.makeCommandBuffer() {done.commit();done.waitUntilCompleted()}
     CATransaction.begin();CATransaction.setDisableActions(true)
     camera.layer=nil
     root.removeFromSuperlayer();root.transform=CATransform3DIdentity;(root.anchorPoint,root.position)=place
@@ -107,10 +107,10 @@ func livePhotos(_ e:Editor)throws {
         try compare(e.deck.roll,photograph(e,"PhotoBarStill"),scale,"One bar of Rosette")
         KeyDeck.still=false
         // Nothing is left running where nobody can see it.
-        e.togglePerformance()
+        e.showPerformance(true)
     },Step(wait:0.3){
         try need(e.deck.roll.glass.isHidden && e.deck.roll.films.isEmpty,"performance mode must let go of the clips")
-        e.togglePerformance()
+        e.showPerformance(false)
     },Step(wait:0.3){
         try need(!e.deck.roll.films.isEmpty,"the clips must come back")
     }])

@@ -18,6 +18,9 @@ extension Editor {
         keyUp(with:event(.keyUp))
         guard !held.contains(where:{$0.key=="k\(code)"}) else{throw Problem("The \(letter) key is stuck")}
     }
+    // Performance mode without the full screen. macOS changes that in its own time,
+    // and it would cover the screen of whoever runs the tests.
+    func showPerformance(_ on:Bool) {perform=on;invalidate()}
     // The twelve keys the letters play, in order.
     func struck()throws->[Int] {
         var out=[Int]()
@@ -141,7 +144,7 @@ private func livePair(_ e:Editor,_ open:(Project,Double,Int?)->Void,_ need:(Bool
     let still=e.duo.frames;e.seek(2);run(0.2);try need(e.duo.frames==still,"a hidden view must not be drawn")
     e.toggleSolo();try settle("showing it again")
     try need(e.duo.frames>still && e.stageRect==one && Duo.store.object(forKey:"InstrumentView") as? Bool==true,"the switch must bring it back")
-    e.togglePerformance();e.layoutDisplay();try need(e.duo.screen.isHidden && e.duo.metal.isHidden,"performance shows only the final picture");e.togglePerformance()
+    e.showPerformance(true);e.layoutDisplay();try need(e.duo.screen.isHidden && e.duo.metal.isHidden,"performance shows only the final picture");e.showPerformance(false)
     // Late frames make the left picture smaller, then rarer. It never waits for good.
     let u=Duo()
     try need(u.fit(600,0.006,10)==600,"a new track starts at full size")
