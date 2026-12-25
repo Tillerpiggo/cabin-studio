@@ -20,9 +20,11 @@ struct ModelHead:Codable {
     }
     // A lamp or an empty from the file. Lamps have a color.
     struct Mark:Codable {var name:String,at:[Float],color:[Float]}
+    // The same model with fewer triangles, and how far that is from the whole.
+    struct Step:Codable {var parts:[Run],error:Float}
     var version=1,name="Model",center:[Float]=[0,0,0],extent:[Float]=[1,1,1]
     var corners=0,indices=0,poses=0,baked=false,seconds=0.0
-    var parts=[Run](),materials=[Paint](),images=[Int](),marks:[Mark]?
+    var parts=[Run](),materials=[Paint](),images=[Int](),marks:[Mark]?,steps:[Step]?
 }
 struct ModelFile {
     static let magic=Data("CABINPRP".utf8),small=Data("CABINPRZ".utf8)
@@ -51,10 +53,12 @@ struct ModelFile {
         corners=try take(head.corners*24);faces=try take(head.indices*4);motion=try take(head.poses*head.corners*8)
         images=try head.images.map(take)
         let limit=UInt32(head.corners),fine=faces.withUnsafeBytes{$0.bindMemory(to:UInt32.self).allSatisfy{$0<limit}}
-        guard fine,head.parts.allSatisfy({$0.start>=0 && $0.count>=0 && $0.start+$0.count<=head.indices && head.materials.indices.contains($0.material)}) else{throw Problem("This model is damaged")}
+        guard fine,(head.parts+(head.steps ?? []).flatMap(\.parts)).allSatisfy({$0.start>=0 && $0.count>=0 && $0.start+$0.count<=head.indices && head.materials.indices.contains($0.material)}) else{throw Problem("This model is damaged")}
     }
     func data()throws->Data {
-        var text=try JSONEncoder().encode(head)
+        // The same model is always written the same way, so it is only kept once.
+        let pen=JSONEncoder();pen.outputFormatting = .sortedKeys
+        var text=try pen.encode(head)
         while (12+text.count)%16 != 0 {text.append(32)}
         var out=ModelFile.magic,n=UInt32(text.count).littleEndian
         withUnsafeBytes(of:&n){out.append(contentsOf:$0)}
@@ -69,8 +73,10 @@ final class Model {
     // The rows of `Shape` in Props.metal.
     let shape:[SIMD4<Float>]
     let center:SIMD3<Float>,extent:SIMD3<Float>
-    // The runs of triangles that hide what is behind them, and those that do not.
-    let solid:[ModelHead.Run],clear:[ModelHead.Run]
+    // The whole model and then its lighter versions: the runs of triangles that
+    // hide what is behind them, those that do not, and how far off it is.
+    struct Step {let solid:[ModelHead.Run],clear:[ModelHead.Run],all:[ModelHead.Run],error:Float,faces:Int}
+    let steps:[Step]
     init(_ file:ModelFile) throws {
         guard let gpu=Gpu.shared else{throw Problem("Missing Metal support")}
         head=file.head
@@ -93,9 +99,15 @@ final class Model {
         let color=Set(head.materials.flatMap{[$0.maps[0],$0.maps[3]]})
         pictures=file.images.enumerated().map{Model.picture(gpu,$1,color:color.contains($0)) ?? gpu.blank}
         let paints=head.materials
-        clear=head.parts.filter{paints[$0.material].kind==1 || paints[$0.material].base[3]<0.99}
-        solid=head.parts.filter{!(paints[$0.material].kind==1 || paints[$0.material].base[3]<0.99)}
+        steps=([ModelHead.Step(parts:head.parts,error:0)]+(head.steps ?? [])).map{s in
+            func clear(_ r:ModelHead.Run)->Bool {paints[r.material].kind==1 || paints[r.material].base[3]<0.99}
+            return Step(solid:s.parts.filter{!clear($0)},clear:s.parts.filter(clear),all:s.parts,error:s.error,faces:s.parts.reduce(0){$0+$1.count}/3)
+        }
     }
+    // Which version to draw where a unit is so many pixels wide.
+    func step(_ pixels:Float,_ most:Float=0.6)->Int {steps.lastIndex{$0.error*pixels<=most*Model.slack} ?? 0}
+    // 0 always draws the whole model, to see what the lighter ones change.
+    static let slack=Float(ProcessInfo.processInfo.environment["CABIN_SLACK"] ?? "") ?? 1
     private static func picture(_ gpu:Gpu,_ data:Data,color:Bool)->MTLTexture? {
         guard let source=CGImageSourceCreateWithData(data as CFData,nil),let image=CGImageSourceCreateImageAtIndex(source,0,nil) else{return nil}
         let w=min(2048,image.width),h=min(2048,image.height)
@@ -124,7 +136,7 @@ final class Model {
         }
         guard let floats=gpu.device.makeBuffer(bytes:places,length:places.count*4,options:.storageModeShared) else{return}
         let g=MTLAccelerationStructureTriangleGeometryDescriptor(),d=MTLPrimitiveAccelerationStructureDescriptor()
-        g.vertexBuffer=floats;g.vertexStride=12;g.indexBuffer=faces;g.indexType = .uint32;g.triangleCount=file.head.indices/3;g.opaque=true
+        g.vertexBuffer=floats;g.vertexStride=12;g.indexBuffer=faces;g.indexType = .uint32;g.triangleCount=(file.head.parts.map{$0.start+$0.count}.max() ?? 0)/3;g.opaque=true
         d.geometryDescriptors=[g]
         let size=gpu.device.accelerationStructureSizes(descriptor:d)
         guard let tree=gpu.device.makeAccelerationStructure(size:size.accelerationStructureSize),let scratch=gpu.device.makeBuffer(length:max(16,size.buildScratchBufferSize),options:.storageModePrivate),
@@ -137,20 +149,74 @@ final class Model {
         pass.dispatchThreads(MTLSize(width:n,height:1,depth:1),threadsPerThreadgroup:MTLSize(width:64,height:1,depth:1))
         pass.endEncoding();job.commit();job.waitUntilCompleted()
     }
-    // The file with what was baked, so that it is only worked out once.
+    // The file with its lighter versions and with what was baked, so that both
+    // are only worked out once.
     static func finished(_ file:ModelFile)throws->ModelFile {
-        guard !file.head.baked,let gpu=Gpu.shared,baker != nil else{return file}
         var out=file
+        if file.head.steps==nil {lighten(&out)}
+        guard !file.head.baked,let gpu=Gpu.shared,baker != nil else{return out}
         guard let a=file.corners.withUnsafeBytes({gpu.device.makeBuffer(bytes:$0.baseAddress!,length:$0.count,options:.storageModeShared)}),
               let b=file.faces.withUnsafeBytes({gpu.device.makeBuffer(bytes:$0.baseAddress!,length:$0.count,options:.storageModeShared)}) else{return file}
         bake(gpu,file,a,b,rays:256)
         out.corners=Data(bytes:a.contents(),count:a.length);out.head.baked=true
         return out
     }
+    private static func lighten(_ file:inout ModelFile) {
+        let h=file.head,n=h.corners,whole=h.parts.reduce(0){$0+$1.count}
+        out:do {
+            file.head.steps=[]
+            guard whole>=3*240 else{break out}
+            // A few moments of its motion count as well.
+            let poses=min(5,h.poses+1)
+            var places=[Float](repeating:0,count:n*3*poses),paint=[Float](repeating:0,count:n*5),faces=[UInt32]()
+            // A change from black to white is as bad as being off by 3% of the size.
+            let unit=0.03*max(h.extent[0],max(h.extent[1],h.extent[2]))/255
+            file.corners.withUnsafeBytes{raw in
+                for i in 0..<n {
+                    for k in 0..<3 {
+                        places[3*i+k]=Float(raw.loadUnaligned(fromByteOffset:24*i+2*k,as:Int16.self))/32767*h.extent[k]
+                        paint[5*i+k]=Float(raw[24*i+12+k])*unit
+                    }
+                    paint[5*i+3]=Float(raw[24*i+16])*unit*1.5;paint[5*i+4]=Float(raw[24*i+17])*unit
+                }
+            }
+            if poses>1 {
+                file.motion.withUnsafeBytes{raw in
+                    for m in 1..<poses {
+                        let from=(m-1)*h.poses/(poses-1)*n*8
+                        for i in 0..<n {for k in 0..<3 {places[3*(m*n+i)+k]=Float(raw.loadUnaligned(fromByteOffset:from+8*i+2*k,as:Int16.self))/32767*h.extent[k]}}
+                    }
+                }
+            }
+            file.faces.withUnsafeBytes{raw in
+                let all=raw.bindMemory(to:UInt32.self)
+                for r in h.parts {faces+=all[r.start..<r.start+r.count]}
+            }
+            let goals=[0.5,0.25,0.12,0.055,0.025].map{Int32(max(80,Double(whole/3)*$0))}
+            var made=[UInt32](repeating:0,count:whole*goals.count),errors=[Float](repeating:0,count:goals.count)
+            CabinStudio.lighten(places,Int32(poses),paint,Int32(n),faces,Int32(whole),goals,Int32(goals.count),&made,&errors)
+            var last=whole
+            for (k,e) in errors.enumerated() {
+                var parts=[ModelHead.Run](),list=[UInt32](),at=k*whole
+                for r in h.parts {
+                    let start=list.count
+                    for i in stride(from:at,to:at+r.count,by:3) where made[i] != .max {list+=made[i..<i+3]}
+                    if list.count>start {parts.append(.init(material:r.material,start:file.head.indices+start,count:list.count-start))}
+                    at+=r.count
+                }
+                if list.isEmpty || list.count>last*4/5 {continue}
+                last=list.count
+                list.withUnsafeBytes{file.faces.append(contentsOf:$0)}
+                file.head.indices+=list.count;file.head.steps!.append(.init(parts:parts,error:e))
+            }
+        }
+    }
 }
 
 // The models that come with the studio, and those people bring.
 enum Models {
+    // What an Exhibit shows until it is given something else.
+    static let first="jelly"
     private static let gate=NSLock()
     private static var known=[String:Model](),missing=Set<String>()
     // Models that were imported. Tests use a folder of their own.
@@ -174,5 +240,15 @@ enum Models {
             return m
         }catch{print("Model",id,error.localizedDescription);missing.insert(id);return nil}
     }
-    static func forget() {gate.withLock{known=[:];missing=[]}}
+    static func forget() {gate.withLock{known=[:];missing=[];from=nil}}
+    // Which file each imported model came from.
+    private static var from:[String:String]?
+    static var sources:[String:String] {
+        get {gate.withLock{
+            if from==nil {from=(try? JSONDecoder().decode([String:String].self,from:Data(contentsOf:folder.appendingPathComponent("sources.json")))) ?? [:]}
+            return from!
+        }}
+        set {gate.withLock{from=newValue;try? JSONEncoder().encode(newValue).write(to:folder.appendingPathComponent("sources.json"),options:.atomic)}}
+    }
+    static func forget(_ id:String) {gate.withLock{known[id]=nil;missing.remove(id)}}
 }

@@ -125,6 +125,29 @@ even number of hoops, so its ends meet. Edges get two extra rays and the rest
 keep one. Run --passage-check with --logic, --looks, --smooth, --stills or
 --speed for one part. --looks writes a sheet of all 64 to build/PassageLooks.png.
 
+Models come from Blender. art/models holds the scripts that build them and the
+finished .blend files. Resources/Blender/export.py runs inside Blender and turns
+whatever a render would show into one .prop file: triangles, materials, vertex
+colors, motion as a few poses, and lamps. Importer.swift runs the same script for
+the user's own files, in the background and with scripts in the file switched
+off. Model.swift reads .prop files. The first time, Lighten.cpp folds the edges
+that matter least to make up to five lighter versions, and the graphics card
+bakes how open every point is to the sky. Both are kept in the file. After
+changing a model run --model-finish FILE.prop, and --model-look FILE.prop
+OUT.png to see it from all sides.
+
+Diorama.swift draws a set of models: props with a place, a pose and a surface, a
+floor that reflects, lamps, soft boxes, light in the air, focus and glow. Props.metal
+has the shaders. Each prop is drawn with as many triangles as its size in the
+picture needs. Staging.swift describes one instrument made of models: its pads,
+dials, looks and presets, and a function from a Cue to a Diorama. The Cue answers
+what the notes are doing, such as hold(pad) for something that opens and hit(pad)
+for a blow, always as a function of the beat, so playback, scrubbing and export
+agree. Add a row to `stagings` and the menus, library, device window, demos and
+checks have it. Exhibit.swift and Glade.swift are examples. Run --staged-check
+NAME for what every one of them has to do, --shot NAME at=1,2.5 to see moments,
+and --import-check to send one scene through every kind of file.
+
 Press ⌘K to open Musical Typing. MusicalTyping.swift contains the floating
 panel, physical key mapping, sustain and pointer handling. It feeds the same
 press and release functions as live MIDI in Parts.swift. The panel follows

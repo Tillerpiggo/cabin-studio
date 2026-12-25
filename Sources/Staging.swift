@@ -23,8 +23,8 @@ struct Staging {
     let set:(Cue)->Diorama?
     let demo:()->Project
 }
-let exhibitID=19,gladeID=20
-let stagings:[Staging]=[.exhibit,.glade]
+let exhibitID=19,gladeID=20,carapaceID=21,contraptionID=22,heliographID=23
+let stagings:[Staging]=[.exhibit,.glade,.carapace,.contraption,.heliograph]
 extension Staging {
     static func of(_ id:Int)->Staging? {id>=exhibitID && id<exhibitID+stagings.count ? stagings[id-exhibitID]:nil}
 }
@@ -42,6 +42,8 @@ struct Played {
     let age:Double,long:Double
     // Where it is written. The same note has the same luck every time.
     let start:Double
+    // Which of the tracks it is on.
+    let lane:Int
     var after:Double {max(0,age-long)}
     func luck(_ k:Int=0)->Float {Played.luck(start*7.31+Double(pitch)*1.7,k)}
     static func luck(_ x:Double,_ k:Int=0)->Float {
@@ -61,13 +63,14 @@ struct Cue {
     let beat:Double,clock:Double
     // Beats until the song comes round again, or nil.
     let lap:Double?,tempo:Double
-    let tracks:[Track]
+    private(set) var tracks:[Track]
     // The first began first.
-    let strikes:[Played]
+    private(set) var strikes:[Played]
     // The dials, around 1, and the brightness.
-    let size:Float,weight:Float,speed:Float,spread:Float,level:Float
-    let look:Int,tone:V3,color:Int
-    private let pace:Double
+    private(set) var size:Float,weight:Float,speed:Float,spread:Float,level:Float
+    private(set) var look:Int,tone:V3,color:Int
+    private var pace:Double
+    private var own=[(dials:SIMD4<Float>,level:Float,tone:V3)]()
 
     init?(_ scene:Scene,_ staging:Staging,_ players:[Player],_ t:Double,_ input:FXInput) {
         var total=0.0,sum=[0.0,0,0,0],pace=0.0,gain=0.0,tone=V3.zero,look:Int?,color=0
@@ -78,12 +81,14 @@ struct Cue {
             tracks.append(lane)
             if look==nil {look=clamp(lane.helixMode ?? 0,0,max(0,staging.looks.count-1));color=lane.color}
             total+=w;gain=max(gain,lane.volume);pace+=player.track.drive*w
-            for (i,v) in [lane.height*player.value(t),lane.width,lane.drive,lane.gap].enumerated() {sum[i]+=v*w}
+            let dials=[lane.height*player.value(t),lane.width,lane.drive,lane.gap],k=own.count
+            for (i,v) in dials.enumerated() {sum[i]+=v*w}
             tone+=light(tones[lane.color],Float(w))
+            own.append((SIMD4(dials.map(Float.init)),Float(min(1.6,lane.volume)),light(tones[lane.color])))
             func strike(_ n:Pitch,_ at:Double) {
                 let pad=lane.effect(n.pitch),age=t-at
                 guard pad<12,age>=(-staging.ahead),age<n.duration+staging.tail else{return}
-                strikes.append(Played(pad:pad,pitch:n.pitch,v:Float(0.35+0.65*n.velocity),age:age,long:n.duration,start:n.start))
+                strikes.append(Played(pad:pad,pitch:n.pitch,v:Float(0.35+0.65*n.velocity),age:age,long:n.duration,start:n.start,lane:k))
             }
             let hands=(lane.midi.flatMap{input.midi[$0.id]} ?? [])
             if !(scene.audition && !hands.isEmpty) {
@@ -97,7 +102,7 @@ struct Cue {
             // The three drum keys.
             if player.row<3,input.live.indices.contains(player.row),input.live[player.row]<staging.tail,(input.pads[player.row] ?? []).isEmpty {
                 let root=drumRoots[player.row],pad=lane.effect(root)
-                if pad<12 {strikes.append(Played(pad:pad,pitch:root,v:0.93,age:input.live[player.row],long:0.25,start:0))}
+                if pad<12 {strikes.append(Played(pad:pad,pitch:root,v:0.93,age:input.live[player.row],long:0.25,start:0,lane:k))}
             }
         }
         guard total>0 else{return nil}
@@ -106,12 +111,30 @@ struct Cue {
         size=Float(sum[0]/total);weight=Float(sum[1]/total);speed=Float(sum[2]/total);spread=Float(sum[3]/total)
         level=Float(min(1.6,gain));self.look=look ?? 0;self.tone=tone/Float(total);self.color=color;self.pace=pace/total
     }
+    // One of the tracks by itself, for instruments where each has its own thing.
+    func alone(_ k:Int)->Cue {
+        var c=self
+        c.tracks=[tracks[k]];c.strikes=strikes.filter{$0.lane==k}
+        let o=own[k]
+        c.size=o.dials.x;c.weight=o.dials.y;c.speed=o.dials.z;c.spread=o.dials.w;c.level=o.level;c.tone=o.tone;c.color=tracks[k].color;c.pace=tracks[k].drive
+        return c
+    }
     // Things at rest: the angle of something that goes round once in so many
     // beats. A loop holds whole rounds, so that its ends meet.
     func turn(_ beats:Double,_ phase:Double=0)->Float {
         guard let lap else{return Float((clock*pace/beats+phase).truncatingRemainder(dividingBy:1)*tau)}
-        let rounds=lap*pace/beats,whole=rounds<0.25 ? 0:max(1,rounds.rounded())
+        let rounds=lap*pace/beats,whole=rounds<0.4 ? 0:max(1,rounds.rounded())
         return Float((clock/lap*whole+phase).truncatingRemainder(dividingBy:1)*tau)
+    }
+    // A walk in a circle, for water and wind. It always goes at the same pace:
+    // in a short loop the circle is smaller.
+    func stroll(_ beats:Double,_ size:Float)->SIMD2<Float> {
+        if let lap,lap*pace<beats*0.75 {
+            let a=Float((clock/lap).truncatingRemainder(dividingBy:1)*tau)
+            return SIMD2(sin(a),cos(a))*size*Float(lap*pace/beats)
+        }
+        let a=turn(beats)
+        return SIMD2(sin(a),cos(a))*size
     }
     func of(_ pad:Int)->[Played] {strikes.filter{$0.pad==pad && $0.age>=0}}
     // How much a pad is on: there at once, or after `rise` beats, and leaving

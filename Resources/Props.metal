@@ -31,7 +31,7 @@ struct Shape {float4 center,extent,motion;};  // motion: frames, first, second, 
 struct Prop {
     float4 x,y,z,tint,glow,move;
     float4 skin;   // how much it is gold, glass, wire
-    float4 run;    // how far light has come along a stem, how softly it ends, how bright its head is
+    float4 run;    // how far light has come along a stem, how softly it ends, how bright its head is, how much only the outline glows
 };
 struct Material {
     float4 base;      // color, opacity
@@ -278,7 +278,9 @@ static Surface described(Seen in,bool front,constant World &w,Material m,texture
     s.skin=m.skin.rgb*float3(in.tint.rgb);s.thin=m.skin.w*in.extra.z;s.film=m.film.xy;
     // Light that travels: everything it has passed shines, and its head most.
     float along=in.extra.y,far=max(0.001,float(in.run.y)),come=smoothstep(far,-far,along-in.run.x)+in.run.z*exp(-sq((along-in.run.x)/far));
-    light=m.glow.rgb*in.extra.x*mix(1.0,float(in.glow.w),m.glow.w)+float3(in.glow.rgb)*in.extra.x*come;
+    float where=in.extra.x*come;
+    if(in.run.w>0) where=mix(where,0.05+1.7*pow(1-saturate(abs(dot(s.n,s.v))),2.2),float(in.run.w));
+    light=m.glow.rgb*in.extra.x*mix(1.0,float(in.glow.w),m.glow.w)+float3(in.glow.rgb)*where;
     int maps=int(m.film.w);
     if(maps&1) s.color*=float3(base.sample(tiled,in.uv).rgb);
     if(maps&2) {
@@ -371,23 +373,33 @@ static float3 starry(constant World &w,float3 d,float px) {
     }
     return c*w.stars.x;
 }
-// Curtains of light: folds that wave sideways and fade upwards.
+// Curtains of light. They hang in the sky like cloth: each is a winding line
+// over the ground, drawn out upwards. A ray meets it at the height where it has
+// come as far as the line, which a few steps find.
 static float3 curtains(constant World &w,float3 d) {
-    float side=atan2(d.x,-d.z),up=d.y;
-    if(up<0.02) return 0;
-    float3 c=0;float t=w.veil.w;
-    for(int i=0;i<3;i++) {
-        float x=side*(1+0.12*i)+i*2.1;
-        float foot=0.20+0.07*i+0.075*sin(x*2.2+t+i)+0.035*sin(x*5.3-2*t+i*1.7);
-        float fold=x*9+1.7*sin(x*3.1+t)+0.9*sin(x*7.7-t*2);
-        float high=(up-foot)/(0.34+0.12*sin(x*3.7+i+t));
-        if(high<0) {c+=w.aurora.rgb*0.35*exp(high*60)*(0.5+0.5*sin(x*1.9+i*2.6+t));continue;}
-        float rays=0.45+0.55*noise3(float3(fold*2.3,i*7.0,0))*(0.65+0.35*sin(fold*5));
-        float patch_=smoothstep(-0.35,0.75,sin(x*1.9+i*2.6+t)+0.35*sin(x*4.7-t));
-        float body=smoothstep(0.0,0.07,high)*exp(-high*2.7);
-        c+=mix(w.aurora.rgb,w.veil.rgb,saturate(high*1.7))*body*rays*patch_*(i==0 ? 1.0:0.6);
+    if(d.y<0.02 || d.z>-0.05) return 0;
+    float t=w.veil.w,away=-d.z/(d.y+0.055),side=d.x/(d.y+0.055);
+    float3 c=0;
+    for(int k=0;k<3;k++) {
+        float wide=0.62-0.10*k,h=(2.9+1.9*k)/away,x=0,slope=0;
+        for(int i=0;i<4;i++) {
+            float y=away*h;
+            x=(side*h+0.42*sin(y*1.15+t)+0.20*sin(y*2.6-2*t+1.7))*wide+k*3.7;
+            h=(2.9+1.9*k+0.85*sin(x*0.93+t+k)+0.40*sin(x*2.3-t+k*2.1))/away;
+        }
+        float high=(h-1)/1.15;
+        if(high<0 || high>1.6) continue;
+        // Where it turns away, more of it lies behind itself.
+        slope=(0.79*cos(x*0.93+t+k)+0.92*cos(x*2.3-t+k*2.1))*side*wide/away;
+        float deep=min(1/max(abs(1-slope),0.3),2.2);
+        // Rays stand side by side along a curtain, and some of it is dark.
+        float rays=(0.16+0.84*sq(0.5+0.5*sin(x*47+3.0*sin(x*6.1+t)+k)))*(0.62+0.38*sin(x*139+2*sin(x*17-t)));
+        float lit=smoothstep(-0.35,0.8,sin(x*1.27+t*2+k*2.4)+0.35*sin(x*3.1-t));
+        // Bright and sharp below, thin and long above.
+        float tall=smoothstep(0.0,0.05,high)*exp(-high*2.6);
+        c+=mix(w.aurora.rgb,w.veil.rgb,smoothstep(0.10,0.75,high))*rays*lit*tall*deep*(1.15-0.2*k);
     }
-    return c*w.aurora.w;
+    return c*w.aurora.w*1.5*smoothstep(0.02,0.12,d.y);
 }
 static float3 moonlit(constant World &w,float3 d,float px) {
     float r=length(d-w.moon.xyz)/w.moon.w;
@@ -467,7 +479,7 @@ vertex Flying sparkCorner(uint v [[vertex_id]],uint i [[instance_id]],const devi
     if(w.air.w>0.5 && s.at.y<w.air.z) o.clip=float4(0,0,-1,0);
     return o;
 }
-fragment half4 sparkLight(Flying in [[stage_in]],constant World &w [[buffer(2)]]) {
+static half4 sparked(Flying in,constant World &w) {
     float r=length(in.q),a;
     float disc=smoothstep(1.0,0.88,r)*(0.75+0.35*r*r);
     if(in.kind>1.5) {float2 p=abs(in.q);a=exp(-r*r*2.5)+0.5*exp(-p.y*9-p.x*1.1)+0.5*exp(-p.x*9-p.y*1.1);}
@@ -476,6 +488,11 @@ fragment half4 sparkLight(Flying in [[stage_in]],constant World &w [[buffer(2)]]
     float m=misty(w,in.at);
     return half4(half3(float3(in.color.rgb)*a*(1-m)),0);
 }
+// Points of light are out of focus on their own, by where they are and not by
+// what is behind them. So the camera keeps them in a layer of their own.
+struct Air {half4 light [[color(2)]];};
+fragment Air sparkAir(Flying in [[stage_in]],constant World &w [[buffer(2)]]) {return {sparked(in,w)};}
+fragment half4 sparkLight(Flying in [[stage_in]],constant World &w [[buffer(2)]]) {return sparked(in,w);}
 struct Beam {float4 a,b,color;};    // each end + radius there, light + how fast it fades towards b
 struct Shining {float4 clip [[position]];float3 at;float2 q;half4 color [[flat]];};
 vertex Shining beamCorner(uint v [[vertex_id]],uint i [[instance_id]],const device Beam *beams [[buffer(0)]],constant World &w [[buffer(2)]]) {
@@ -488,22 +505,26 @@ vertex Shining beamCorner(uint v [[vertex_id]],uint i [[instance_id]],const devi
     o.at=at;o.clip=w.project*(w.view*float4(at,1));o.q=float2(k*2.4,u);o.color=half4(half3(b.color.rgb*r/wide),half(b.color.w));
     return o;
 }
-fragment half4 beamLight(Shining in [[stage_in]],constant World &w [[buffer(2)]]) {
+static half4 beamed(Shining in,constant World &w) {
     float a=exp(-in.q.x*in.q.x*1.6)*exp(-in.q.y*float(in.color.w));
     if(w.air.w>0.5 && in.at.y<w.air.z) a=0;
     return half4(half3(float3(in.color.rgb)*a*(1-misty(w,in.at))),0);
 }
 
+fragment Air beamAir(Shining in [[stage_in]],constant World &w [[buffer(2)]]) {return {beamed(in,w)};}
+fragment half4 beamLight(Shining in [[stage_in]],constant World &w [[buffer(2)]]) {return beamed(in,w);}
+
 // MARK: The darkroom
 // Halves a picture. The first time, single bright pixels count for less, so
 // they do not flicker.
-kernel void bloomDown(texture2d<float,access::write> out [[texture(0)]],texture2d<float> in [[texture(1)]],constant float4 &u [[buffer(0)]],uint2 tid [[thread_position_in_grid]]) {
+kernel void bloomDown(texture2d<float,access::write> out [[texture(0)]],texture2d<float> in [[texture(1)]],texture2d<float> air [[texture(2)]],constant float4 &u [[buffer(0)]],uint2 tid [[thread_position_in_grid]]) {
     float2 s=1/float2(in.get_width(),in.get_height()),uv=(float2(tid)+0.5)/float2(out.get_width(),out.get_height());
     float3 sum=0;float all=0;
     const float3 taps[13]={float3(0,0,4),float3(-1,-1,4),float3(1,-1,4),float3(-1,1,4),float3(1,1,4),
         float3(-2,0,2),float3(2,0,2),float3(0,-2,2),float3(0,2,2),float3(-2,-2,1),float3(2,-2,1),float3(-2,2,1),float3(2,2,1)};
     for(int i=0;i<13;i++) {
         float3 c=in.sample(smooth_,uv+taps[i].xy*s).rgb;
+        if(u.y>0.5) c+=air.sample(smooth_,uv+taps[i].xy*s).rgb;
         float k=taps[i].z/(u.x>0.5 ? 1+luma(c):1.0);
         sum+=c*k;all+=k;
     }
@@ -581,11 +602,18 @@ static float3 toned(float3 c) {
 static float3 printed(float3 c) {return select(1.055*pow(max(c,1e-6),1/2.4)-0.055,c*12.92,c<0.0031308);}
 kernel void develop(texture2d<float,access::write> out [[texture(0)]],texture2d<float> scene [[texture(1)]],texture2d<float> deep [[texture(2)]],
                     texture2d<float> bloom [[texture(3)]],texture2d<float> open [[texture(4)]],texture2d<float> soft [[texture(5)]],texture2d<float,access::read> under [[texture(6)]],
-                    constant World &w [[buffer(0)]],uint2 tid [[thread_position_in_grid]]) {
+                    texture2d<float,access::read> air [[texture(7)]],constant World &w [[buffer(0)]],uint2 tid [[thread_position_in_grid]]) {
     float2 uv=(float2(tid)+0.5)/float2(out.get_width(),out.get_height());
     float4 c=scene.read(tid);
     if(w.count.w>0) c.rgb*=mix(1.0,open.sample(smooth_,uv).r,deep.read(tid).g*w.count.w);
-    if(w.lens.y>0) {float4 b=soft.sample(smooth_,uv);c.rgb=mix(c.rgb,b.rgb,smoothstep(0.05,0.6,b.a));}
+    if(w.lens.y>0) {
+        // Four looks at the blurred picture even out what its few rays missed.
+        float2 px=0.9/float2(soft.get_width(),soft.get_height());
+        float4 b=0;
+        for(int i=0;i<4;i++) b+=0.25*soft.sample(smooth_,uv+px*float2(i&1 ? 1:-1,i&2 ? 1:-1));
+        c.rgb=mix(c.rgb,b.rgb,smoothstep(0.05,0.6,b.a));
+    }
+    c.rgb+=air.read(tid).rgb;
     float3 glow=bloom.sample(smooth_,uv).rgb;
     float2 p=uv*2-1;
     if(w.clock.w>0.5) {

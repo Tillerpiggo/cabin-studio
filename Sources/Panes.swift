@@ -15,7 +15,7 @@ enum Pane:Int {
         }
     }
 }
-struct ThumbKey:Hashable {let index:Int,side:Double,radius:Double}
+struct ThumbKey:Hashable {let name:String,side:Double,radius:Double}
 
 // Pre-rendered artwork in the pane's own pixel format, aligned to whole
 // device pixels, so that drawing it is a plain copy.
@@ -49,15 +49,16 @@ extension Editor {
         NSGraphicsContext.restoreGraphicsState()
         return ctx.makeImage().map{Plate(image:$0,rect:R(origin:P(x:x,y:y),size:size))}
     }
-    func thumbnail(_ index:Int,_ rect:R,_ radius:Double){
-        let key=ThumbKey(index:index,side:rect.width,radius:radius)
+    func thumbnail(_ index:Int,_ rect:R,_ radius:Double){thumbnail(thumbs[index],String(index),rect,radius)}
+    func thumbnail(_ image:CGImage,_ name:String,_ rect:R,_ radius:Double){
+        let key=ThumbKey(name:name,side:rect.width,radius:radius)
         if thumbCache[key]==nil {
             let scale=Double(window?.backingScaleFactor ?? 2),n=Int(ceil(rect.width*scale))
             guard n>0,let ctx=CGContext(data:nil,width:n,height:n,bitsPerComponent:8,bytesPerRow:n*4,space:rgbSpace,bitmapInfo:flags) else{return}
             let area=R(x:0,y:0,width:n,height:n),corner=min(radius*scale,Double(n)/2)
             ctx.addPath(CGPath(roundedRect:area,cornerWidth:corner,cornerHeight:corner,transform:nil));ctx.clip()
             ctx.interpolationQuality = .high
-            ctx.draw(thumbs[index],in:area)
+            ctx.draw(image,in:area)
             thumbCache[key]=ctx.makeImage()
         }
         if let image=thumbCache[key] {picture(image,rect)}

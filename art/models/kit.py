@@ -6,7 +6,7 @@ joined, and handed to Blender as ordinary meshes with ordinary materials, so
 every .blend opens and can be edited like any other.
 """
 import math, os, sys
-import bpy
+import bpy, bmesh
 import numpy as np
 
 TAU = math.tau
@@ -268,8 +268,9 @@ def spline(points, n, closed=False):
 # ------------------------------------------------------------------- materials
 
 def paint(name, base=0xffffff, metal=0.0, rough=0.5, coat=0.0, glow=0x000000, strength=0.0, played=0.0, skin=None, thin=0.0,
-          film=0.0, glass=False, alpha=1.0, corners=True):
-    """An ordinary Principled material. With `corners` its color comes from the mesh."""
+          film=0.0, glass=False, alpha=1.0, corners=True, closed=False):
+    """An ordinary Principled material. With `corners` its color comes from the mesh.
+    `closed` shapes are only seen from outside, so their insides are not drawn."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     b = m.node_tree.nodes["Principled BSDF"]
@@ -292,6 +293,7 @@ def paint(name, base=0xffffff, metal=0.0, rough=0.5, coat=0.0, glow=0x000000, st
         m.node_tree.links.new(a.outputs["Color"], b.inputs["Base Color"])
     b.inputs["Base Color"].default_value = (*light(base), 1)
     m["played"] = played
+    m.use_backface_culling = closed
     return m
 
 
@@ -308,6 +310,13 @@ def place(name, clay, materials, sharp=None):
     for k in ("glow", "along", "thin"):
         a = mesh.attributes.new(k, "FLOAT", "POINT")
         a.data.foreach_set("value", getattr(clay, k).astype(np.float32))
+    if any(m.use_backface_culling for m in materials):
+        # Closed shapes have to know their outside.
+        b = bmesh.new()
+        b.from_mesh(mesh)
+        bmesh.ops.recalc_face_normals(b, faces=[f for f in b.faces if materials[f.material_index].use_backface_culling])
+        b.to_mesh(mesh)
+        b.free()
     if sharp is not None:
         mesh.set_sharp_from_angle(angle=math.radians(sharp))
     mesh.validate()

@@ -58,10 +58,10 @@ def jelly():
                  sheet(inner, 20, 48, 0, wrap_v=True, color=lambda u, v: (u * 0 + 0.75, u * 0 + 0.55, u * 0 + 1.0), glow=lambda u, v: 0.10 * smooth(0.3, 0, u))]
         # Four rings of light under the crown.
         for k in range(4):
-            a = np.linspace(-2.25, 2.25, 26)
-            x, y = 0.105 + 0.075 * np.cos(a) * 1.0, 0.085 * np.sin(a)
-            path = np.stack([x, y, 0.155 + 0.02 * np.cos(a * 2) + 0.03 * c - 0.35 * (x * x + y * y)], 1)
-            h = tube(path, 0.020 + 0.006 * np.cos(a * 9), 8, material=1, color=W(0xffb7e6), glow=0.9)
+            a = np.linspace(-2.6, 2.6, 34)
+            x, y = 0.135 + 0.085 * np.cos(a), 0.100 * np.sin(a)
+            path = np.stack([x, y, 0.185 + 0.045 * np.cos(a) + 0.03 * c - 0.9 * (x * x + y * y)], 1)
+            h = tube(path, 0.0115 * np.cos(a / 2.6 * 1.2), 8, material=1, color=W(0xffb7e6), glow=0.55)
             parts.append(h.turn(k * TAU / 4 + 0.4))
         # Ruffled arms from the middle.
         for k in range(arms):
@@ -156,9 +156,9 @@ def ray():
             parts.append(ball(0.018, 1, 2, color=W(0x0a0a18), glow=0).move(side * 0.172, 0.40, 0.045))
         return join(parts)
 
-    mats = [paint("Back", rough=0.28, coat=0.9, glow=0x7cd8ff, strength=0.5, skin=0x4a6bff, thin=0.25),
-            paint("Belly", rough=0.4, coat=0.5, glow=0xa0c8ff, strength=0.2, skin=0xb8c8ff, thin=0.4),
-            paint("Eyes", rough=0.05, coat=1)]
+    mats = [paint("Back", closed=True, rough=0.28, coat=0.9, glow=0x7cd8ff, strength=0.5, skin=0x4a6bff, thin=0.25),
+            paint("Belly", closed=True, rough=0.4, coat=0.5, glow=0xa0c8ff, strength=0.2, skin=0xb8c8ff, thin=0.4),
+            paint("Eyes", closed=True, rough=0.05, coat=1)]
     ob = place("Manta", build(0), mats)
     move(ob, [build(i / poses).points for i in range(poses)], 2.6)
     return {"title": "Manta Ray", "poses": poses}
@@ -236,7 +236,7 @@ def lantern():
         parts.append(blade(l, l * 0.085, rng.uniform(1.1, 2.1), 0x0d3436, 0x2f8a7c, 0, rng.uniform(-0.6, 0.6)).turn(a).move(0.02 * math.cos(a), 0.02 * math.sin(a), 0))
     mats = [paint("Stem and leaves", rough=0.42, coat=0.25, skin=0x5ad0a0, thin=0.55),
             paint("Lantern", rough=0.25, coat=0.5, skin=0xffd9a8, thin=1.0, glow=0xffffff, strength=0.05, played=1),
-            paint("Flame", rough=0.5, glow=0xffffff, strength=0.6, played=0.8)]
+            paint("Flame", closed=True, rough=0.5, glow=0xffffff, strength=0.6, played=0.8)]
     place("Lantern", join(parts), mats)
     return {"title": "Lantern Plant"}
 
@@ -290,7 +290,7 @@ def fern():
         return join([frond(l, o, seed, thick).turn(seed * 0.4, "y").turn(turn).move(0.05 * math.cos(turn), 0.05 * math.sin(turn), 0) for (l, turn, seed, thick) in fronds])
 
     mats = [paint("Stalk", rough=0.45, coat=0.3, skin=0x7fe0a0, thin=0.5), paint("Leaflets", rough=0.5, skin=0x9cf0a8, thin=0.9),
-            paint("Beads", rough=0.15, coat=1, skin=0xffffff, thin=1, glow=0xffffff, strength=0.25, played=0.7)]
+            paint("Beads", closed=True, rough=0.15, coat=1, skin=0xffffff, thin=1, glow=0xffffff, strength=0.25, played=0.7)]
     ob = place("Fern", build(0), mats)
     # It opens on the way there and closes on the way back, so the poses meet.
     move(ob, [build(0.5 - 0.5 * math.cos(TAU * i / poses)).points for i in range(poses)], 2)
@@ -354,14 +354,14 @@ def caps():
         parts.append(one(at, tall, wide, lean, seed))
     mats = [paint("Flesh", rough=0.5, skin=0xffd0f0, thin=0.9), paint("Cap", rough=0.30, coat=0.7, skin=0xd070ff, thin=0.75, glow=0xffffff, strength=0.03, played=0.8),
             paint("Gills", rough=0.6, skin=0xffb0e8, thin=1.0, glow=0xffffff, strength=0.10, played=0.9),
-            paint("Dots", rough=0.4, coat=0.4, skin=0xffd8ff, thin=1.0, glow=0xffffff, strength=0.08, played=0.9)]
+            paint("Dots", closed=True, rough=0.4, coat=0.4, skin=0xffd8ff, thin=1.0, glow=0xffffff, strength=0.08, played=0.9)]
     place("Mushrooms", join(parts), mats)
     return {"title": "Mushrooms"}
 
 
 def lotus():
     poses = 14
-    rings = [(9, 0.60, 0.185, (0.60, 1.42), 0.00, 0x6f3fc0, 0xffd3ee), (8, 0.56, 0.170, (0.48, 1.05), 0.35, 0x8a4fd0, 0xffe2f4), (7, 0.49, 0.150, (0.34, 0.70), 0.10, 0xb070e0, 0xfff0f8), (5, 0.38, 0.115, (0.20, 0.38), 0.60, 0xd8a0f0, 0xffffff)]
+    rings = [(9, 0.60, 0.185, (0.60, 1.26), 0.00, 0x4a1f9a, 0xff9fdc), (8, 0.56, 0.170, (0.48, 1.02), 0.35, 0x6a2fb8, 0xffb8e6), (7, 0.49, 0.150, (0.34, 0.80), 0.10, 0x9a4fd0, 0xffcdee), (5, 0.36, 0.105, (0.20, 0.60), 0.60, 0xc880e0, 0xffe6f8)]
 
     def build(o):
         parts = []
@@ -372,26 +372,26 @@ def lotus():
                 def petal(p, q, lean=lean, long=long, wide=wide, r=r):
                     s = (q - 0.5) * 2
                     w = wide * np.sin(np.clip(p * 0.90 + 0.10, 0, 1) ** 0.85 * math.pi) ** 0.62 * (1 - 0.22 * p)
-                    a = lean * (1 - (1 - o) * 1.12 * p ** 1.1) + 0.42 * o * p ** 2 * (0.6 - 0.2 * r)
+                    a = lean * (1 - (1 - o) * 1.12 * p ** 1.1) + 0.30 * o * p ** 2 * (0.6 - 0.2 * r)
                     x, z = long * p * np.sin(a), long * p * np.cos(a)
                     cup = (0.42 - 0.12 * o) * s * s * w
                     return 0.055 + x - cup * np.cos(a), s * w, z + cup * np.sin(a)
                 parts.append(sheet(petal, 17, 9, 0, color=lambda p, q, c0=c0, c1=c1: tuple((mix(W(c0), W(c1), smooth(0.0, 0.85, p)[..., None]) * (0.93 + 0.10 * np.cos((q - 0.5) * 60))[..., None])[..., i] for i in range(3)),
-                                   glow=lambda p, q: 0.10 * smooth(0.6, 0.0, p) + 0.12 * smooth(0.93, 1, np.abs(q - 0.5) * 2) * smooth(0.1, 0.4, p), thin=1.0).turn(k * TAU / count + offset))
-        pod = lathe([(0.0005, 0.135), (0.050, 0.137), (0.072, 0.125), (0.066, 0.06), (0.03, 0.0)], 30, 1, color=W(0xffe9a0), glow=0.75)
+                                   glow=lambda p, q: 0.16 * smooth(0.55, 0.0, p) + 0.16 * smooth(0.90, 1, np.abs(q - 0.5) * 2) * smooth(0.1, 0.4, p), thin=1.0).turn(k * TAU / count + offset))
+        pod = lathe([(0.0005, 0.135), (0.050, 0.137), (0.072, 0.125), (0.066, 0.06), (0.03, 0.0)], 30, 1, color=W(0xffc845), glow=0.85)
         parts.append(pod)
         for k in range(46):
             a, t = k * 2.39996, 0.10 + 0.42 * o * ((k % 5) / 5 + 0.3)
             h = 0.17 + 0.05 * ((k * 7) % 5) / 5
             u = np.linspace(0, 1, 6)
             path = np.stack([0.070 + h * u * np.sin(t * (0.4 + u)), 0 * u, 0.045 + h * u * np.cos(t * (0.4 + u))], 1)
-            parts.append(tube(path, 0.0032, 4, material=1, color=W(0xffd873), glow=0.5).turn(a))
+            parts.append(tube(path, 0.0032, 4, material=1, color=W(0xffb840), glow=0.6).turn(a))
             end = path[-1]
             parts.append(ball(0.0085, 1, 2, color=1, glow=1).scale(1, 1, 1.7).move(*end).turn(a))
         return join(parts)
 
-    mats = [paint("Petals", rough=0.38, coat=0.25, skin=0xff9fdc, thin=1.0, glow=0xffffff, strength=0.03, played=0.8), paint("Pod", rough=0.5, skin=0xffe08a, thin=0.6, glow=0xffd070, strength=0.35, played=0.8),
-            paint("Pollen", rough=0.4, glow=0xffffff, strength=0.8, played=0.8)]
+    mats = [paint("Petals", rough=0.38, coat=0.25, skin=0xff9fdc, thin=1.0, glow=0xffffff, strength=0.03, played=0.8), paint("Pod", rough=0.5, skin=0xffc850, thin=0.6, glow=0xffb030, strength=0.6, played=0.75),
+            paint("Pollen", closed=True, rough=0.4, glow=0xffd060, strength=1.4, played=0.8)]
     ob = place("Lotus", build(0), mats)
     move(ob, [build(0.5 - 0.5 * math.cos(TAU * i / poses)).points for i in range(poses)], 2)
     return {"title": "Lotus", "poses": poses}
@@ -436,7 +436,7 @@ def reeds():
         head = np.stack([0.0165 * np.sin(np.clip(v, 0.01, 0.99) * math.pi) ** 0.35, 0.17 * v], 1)
         parts.append(lathe(head, 12, 1, color=mix(W(0xffd0a0), W(0xffffff), v[:, None]), glow=0.35 + 0.65 * v, thin=1.0).move(*path[-1]))
         parts[-1].along[:] = k / 8
-    place("Reeds", join(parts), [paint("Blades", rough=0.5, skin=0x60d0b0, thin=0.8), paint("Seeds", rough=0.6, skin=0xffd8a0, thin=1, glow=0xffffff, strength=0.08, played=0.9)])
+    place("Reeds", join(parts), [paint("Blades", rough=0.5, skin=0x60d0b0, thin=0.8), paint("Seeds", closed=True, rough=0.6, skin=0xffd8a0, thin=1, glow=0xffffff, strength=0.08, played=0.9)])
     return {"title": "Reeds"}
 
 
@@ -470,7 +470,7 @@ def stone():
         parts.append(ball(0.0085, 1, 2, glow=1, color=1).move(*(b.points[i] + [0.01, 0, h])))
         parts[-1].along[:] = k / 25
     place("Mossy Stone", join(parts), [paint("Stone and moss", rough=0.8, skin=0x70c080, thin=0.35), paint("Grass", rough=0.6, skin=0x90e0a0, thin=0.8),
-                                       paint("Buds", rough=0.4, glow=0xffffff, strength=0.35, played=0.7)])
+                                       paint("Buds", closed=True, rough=0.4, glow=0xffffff, strength=0.35, played=0.7)])
     return {"title": "Mossy Stone"}
 
 
@@ -480,7 +480,7 @@ def bubble():
 
 
 def planet():
-    b = ball(1.0, 6)
+    b = ball(1.0, 5)
     p = b.points
     warp = p + 0.055 * np.stack([fbm(p * 3.2, 4, k) for k in (1, 2, 3)], 1)
     bands = fbm(np.stack([warp[:, 0] * 0.35, warp[:, 1] * 0.35, warp[:, 2] * 5.5], 1), 5, 6, 0.6)
@@ -501,7 +501,7 @@ def planet():
     r = sheet(ring, 90, 160, 1, wrap_v=True, color=lines, glow=0)
     b = join([b, r])
     b.turn(0.42, "x").turn(0.30, "y")
-    place("Ringed Planet", b, [paint("Clouds", rough=0.85), paint("Rings", rough=0.9, alpha=0.75)])
+    place("Ringed Planet", b, [paint("Clouds", closed=True, rough=0.85), paint("Rings", rough=0.9, alpha=0.75)])
     return {"title": "Ringed Planet"}
 
 

@@ -108,6 +108,7 @@ func screens(_ e:Editor)throws {
     if CommandLine.arguments.contains("--rift-ui") {try riftUI(e,capture);return}
     if CommandLine.arguments.contains("--home-ui") {try homeUI(e);return}
     if CommandLine.arguments.contains("--solids-ui") {try solidsUI(e,capture);return}
+    if CommandLine.arguments.contains("--model-ui") {try modelUI(e,capture);return}
     if CommandLine.arguments.contains("--passage-ui") {try passageUI(e,capture);return}
     if CommandLine.arguments.contains("--murmur-ui") {try murmurUI(e,capture);return}
     if CommandLine.arguments.contains("--loom-ui") {try loomUI(e,capture);return}
@@ -363,6 +364,7 @@ func screens(_ e:Editor)throws {
     try murmurUI(e,capture)
     try masqueUI(e,capture)
     try solidsUI(e,capture)
+    try modelUI(e,capture)
     try passageUI(e,capture)
     try noteHitTests(e,capture)
     try typingTests(e)

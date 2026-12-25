@@ -13,6 +13,8 @@ extension Track {
     static func visual(_ i:Int)->Track {
         Track(name:instruments[i],color:Staging.of(i)?.color ?? (i==helixID || i==riftID || i==masqueID || i==solidsID ? 4:i==loomID ? 6:i==popID ? 3:0),instrument:i,volume:1,midi:Part(sound:-1))
     }
+    // Nobody named it, so it goes by its instrument or by the model it shows.
+    var unnamed:Bool {name==instrumentName || (fx==nil && instrument==exhibitID && name==Models.title(modelID))}
 }
 extension Editor {
     func source(_ r:R,_ help:String,_ item:Carry){
@@ -38,11 +40,16 @@ extension Editor {
         case .insert(let host,let mark,_,_),.slot(let host,let mark,_):
             addEffect(c.kind,on:host,at:mark.flatMap{p.rack(host).firstIndex(of:$0)} ?? Int.max)
         default:
-            if c.effect,let i=rowAt(pointer),let r=strips[i].track {_=takesEffects(p.hostIndex(r) ?? r)}
+            if c.effect,let r=effectTarget(pointer) {_=takesEffects(p.hostIndex(r) ?? r)}
             else{message(c.effect ? "Drop an effect on a track to insert it there":"Drop an instrument on the tracks to add it")}
         }
     }
     func dropCarry(){carry=nil;drag=nil;hideCard();redraw()}
+    // The track whose row is under the pointer.
+    func effectTarget(_ pt:P)->Int? {
+        guard !perform,pt.x>=0,pt.x<width,let i=rowAt(pt) else{return nil}
+        return strips[i].track
+    }
 
     func addTrack(_ i:Int,in folder:UUID?,before mark:Node?){
         // Rift bends everything on stage, so a project has one.
@@ -67,7 +74,7 @@ extension Editor {
         guard !over || p.rack(r).isEmpty else{message("Move or remove the effects on \(old.name) before turning it into \(instruments[i])");return}
         edit{q in
             q.tracks[r].instrument=i
-            if old.name==old.instrumentName {q.tracks[r].name=instruments[i]}
+            if old.unnamed {q.tracks[r].name=instruments[i]}
         }
         all=false;openDock(r);pickLane(r)
         message("\(instruments[i]) replaced \(old.instrumentName) on \(p.tracks[r].name) · ⌘Z to undo")
@@ -209,6 +216,12 @@ func recordUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     var swapped=start;swapped.tracks[3].instrument=e.p.tracks[3].instrument
     try check(e.p.tracks[3].instrument != start.tracks[3].instrument && e.p==swapped && e.selected==3,"a drop there replaces the instrument and keeps the rest")
     e.restore();try check(e.p==start,"one undo brings the old one back");paint()
+    // A track that nobody named goes by what plays on it, also after a model.
+    var sea=start;sea.tracks[3].instrument=exhibitID;sea.tracks[3].name=instruments[exhibitID];sea.tracks[3].show("ray")
+    e.saved=e.p;e.replace(sea);paint()
+    try pull("Clover",row({$0.track==3},0.5));send(.leftMouseUp,e.pointer)
+    try check(sea.tracks[3].name=="Manta Ray" && e.p.tracks[3].name=="Clover","a track called after its model gets the name of its new instrument")
+    e.saved=e.p;e.replace(start);paint()
     e.positionTracks(0);paint()
     try pull("Orrery",row({$0.group==rhythm},0.5));send(.leftMouseUp,e.pointer)
     try check(e.p.children(rhythm).last==Node.lane(count),"the middle of a stack puts it inside");e.restore();paint()

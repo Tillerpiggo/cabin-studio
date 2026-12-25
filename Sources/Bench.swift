@@ -379,8 +379,9 @@ func bench()throws {
     }
     // Which instruments and effects the drawing time goes to.
     if only?.contains("parts")==true {
+        let n=Int(ProcessInfo.processInfo.environment["SIZE"] ?? "") ?? 1080
         for p in projects {
-            let s=Scene(p.forEditing(),try p.audioURL.map{try Clip($0)}),n=1080,beats=args.contains("--giant") ? 6:24
+            let s=Scene(p.forEditing(),try p.audioURL.map{try Clip($0)}),beats=args.contains("--giant") ? 6:24
             _=s.render(1,size:n)
             var best=[String:(Double,Int)]()
             for i in 0..<beats {
