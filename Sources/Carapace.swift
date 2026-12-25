@@ -240,11 +240,22 @@ extension Diorama {
 
         // MARK: The beetle
         do {
-            var p=Prop(at:body,sizes:V3(1+0.13*slam,1-0.32*max(-0.4,slam),1+0.08*slam),turn:pose)
-            p.tint=V4(here[.shell],1);p.move.x=0.4167*open+(open>0.98 ? 0.0833*(1+flap):0)
-            p.glow=V4(here[.rail]*((0.42+0.12*breath+1.9*wake+1.6*open)*shine),0)
-            if let n=last,n.age<0.8 {let a=ago(n);p.run=V4(a*4.5-0.05,0.16,2.2*exp(-a*3.2),0);if a>0.28 {p.run=V4(9,0.1,0,0)}}
-            s.add("beetle",[p])
+            let base=simd_float3x3(pose)*simd_float3x3(diagonal:V3(1+0.13*slam,1-0.32*max(-0.4,slam),1+0.08*slam)),still=simd_quatf(ix:0,iy:0,iz:0,r:1)
+            // A part of it, turned about its hinge. Those on the left are the mirror image.
+            func part(_ side:Float,_ at:V3,_ q:simd_quatf,_ sizes:V3=V3(1,1,1))->Prop {
+                let flip=simd_float3x3(diagonal:V3(side,1,1)),m=(base*flip*simd_float3x3(q)*simd_float3x3(diagonal:sizes)).transpose,t=body+base*(flip*at)
+                var p=Prop();p.x=V4(m.columns.0,t.x);p.y=V4(m.columns.1,t.y);p.z=V4(m.columns.2,t.z)
+                p.tint=V4(here[.shell],1);p.glow=V4(here[.rail]*((0.42+0.12*breath+1.9*wake+1.6*open)*shine),0)
+                if let n=last,n.age<0.8 {let a=ago(n);if a<=0.28 {p.run=V4(a*4.5-0.05,0.16,2.2*exp(-a*3.2),0)}}
+                return p
+            }
+            // The wing cases lift and swing out. A wing is folded small under its case until there is room.
+            let o=smooth(0,1,open),go=smooth(0.18,1,o),long=0.42+0.58*go,Z=V3(0,0,1),hinge=V3(0.150,0.390,-0.165)
+            let lifted=spin(0.66*o)*spin(-0.42*o,Z)*spin(-0.98*o,X),beat=flap*smooth(0.8,1,open)
+            let unfolded=spin((0.20+0.34*beat)*go,Z)*spin(-1.42+1.26*go)
+            s.add("beetle",[part(1,.zero,still)])
+            s.add("beetlecase",[-1,1].map{part($0,hinge+V3(0.035,0.02,-0.03)*o-lifted.act(hinge),lifted)})
+            s.add("beetlewing",[-1,1].map{part($0,V3(0.120,0.330-0.045*(1-go),-0.080),unfolded,V3(long,1,long))})
             s.lamps.append(Lamp(at:body+way(0,0.10,0.35),reach:2.4,color:here[.rail]*((0.10+0.5*wake+0.6*open)*shine),size:0.25))
         }
 

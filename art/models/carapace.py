@@ -153,8 +153,8 @@ def turned(points, about, *turns):
     return p + about
 
 
-def beetle():
-    poses = 12
+def insect():
+    """Its body, the right wing case and the right wing. The studio turns the last two about their hinges."""
     case, chest = wingcase(), shield()
     STEEL, DARK, GOLD, HOT = np.array([0.80, 0.82, 0.88]), np.array([0.055, 0.058, 0.075]), W(0xffc56a), 1.0
     CHROME, SATIN, CORE, LAMP, GEM, WING = range(6)
@@ -194,9 +194,8 @@ def beetle():
                  glow=lambda u, v: 0.9 * np.exp(-((np.mod(v * 4, 1) - 0.5) / 0.055) ** 2) * smooth(0.04, 0.2, u) * (1 - smooth(0.7, 0.95, u)))
     right.append(under)
     right = join(right)
-    left = mirror(right)
 
-    # The rest of the body does not move.
+    # The body.
     body = []
     def belly(u, v):
         s = u * 2 - 1
@@ -326,32 +325,28 @@ def beetle():
     flat = sheet(wing, nu, nv, WING, color=lambda u, v: tuple(mix(W(0xcfe9ff), W(0xffb8f0), u[..., None])[..., i] for i in range(3)), glow=veins)
     flat.along = np.repeat(np.linspace(0, 1, nu), nv)
 
-    hinge = np.array([0.150, 0.165, 0.390])
-    root = np.array([0.120, 0.080, 0.330])
-
-    def pose(i):
-        k = i if i <= poses // 2 else poses - i
-        o = smooth(0, 1, k / (poses / 2 - 1)) if k < poses // 2 - 1 else 1.0
-        flap = {poses // 2 - 1: -1.0, poses // 2: 0.0, poses // 2 + 1: 1.0}.get(i, 0.0)
-        lifted = turned(right.points, hinge, (-0.98 * o, "x"), (0.42 * o, "y"), (0.66 * o, "z")) + np.array([0.035, 0.03, 0.02]) * o
-        # A wing is folded small under its case until there is room.
-        go = smooth(0.18, 1.0, o)
-        w = flat.points * np.array([mix(0.42, 1.0, go), mix(0.42, 1.0, go), 1])
-        w = turned(w, np.zeros(3), (mix(-1.42, -0.16, go), "z"), (mix(0.0, -0.20, go) - 0.34 * flap * go, "y")) + root + np.array([0, 0, mix(-0.045, 0.0, go)])
-        return lifted, w
-
-    def build(i):
-        a, w = pose(i)
-        r, f = right.copy(), flat.copy()
-        r.points, f.points = a, w
-        return join([body, r, mirror(r), f, mirror(f)])
-
     mats = [paint("Chrome", metal=1, rough=0.13, film=110), paint("Satin", metal=0.9, rough=0.36), paint("Core", metal=0.6, rough=0.42, glow=0x7fe8ff, strength=0.5, played=1),
             paint("Light", rough=0.5, base=0x08090c, corners=False, glow=0x7fe8ff, strength=1.2, played=1), paint("Jewel", rough=0.08, coat=1, corners=False, base=0x10131a, glow=0x9ff0ff, strength=1.0, played=1),
             paint("Wings", rough=0.12, glass=True, alpha=0.72, film=260, glow=0x9fe6ff, strength=0.5, played=1)]
-    ob = place("Beetle", build(0), mats, sharp=38)
-    move(ob, [build(i).points for i in range(poses)], 2)
-    return {"title": "Beetle", "poses": poses}
+    return body, right, flat, mats
+
+
+def beetle():
+    body, _, _, mats = insect()
+    place("Beetle", body, mats, sharp=38)
+    return {"title": "Beetle"}
+
+
+def beetlecase():
+    _, case, _, mats = insect()
+    place("Wing Case", case, mats, sharp=38)
+    return {"title": "Wing Case"}
+
+
+def beetlewing():
+    _, _, wing, mats = insect()
+    place("Wing", wing, mats, sharp=38)
+    return {"title": "Wing"}
 
 
 # --------------------------------------------------------------------- road
@@ -905,4 +900,4 @@ def roadmask():
     return {"title": "Mask", "poses": poses}
 
 
-models = {f.__name__: f for f in (beetle, roadplate, roadside, roadrail, roadpad, roadbar, roadhoop, roadspikes, roadpillar, roadfin, roadgate, roadarm, roadmask)}
+models = {f.__name__: f for f in (beetle, beetlecase, beetlewing, roadplate, roadside, roadrail, roadpad, roadbar, roadhoop, roadspikes, roadpillar, roadfin, roadgate, roadarm, roadmask)}
