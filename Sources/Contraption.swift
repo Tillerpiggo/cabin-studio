@@ -1,3 +1,4 @@
+import Foundation
 import simd
 
 // Contraption: a brass music machine on a small stage. It shoots steel balls
@@ -17,7 +18,7 @@ extension Staging {
 }
 
 // Where things stand, in the numbers of their models.
-private let deck:Float=0.32,machine=V3(0,0.32,-0.10),axle=V3(0,0.94,0.03),mouth=V3(0,1.79,-0.27),bead:Float=0.066,gravity:Float=3
+private let deck:Float=0.32,machine=V3(0,0.32,-0.10),axle=V3(0,0.94,0.03),mouth=V3(0,1.79,-0.27),bead:Float=0.066,gravity:Float=4
 private struct Drum {
     let name:String,base:V3,yaw:Float,skin:V3,tilt:Float,wide:Float
     var turn:simd_quatf {spin(yaw)*spin(tilt,V3(1,0,0))}
@@ -61,6 +62,9 @@ private struct Throw {
     }
 }
 
+private let env=ProcessInfo.processInfo.environment
+private func K(_ n:String,_ v:Float)->Float {env["CT_"+n].flatMap{Float($0)} ?? v}
+private func H(_ n:String,_ v:Int)->Int {env["CT_"+n].flatMap{Int($0,radix:16)} ?? v}
 extension Diorama {
     static func contraption(_ c:Cue)->Diorama? {
         var s=Diorama()
@@ -94,22 +98,58 @@ extension Diorama {
         s.focus=simd_length(s.eye-V3(0,1.2,0.35));s.aperture=0.045
         s.beat=Float(c.beat);s.seconds=Float(c.beat*60/c.tempo)
 
-        // Light: one warm key, softboxes that brass can mirror, and night behind.
-        s.key=simd_normalize(V3(-0.62,0.86,0.46));s.sun=light(0xffcf9c,3.6);s.softness=0.10;s.middle=V3(0,1.05,-0.1);s.reach=2.95
-        s.top=light(0x1a130f);s.horizon=light(0x100b0a);s.bottom=light(0x1c0e07);s.haze=light(0x0a0d1c);s.thick=0.02;s.clear=8.5
-        s.cards=[Card(way:V3(-0.55,0.75,0.55),half:SIMD2(0.42,0.32),color:light(0xffd8a8,3.4),soft:0.12),
-                 Card(way:V3(-1,0.15,0.15),half:SIMD2(0.10,0.9),color:light(0xffe2bc,2.2),soft:0.06),
-                 Card(way:V3(0.9,0.25,-0.40),half:SIMD2(0.16,0.9),color:m.night*3.0,soft:0.08),
-                 Card(way:V3(0.10,1,-0.25),up:V3(0,0,1),half:SIMD2(0.8,0.18),color:light(0xffe8cc,1.6),soft:0.12),
-                 Card(way:V3(0.25,0.30,1),half:SIMD2(0.9,0.35),color:light(0xffb878,0.55),soft:0.5)]
-        s.floor=deck;s.mirror=5;s.ground=V3(0,0,0);s.groundRough=0.10;s.rim=1.95
-        s.bloom=1;s.vignette=0.32;s.exposure=1.05;s.grain=0.3
+        // Light. Every look has one strong lamp that throws the shadows, cards of
+        // light that brass can mirror, and its own night behind the stage.
         func lamp(_ at:V3,_ reach:Float,_ color:V3,_ size:Float=0.1) {if simd_reduce_max(color)>0.004 {s.lamps.append(Lamp(at:at,reach:reach,color:color,size:size))}}
-
-        // The hall.
-        s.add("ctroom",[upright(V3(0,0,0),0,m.wood)],shadow:false)
-        s.add("cthall",[Prop(at:V3(0,0,-7.2),glow:V4(m.night*0.55,0))],shadow:false)
-        lamp(V3(2.6,3.4,-3.6),8,m.night*9,0.3);lamp(V3(-2.9,3.2,-3.4),8,m.night*6,0.3)
+        func card(_ way:V3,_ wide:Float,_ tall:Float,_ color:V3,_ soft:Float=0.15,up:V3=V3(0,1,0)) {s.cards.append(Card(way:way,up:up,half:SIMD2(wide,tall),color:color,soft:soft))}
+        s.floor=deck;s.mirror=K("mirror",4.5);s.ground=V3(0,0,0);s.groundRough=0.10;s.rim=1.95
+        s.middle=V3(0,1.0,-0.1);s.reach=2.95;s.bloom=K("bloom",0.8);s.vignette=0.35;s.grain=0.3
+        switch c.look {
+        case 0:
+            // A lamp up on the left lights the stage. The moon stands outside.
+            s.key=simd_normalize(V3(K("kx",-0.62),K("ky",0.80),K("kz",0.62)));s.sun=light(H("sunc",0xfff0dc),K("sun",4.6));s.softness=0.10;s.pool=K("pool",2.9);s.poolSoft=K("poolSoft",0.35);s.exposure=K("exp",1.05)
+            s.top=light(H("top",0x0e1220));s.horizon=light(H("hor",0x0a0c14));s.bottom=light(H("bot",0x120a08));s.haze=light(0x0a1024);s.thick=0.03;s.clear=9
+            card(V3(-0.55,0.70,0.60),0.45,0.34,light(H("card",0xffecd4),K("c0",3.0)))
+            card(V3(-1,0.05,0.25),0.20,0.95,light(H("card",0xffecd4),K("c1",1.8)),0.10)
+            card(V3(0.95,0.10,-0.35),0.16,0.95,light(0x6f9cff,K("c2",2.2)),0.08)
+            card(V3(0.05,0.87,-0.49),0.75,0.26,light(H("card",0xffecd4),K("c3",1.5)),0.20,up:V3(0,0.49,0.87))
+            card(V3(K("sx",-0.34),-0.05,1),0.13,0.62,light(H("card",0xffecd4),K("c5",2.4)),0.12)
+            card(V3(0.48,0,1),0.10,0.62,light(0x9cb8ff,K("c6",1.0)),0.12)
+            card(V3(0.35,0.0,1),0.75,0.55,light(0xffb070,K("c4",0.25)),0.5)
+            s.add("cthall",[Prop(at:V3(0,0,-7.2),glow:V4(light(H("nightc",0x4a78d8),K("night",0.45)),0))],shadow:false)
+            lamp(V3(1.7,3.2,-5.2),7,light(0x6f9cff,K("moon",9)),0.3);lamp(V3(-2.6,3.0,-4.6),7,light(0x6f9cff,K("moon",9)*0.6),0.3)
+            for (i,p) in [V3(-3.3,3.55,-4.6),V3(-1.95,4.15,-5.6),V3(2.15,3.95,-5.0),V3(3.55,3.3,-3.6),V3(1.2,4.6,-6.2)].enumerated() {
+                let b:Float=0.9+0.1*sin(c.turn(8,Double(i)*0.3))
+                s.add("ctlamp",[Prop(at:p+V3(0.03*sin(c.turn(32,Double(i)*0.21)),0,0),glow:V4(m.bulb*0.5*b,b))],shadow:false)
+                s.spark(p,0.34,m.bulb*K("halo",0.10)*b);lamp(p,3.4,m.bulb*K("bulbs",1.6)*b)
+            }
+        case 1:
+            s.middle=V3(0,K("my",1.4),-0.4);s.reach=3.2;s.key=simd_normalize(V3(K("kx",0.42),K("ky",0.24),K("kz",0.88)));s.sun=light(0xe6eeff,K("sun",4.2));s.softness=0.05;s.pool=K("pool",2.75);s.poolSoft=K("poolSoft",0.05);s.exposure=K("exp",1.05)
+            s.top=light(0x07080d);s.horizon=light(0x050609);s.bottom=light(0x07060a);s.haze=light(0x05060c);s.thick=0.03;s.clear=8
+            card(V3(0.55,0.75,0.55),0.30,0.30,light(0xe4eeff,K("c0",4.0)),0.08)
+            card(V3(-1,0.05,-0.10),0.14,0.95,light(0x7ea2ff,K("c1",2.0)),0.08)
+            card(V3(1,0.05,-0.25),0.12,0.95,light(0xcfe0ff,K("c2",2.0)),0.08)
+            card(V3(0.05,0.87,-0.49),0.60,0.20,light(0xdfe8ff,K("c3",1.2)),0.20,up:V3(0,0.49,0.87))
+            card(V3(-0.2,0.0,1),0.60,0.45,light(0xffc890,K("c4",0.20)),0.5)
+            s.add("ctdrape",[Prop(at:V3(0,0,K("dz",-3.0)),tint:V4(1,1,1,1)*K("drape",0.8))],shadow:false)
+        default:
+            s.key=simd_normalize(V3(0.72,0.62,0.42));s.sun=light(0xffb8a4,K("sun",4.0));s.softness=0.16;s.pool=K("pool",3.4);s.poolSoft=0.6;s.exposure=K("exp",1.05)
+            s.top=light(0x3a2446);s.horizon=light(0x3a1c34);s.bottom=light(0x1c0e1a);s.haze=light(0x6a3a62,K("haze",0.6));s.thick=K("thick",0.10);s.clear=7
+            card(V3(0.60,0.65,0.55),0.45,0.34,light(0xffd0c0,K("c0",2.6)))
+            card(V3(1,0.05,0.2),0.22,0.95,light(0xffa8b8,K("c1",1.7)),0.10)
+            card(V3(-0.95,0.10,-0.30),0.18,0.95,light(0xb088ff,K("c2",1.8)),0.08)
+            card(V3(0.05,0.87,-0.49),0.75,0.26,light(0xffd8e4,K("c3",1.3)),0.20,up:V3(0,0.49,0.87))
+            card(V3(-0.35,0.0,1),0.75,0.55,light(0xff9ab0,K("c4",0.35)),0.5)
+            s.add("cthall",[Prop(at:V3(0,0,-7.2),tint:V4(1.5,1.2,1.7,1),glow:V4(light(0xff8fb4,K("night",2.6)),0))],shadow:false)
+            lamp(V3(1.7,3.2,-5.2),7,light(0xff8fc0,8),0.3);lamp(V3(-2.6,3.0,-4.6),7,light(0xb088ff,7),0.3)
+            // Behind the gong the sun has just gone, and mist lies on the floor.
+            s.spark(V3(0,2.7,-6.6),K("sunset",2.1),light(0xffa070,K("sunk",0.55)))
+            for i in 0..<14 {
+                let a=Float(i)*0.449+c.turn(128),r:Float=2.7+0.5*sin(Float(i)*1.9)
+                s.spark(V3(r*sin(a)*1.15,0.10+0.06*sin(Float(i)*2.3+c.turn(16)),r*cos(a)),0.75,light(0xff9cc8,K("mist",0.045)))
+            }
+        }
+        s.add("ctroom",[upright(V3(0,0,0),0,m.wood*K("room",0.55))],shadow:false)
 
         // The stage and what stands on it.
         s.add("ctstage",[upright(V3(0,0,0),0,m.wood)]);s.add("ctfloor",[upright(V3(0,deck+0.0015,0),0,m.wood)],shadow:false)
@@ -144,19 +184,19 @@ extension Diorama {
             case 0,1,3:
                 let d=drums[n.pad]!
                 to=d.top+d.turn.act(V3(0.22*k*d.wide,0.03*d.wide-0.20*d.wide*n.v*force+bead,0.16*j*d.wide))
-                (fly,out)=n.pad==0 ? (1.5,V3(-0.28+0.22*k,1.95,0.95)):n.pad==1 ? (1.42,V3(0.32+0.2*k,1.85,0.9)):(1.36,V3(0.75+0.2*k,1.7,0.62))
+                (fly,out)=n.pad==0 ? (1.72,V3(-0.34+0.24*k,2.3,1.05)):n.pad==1 ? (1.66,V3(0.38+0.2*k,2.2,1.0)):(1.60,V3(0.85+0.2*k,2.0,0.70))
             case 2:
                 let y=small(n) ? 1:0,q=cymbals[y]
-                to=q.at+q.rest.act(V3(0.46+0.1*k,0.05,0.42)*q.wide)+V3(0,bead,0);(fly,out)=y==0 ? (1.5,V3(-0.62,1.75,0.72+0.15*j)):(1.25,V3(-0.80,1.2,0.75))
+                to=q.at+q.rest.act(V3(0.46+0.1*k,0.05,0.42)*q.wide)+V3(0,bead,0);(fly,out)=y==0 ? (1.70,V3(-0.70,2.0,0.80+0.15*j)):(1.46,V3(-0.90,1.4,0.85))
             case 4,5,6:
                 let b=bars[n.pad-4],q=spin(b.turn)*spin(0.4189,V3(1,0,0))
-                to=V3(1.27*sin(b.turn),deck+0.352,1.27*cos(b.turn))+q.act(V3(0.04*k,0.052+bead-0.05*n.v*force,0.05*j));fly=1.4;out=V3(0.30*Float(n.pad-5)+0.22*k,1.95,0.72)
+                to=V3(1.27*sin(b.turn),deck+0.352,1.27*cos(b.turn))+q.act(V3(0.04*k,0.052+bead-0.05*n.v*force,0.05*j));fly=1.62;out=V3(0.34*Float(n.pad-5)+0.22*k,2.3,0.82)
             case 7:
-                let w=simd_normalize(V3(-0.70,0.30,0.65));to=bellAt+V3(0,-0.27,0)+w*(0.17+bead);fly=1.3;out=V3(0.10+0.25*k,1.5,1.35)
-            case 8: to=gongAt+V3(0.03*k,0.03*j,0.075+bead);fly=1.35;out=V3((k<0 ? -1:1)*(0.85+0.15*abs(j)),0.95,2.0)
-            case 9: to=lyre+spin(0.32).act(V3(0.03*k,1.27+0.06*j,0.03));fly=1.35;out=V3(-0.55,0.35,-1.35)
-            case 10: to=chest+V3(0,1.70+bead*0.6,0);fly=1.45
-            default: to=funnel+dish.act(V3(0.125*cos(0.4+0.4*k),-0.01,-0.125*sin(0.4+0.4*k)));fly=1.2
+                let w=simd_normalize(V3(-0.70,0.30,0.65));to=bellAt+V3(0,-0.27,0)+w*(0.17+bead);fly=1.50;out=V3(0.10+0.25*k,1.7,1.5)
+            case 8: to=gongAt+V3(0.03*k,0.03*j,0.075+bead);fly=1.55;out=V3((k<0 ? -1:1)*(0.95+0.15*abs(j)),1.1,2.2)
+            case 9: to=lyre+spin(0.32).act(V3(0.03*k,1.27+0.06*j,0.03));fly=1.55;out=V3(-0.60,0.4,-1.5)
+            case 10: to=chest+V3(0,1.70+bead*0.6,0);fly=1.68
+            default: to=funnel+dish.act(V3(0.125*cos(0.4+0.4*k),-0.01,-0.125*sin(0.4+0.4*k)));fly=1.36
             }
             out*=V3(1,1,1)*(0.55+0.45*force)*(0.8+0.2*n.v)
             return Throw(from:muzzle,to:to,fly:fly*(1.10-0.18*n.v)*(1+0.05*l),out:out)
@@ -164,8 +204,9 @@ extension Diorama {
         var steel=[Prop](),recoil=V3.zero,flash:Float=0,fed:Float=0
         for n in c.strikes {
             let path=thrown(n),t=Float(n.age),u=t+path.fly,way=simd_normalize(path.start)
-            fed+=smooth(-0.30,0,u)
-            if u<0 {flash=max(flash,0.5*n.v*smooth(-0.45,0,u));continue}
+            // Notes are known two beats ahead, so the horn has that long to get ready.
+            let wait=max(0.05,2-path.fly);fed+=smooth(-min(wait,0.3),0,u)
+            if u<0 {flash=max(flash,0.5*n.v*smooth(-wait,0,u));continue}
             // The horn is pushed back and rings on its spring.
             recoil-=way*n.v*exp(-5*u)*cos(15*u);flash=max(flash,n.v*exp(-u*4.5))
             var at=path.at(t),size=bead*smooth(-0.02,0.07,u)*(1-smooth(3.0,3.7,t))
@@ -183,11 +224,11 @@ extension Diorama {
             let k=n.v*shine*(1-smooth(2.0,3.4,t))*(n.pad>=10 && t>0 ? exp(-t*5):1)
             if k>0.01 {
                 var a=at
-                for i in 1...12 {
-                    let back=Float(i)*0.036
+                for i in 1...14 {
+                    let back=Float(i)*0.042
                     if back>u {break}
-                    let b=n.pad>=10 && t>0 ? path.at(min(0,t-back)):path.at(t-back),fade=1-Float(i)/12
-                    s.beam(a,b,0.011*fade+0.002,0.011*fade,blend(m.pads[n.pad],V3(1,1,1),0.25)*1.6*k*fade*fade);a=b
+                    let b=n.pad>=10 && t>0 ? path.at(min(0,t-back)):path.at(t-back),fade=1-Float(i)/14
+                    s.beam(a,b,0.010*fade+0.003,0.010*fade+0.001,blend(m.pads[n.pad],V3(1,1,1),0.3)*K("trail",3)*k*fade*fade);a=b
                 }
             }
             // Its blow.
@@ -208,13 +249,13 @@ extension Diorama {
         let kick=recoil*0.075*force,tilt=lean*spin(-0.22*recoil.z*force,V3(1,0,0))*spin(0.22*recoil.x*force,V3(0,0,1))
         s.add("cthorn",[Prop(at:mouth+V3(0,kick.y,0),turn:tilt,tint:m.metal,glow:V4(warm*2.2*flash*shine,0))])
         s.add("ctspring",[Prop(at:machine+V3(0,1.381,-0.17),sizes:V3(1,max(0.02,0.077+kick.y),1),tint:m.metal)])
-        lamp(mouth+V3(0,0.36,0.10),2.4,warm*1.6*flash*shine);s.spark(mouth+tilt.act(V3(0,0.24,0)),0.16,warm*0.8*flash*shine)
+        lamp(mouth+V3(0,0.36,0.10),2.4,warm*0.6*flash*shine);s.spark(mouth+tilt.act(V3(0,0.24,0)),0.16,warm*0.8*flash*shine)
 
         // Drums: the skin gives way and lights up from inside.
         for (i,d) in drums {
             let blow=swing(c.of(i),4.5,17),q=d.turn
             s.add(d.name,[upright(d.base-V3(0,0.012*blow,0),d.yaw,m.metal)])
-            var p=Prop(at:d.top-V3(0,0.012*blow,0),size:d.wide,turn:q);p.move.x=blow>=0 ? blow/3:1+blow/3
+            var p=Prop(at:d.top-V3(0,0.012*blow,0),size:d.wide,turn:q*spin(Float(i)*2.2));p.move.x=blow>=0 ? blow/3:1+blow/3
             p.glow=V4(m.pads[i]*1.5*on[i],0);p.run=V4(9,0.1,0,0);s.add("ctskin",[p])
             lamp(d.top+d.way*0.28,2.2,m.pads[i]*0.9*on[i]*(d.wide*2+0.2),0.12)
         }
@@ -257,7 +298,7 @@ extension Diorama {
             let list=c.of(9).filter{$0.age>=late},pace=21+2.3*Float(i)
             var bend:Float=0;for n in list {let t=Float(n.age-late);bend+=n.v*force*exp(-t*1.1)*cos(t*pace)}
             bend=clamp(bend,-1,1)*(i%2==0 ? 1:-1)
-            var p=Prop(at:lyre+q.act(a),sizes:V3(1,simd_length(b-a),1),turn:q*simd_quatf(from:V3(0,1,0),to:simd_normalize(b-a)),glow:V4(m.pads[9]*3.2*lit(list,0.6,0.8),0))
+            var p=Prop(at:lyre+q.act(a),sizes:V3(1,simd_length(b-a),1),turn:q*simd_quatf(from:V3(0,1,0),to:simd_normalize(b-a)),tint:V4(0.55,0.5,0.45,1),glow:V4(m.pads[9]*3.2*lit(list,0.6,0.8),0))
             p.move.x=bend>=0 ? bend/3:1+bend/3
             return p
         })
@@ -294,14 +335,14 @@ extension Diorama {
         }
         let wink=0.5+0.5*sin(c.turn(2)+2*sin(c.turn(1)))*sin(c.turn(4,0.3))
         s.add("ctbulb",(0..<40).map{i in
-            let a=Float(i)*Float.pi/20,b=ring[i]*shine,rest=i==36 ? 0.10+0.5*wink:0.16,at=V3(1.975*sin(a),0.181,1.975*cos(a))
+            let a=Float(i)*Float.pi/20,b=ring[i]*shine,rest=i==36 ? 0.20+0.4*wink:K("rest",0.30),at=V3(1.975*sin(a),0.181,1.975*cos(a))
             if b>0.02 || i==36 {s.spark(at+V3(sin(a),0,cos(a))*0.05,0.10,warm*(0.8*b+(i==36 ? 0.10*wink:0)))}
             return Prop(at:at,size:1.5,turn:spin(a),glow:V4(warm*2.6*b,rest+b))
         })
-        for k in 0..<5 {
-            let a=Float(k-2)*0.55,first=38+(k-2)*4
+        for k in 0..<7 {
+            let a=Float(k-3)*0.42,first=38+(k-3)*3
             var b:Float=0;for i in 0..<5 {b+=ring[(first+i)%40]*0.2*shine}
-            lamp(V3(2.35*sin(a),0.18,2.35*cos(a)),2.2,warm*(0.10+1.3*b))
+            lamp(V3(2.16*sin(a),0.20,2.16*cos(a)),1.8,warm*(0.03+0.22*b),0.12)
         }
         // A stone on the dial for each pad.
         s.add("ctjewel",(0..<12).map{i in

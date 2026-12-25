@@ -243,7 +243,7 @@ def smear(n, along, across, seed):
     return (g - g.mean()) / g.std()
 
 
-def brushed(m, name, rough, cloud=0.05, deep=0.10, n=128):
+def brushed(m, name, rough, cloud=0.05, deep=0.055, n=128):
     """Fine lines from a brush, and a roughness that is never even."""
     line = 0.75 * smear(n, 40, 0.55, 1) + 0.45 * smear(n, 18, 1.4, 2)
     way = np.stack([0.02 * smear(n, 6, 6, 3), deep * line, np.ones((n, n))], -1)
@@ -324,7 +324,7 @@ def wheel(teeth, spokes, thick=0.045, tone=BRASS, hub=0.05, rim=0.030, bend=0.0,
     disc = cut([outline] + holes, thick, 0.0035, 2, 0, tone, cloud=0.05, seed=seed)
     r, a = np.hypot(disc.points[:, 0], disc.points[:, 1]), np.arctan2(disc.points[:, 1], disc.points[:, 0]) / TAU % 1
     times = max(1, round(TAU * rp / TILE))
-    parts = [laid(disc, a * times, r / TILE, times)]
+    parts = [laid(disc, a * times, r / TILE * 1.9, times)]
     edge = root - rim * 0.45
     parts.append(ring(edge, 0.006, max(40, teeth * 2), 8, 1, GOLD).move(0, 0, thick / 2))
     parts.append(turned([(0, thick / 2 - 0.002), (hub, thick / 2 - 0.002), (hub, thick / 2 + 0.010), (hub * 0.72, thick / 2 + 0.016), (hub * 0.60, thick / 2 + 0.030), (hub * 0.38, thick / 2 + 0.032), (0, thick / 2 + 0.030)], 36, 1, GOLD, 0.004))
@@ -503,8 +503,8 @@ def ctskin():
         p = np.stack([u * np.cos(v * TAU) * 2.2, u * np.sin(v * TAU) * 2.2, u * 0], -1)
         n = fbm(p, 4, 3)
         vein = np.exp(-(np.abs(fbm(p * 0.8, 3, 9)) / 0.035) ** 2)
-        c = 0.62 * mix(W(0xe8cc98), W(0xb07c40), np.clip(0.30 + 0.45 * n + 0.25 * vein, 0, 1)[..., None])
-        c = c * (1 - 0.35 * smooth(0.80, 1.0, u) - 0.22 * np.exp(-((u - 0.10) / 0.16) ** 2) * (0.6 + 0.8 * n))[..., None]
+        c = 0.27 * mix(W(0xf4dcae), W(0xb07c40), np.clip(0.30 + 0.45 * n + 0.25 * vein, 0, 1)[..., None])
+        c = c * (1 - 0.35 * smooth(0.80, 1.0, u) - 0.08 * np.exp(-((u - 0.10) / 0.16) ** 2) * (0.6 + 0.8 * n))[..., None]
         # Two fine rings of gold ink.
         k = (np.exp(-((u - 0.80) / 0.010) ** 2) + np.exp(-((u - 0.765) / 0.005) ** 2))[..., None]
         c = mix(c, W(0x8a4a16), np.clip(k, 0, 1) * 0.85)
@@ -549,7 +549,7 @@ def ctbody():
             dial.append(cut([np.array([(-0.0026, -0.015), (0.0026, -0.015), (0.0026, 0.015), (-0.0026, 0.015)])], 0.005, 0.001, 1, 1, GOLD).turn(-math.pi / 2).move(0.5455, 0, 0.0175).turn(b))
     # Rays behind the wheel, cut by hand, that play with the light.
     rays = lambda r, z, w, u: (r, z + 0.0035 * np.cos(w * 48) * smooth(0.02, 0.12, r))
-    plate = aged(lathe([(max(0.0004, 0.486 * k / 16), 0.004) for k in range(17)] + [(0.486, -0.004), (0.0004, -0.004)], 288, 4, wave=rays, glow=0), COPPER * 0.72, 0, 0, 0.05)
+    plate = aged(lathe([(max(0.0004, 0.486 * k / 16), 0.004) for k in range(17)] + [(0.486, -0.004), (0.0004, -0.004)], 288, 1, wave=rays, glow=0), COPPER * 0.80, 0, 0, 0.05)
     p = plate.points
     plate.color = plate.color * (0.62 + 0.38 * np.cos(np.arctan2(p[:, 1], p[:, 0]) * 48))[:, None]
     dial.append(laid(plate, np.hypot(p[:, 0], p[:, 1]) / TILE, np.abs(np.arctan2(p[:, 1], p[:, 0])) * 0.8))
@@ -626,13 +626,18 @@ def cthorn():
     aged(c, BRASS * 1.02, 0.6, 0.25)
     row = np.repeat(np.arange(len(line)), m)
     inside, v = (row >= n) & (row < 2 * n), np.repeat(way, m)
-    c.color = np.where(inside[:, None], mix(W(0x2a0608), W(0xa01c22), smooth(0.2, 1.0, v)[:, None]), c.color)
-    c.glow, c.along = np.where(inside, 1.0 - 0.86 * smooth(0.10, 0.95, v), 0), v
+    c.color = np.where(inside[:, None], mix(W(0x0a0203), W(0x9c1218), smooth(0.25, 1.0, v)[:, None] ** 1.6), c.color)
+    c.glow, c.along = np.where(inside, 0.05 + 0.95 * (1 - smooth(0.05, 0.80, v)) ** 1.5, 0), v
     c.material = [1 if n <= f[0] // m < 2 * n - 1 else 0 for f in c.faces]
     parts = [c]
     a = np.arange(m) / m * TAU
     rr, zz = petals(np.full(m, r[-1] - 0.0035), np.full(m, z[-1]), a, np.ones(m))
     rim = np.stack([rr * np.cos(a), rr * np.sin(a), zz], 1)
+    # Gold veins run up every petal.
+    for k in range(16):
+        w, v = k * TAU / 16, np.linspace(0.36 if k % 2 == 0 else 0.55, 0.985, 26)
+        q, y = petals(np.interp(v, u, r) - 0.0085, np.interp(v, u, z) + 0.001, w, v)
+        parts.append(aged(tube(np.stack([q * math.cos(w), q * math.sin(w), y], 1), np.linspace(0.0012, 0.0042 if k % 2 == 0 else 0.0026, 26), 6, material=2, glow=0), GOLD, 0))
     # The rim is rolled over a wire.
     side = np.arange(8) / 8 * TAU
     out = np.stack([np.cos(a), np.sin(a), 0 * a], 1)
@@ -688,16 +693,21 @@ def ctjewel():
 
 def ctcymbal():
     """Hammered and turned bronze with a cup in the middle."""
-    r = np.linspace(0.0005, 1, 90)
+    r = np.linspace(0.0005, 1, 60)
     cup, bow = 0.080 * np.clip(1 - (r / 0.215) ** 2.4, 0, 1) ** 0.75, 0.115 * (1 - r ** 2.1)
-    z = cup + bow + 0.0030 * np.sin(r * 150) * smooth(0.27, 0.33, r) * (1 - smooth(0.97, 1.0, r))
+    z = cup + bow
     prof = np.concatenate([np.stack([r, z], 1), [(1.004, -0.004), (0.996, -0.012)], np.stack([r[::-3], z[::-3] - 0.016], 1)])
-    dent = lambda rr, zz, w, u: (rr, zz + 0.0022 * noise(np.stack([rr * np.cos(w) * 9, rr * np.sin(w) * 9, rr * 0], -1), 4) * smooth(0.25, 0.4, rr))
-    c = aged(lathe(prof, 96, 0, wave=dent, glow=0), np.array([0.88, 0.58, 0.20]), 0.5, 0.2, 0.16)
+    dent = lambda rr, zz, w, u: (rr, zz + 0.0016 * noise(np.stack([rr * np.cos(w) * 5, rr * np.sin(w) * 5, rr * 0], -1), 4) * smooth(0.25, 0.4, rr))
+    c = aged(lathe(prof, 96, 0, wave=dent, glow=0), np.array([0.95, 0.66, 0.26]), 0.4, 0.2, 0.10)
     p = np.linalg.norm(c.points[:, :2], axis=1)
     c.color = c.color * (1 - 0.35 * np.exp(-((p - 0.275) / 0.03) ** 2))[:, None]
     c.glow = 0.30 + 0.70 * smooth(0.55, 1.0, p)
-    made("Cymbal", c, [paint("Bronze", closed=True, metal=1, rough=0.23, glow=0xffffff, played=1)], None, False)
+    # Lines from the lathe all around it draw the light out into two wings.
+    q = c.points
+    laid(c, (np.arctan2(q[:, 1], q[:, 0]) / TAU % 1) * 6, p / 0.20, 6)
+    wing = np.abs(np.cos(np.arctan2(q[:, 1], q[:, 0]) - 0.95)) ** 5
+    c.color = c.color * mix(1, 0.58 + 0.80 * wing, smooth(0.22, 0.34, p))[:, None]
+    made("Cymbal", c, [brushed(paint("Bronze", closed=True, metal=1, rough=0.23, glow=0xffffff, played=1), "bronze", 0.24, 0.05, 0.085)], None, False)
     return {"title": "Cymbal"}
 
 
@@ -738,7 +748,8 @@ def ctbar():
     parts = []
     n = 40
     y = np.linspace(-1, 1, n)
-    q = rounded([(-w, 0), (w, 0), (w, t), (-w, t)], 0.013, 4, True)
+    crown = lambda x: 0.016 * (1 - (x / w) ** 2)
+    q = rounded([(-w, 0, 0.013), (w, 0, 0.013), (w, t, 0.013)] + [(x, t + crown(x), 0) for x in np.linspace(w * 0.84, -w * 0.84, 11)] + [(-w, t, 0.013)], 0, 4, True)
     m = len(q)
     rows = []
     for v in y:
@@ -758,10 +769,12 @@ def ctbar():
     parts.append(body)
     # Cut lines and a star in the middle, filled with enamel.
     for s in (-1, 1):
-        for o, h in ((0.155, 0.0016), (0.166, 0.0012)):
-            parts.append(cut([np.array([(-w * 0.86, -0.0028), (w * 0.86, -0.0028), (w * 0.86, 0.0028), (-w * 0.86, 0.0028)])], 0.003, 0.0008, 1, 1, NIGHT, dirt=0).move(0, s * o, t))
-        parts.append(screw(0.021, 2, STEEL, 0.7 * s).move(0, s * 0.245, t))
-        parts.append(ring(0.026, 0.0045, 28, 8, 2, GOLD).move(0, s * 0.245, t + 0.001))
+        x = np.linspace(-w * 0.84, w * 0.84, 13)
+        for o, thick in ((0.150, 0.0040), (0.164, 0.0022)):
+            line = np.stack([x, 0 * x + s * o, t + crown(x)], 1)
+            parts.append(aged(tube(line, thick, 8, material=1, flat=0.35, glow=0), NIGHT, 0))
+        parts.append(screw(0.021, 2, STEEL, 0.7 * s).move(0, s * 0.245, t + 0.014))
+        parts.append(ring(0.026, 0.0045, 28, 8, 2, GOLD).move(0, s * 0.245, t + 0.015))
     made("Golden Bar", parts, [paint("Gold", closed=True, metal=1, rough=0.17, glow=0xffffff, played=1), paint("Enamel", closed=True, rough=0.2, coat=1), paint("Polished brass", closed=True, metal=1, rough=0.11)])
     return {"title": "Golden Bar"}
 
@@ -1158,7 +1171,7 @@ def ctroom():
     e = np.minimum(v * boards - b, 1 - (v * boards - b))
     d = np.abs((u - joint + 0.5) % 1 - 0.5)
     out *= ((1 - 0.9 * np.exp(-(e / 0.018) ** 2)) * (1 - 0.85 * np.exp(-(d / 0.0022) ** 2)))[..., None]
-    wood = paint("Boards", corners=False, rough=0.40, coat=0.45)
+    wood = paint("Boards", corners=False, rough=0.55, coat=0.12)
     node = wood.node_tree.nodes.new("ShaderNodeTexImage")
     node.image = picture("boards", printed(out))
     wood.node_tree.links.new(node.outputs["Color"], wood.node_tree.nodes["Principled BSDF"].inputs["Base Color"])
@@ -1260,14 +1273,14 @@ def ctdrape():
         # Folds are deep below and gathered above.
         fold = np.sin(x * TAU / 0.62 + 1.1 * np.sin(x * 1.9) + 0.35 * np.sin(x * 4.3 + 2)) + 0.35 * np.sin(x * TAU / 0.27 + 2.0 * np.sin(x * 1.3) + 1.5 * u)
         z = fold * (0.055 + 0.085 * u ** 0.7) + 0.05 * np.sin(x * 0.9 + 1)
-        return x + 0.05 * np.cos(x * TAU / 0.62) * u, 0.028 * x * x * 0.62 - z, y
+        return x + 0.05 * np.cos(x * TAU / 0.62) * u, -0.017 * x * x - z, y
 
     def velvet(u, v):
         x = (v - 0.5) * wide
         fold = 0.5 + 0.5 * np.sin(x * TAU / 0.62 + 1.1 * np.sin(x * 1.9) + 0.35 * np.sin(x * 4.3 + 2))
         c = mix(W(0x2a0508), W(0x9a1a22), (0.10 + 0.90 * fold ** 1.5)[..., None])
-        hem = (smooth(0.945, 0.950, u) * (1 - smooth(0.962, 0.966, u)) + smooth(0.972, 0.976, u))[..., None]
-        c = mix(c, W(0xc08a30) * (0.35 + 0.65 * fold)[..., None], np.clip(hem, 0, 1))
+        hem = (smooth(0.958, 0.960, u) * (1 - smooth(0.968, 0.970, u)))[..., None]
+        c = mix(c, W(0x9a6420) * (0.35 + 0.65 * fold)[..., None], np.clip(hem, 0, 1))
         return c[..., 0], c[..., 1], c[..., 2]
     parts = [sheet(cloth, 26, 520, 0, color=velvet, glow=0)]
     for k in range(-3, 3):
@@ -1278,12 +1291,12 @@ def ctdrape():
             hang = np.sin(np.clip(v, 0, 1) * math.pi) ** 0.8
             y = 4.95 - 0.10 * u - hang * (0.10 + 0.86 * u)
             ridge = np.sin(u * 5.5 * TAU) * 0.055 * hang ** 0.5
-            return x, 0.017 * x * x - 0.42 - 0.20 * hang * np.sin(u * math.pi * 0.9) - ridge, y
+            return x, -0.017 * x * x - 0.42 - 0.20 * hang * np.sin(u * math.pi * 0.9) - ridge, y
 
         def shade(u, v):
             r = 0.5 + 0.5 * np.sin(u * 5.5 * TAU)
             c = mix(W(0x2a0508), W(0xa81c24), (0.12 + 0.88 * r ** 1.4)[..., None])
-            c = mix(c, W(0xd09a38), smooth(0.93, 0.95, u)[..., None])
+            c = mix(c, W(0xa87428), smooth(0.955, 0.965, u)[..., None])
             return c[..., 0], c[..., 1], c[..., 2]
         parts.append(sheet(swag, 44, 40, 0, color=shade, glow=0))
         # The fringe is a row of threads.
@@ -1292,7 +1305,7 @@ def ctdrape():
         for p in q:
             parts.append(aged(tube(np.array([p, p - [0, 0, 0.10]]), 0.009, 5, material=1, glow=0), W(0xc89038), 0.2))
         # A knot with a tail where two of them meet.
-        parts.append(aged(tube(np.array([(x0, 0.017 * x0 * x0 - 0.50, 5.0), (x0, 0.017 * x0 * x0 - 0.52, 4.55), (x0, 0.017 * x0 * x0 - 0.50, 4.05)]), np.array([0.07, 0.10, 0.16]), 14, material=0, glow=0, star=lambda a, u: 1 + 0.16 * math.cos(a * 7)), W(0x7a141c), 0.6))
+        parts.append(aged(tube(np.array([(x0, -0.017 * x0 * x0 - 0.50, 5.0), (x0, -0.017 * x0 * x0 - 0.52, 4.55), (x0, -0.017 * x0 * x0 - 0.50, 4.05)]), np.array([0.07, 0.10, 0.16]), 14, material=0, glow=0, star=lambda a, u: 1 + 0.16 * math.cos(a * 7)), W(0x7a141c), 0.6))
     made("Curtain", parts, [paint("Velvet", rough=0.80, skin=0x801018, thin=0.25), paint("Gold thread", closed=True, metal=0.7, rough=0.45)], None, False)
     return {"title": "Curtain"}
 
