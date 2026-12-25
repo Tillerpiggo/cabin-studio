@@ -14,9 +14,10 @@ struct Prop {
     // The rows of a matrix, then color and opacity, light, and how the shape
     // moves: pose, sway, twist and melt.
     var x=V4(1,0,0,0),y=V4(0,1,0,0),z=V4(0,0,1,0),tint=V4(1,1,1,1),glow=V4(0,0,0,0),move=V4(0,0,0,0)
-    // How much it is gold, glass, wire and wet. How far light has come along its
-    // stems, how softly that ends, how bright the head of it is, and how much
-    // only the outline glows.
+    // How much it is gold, glass, wire and wet. Below 0 the last is how much it
+    // mirrors what stands on the floor. How far light has come along its stems,
+    // how softly that ends, how bright the head of it is, and how much only the
+    // outline glows.
     var skin=V4(0,0,0,0),run=V4(9,0.1,0,0)
     init() {}
     init(at p:V3,size:Float=1,turn q:simd_quatf=simd_quatf(ix:0,iy:0,iz:0,r:1),tint:V4=V4(1,1,1,1),glow:V4=V4(0,0,0,0),move:V4=V4(0,0,0,0)) {
@@ -83,6 +84,8 @@ struct Diorama {
     var middle=V3.zero,reach:Float=4
     var top=V3(0.10,0.13,0.20),horizon=V3(0.05,0.06,0.09),bottom=V3(0.02,0.02,0.03)
     var haze=V3(0.05,0.06,0.09),thick:Float=0,clear:Float=0,settle:Float=0
+    // A floor whose edge is at 0 is not drawn. It is only the mirror for models
+    // that are polished, see `Prop.skin`.
     var floor:Float?=nil,ground=V3(0.02,0.02,0.025),groundRough:Float=0.35,mirror:Float=0.6,ripple:Float=0,edge:Float=1000,glare:Float=1
     var focus:Float=5,aperture:Float=0,bloom:Float=1,vignette:Float=0.25,grain:Float=0.4,corners:Float=0.8
     var cards=[Card](),lamps=[Lamp](),sets=[Set](),sparks=[V4](),beams=[V4]()
@@ -257,7 +260,7 @@ final class Backlot {
             world.withUnsafeBytes{pass.setVertexBytes($0.baseAddress!,length:$0.count,index:2);pass.setFragmentBytes($0.baseAddress!,length:$0.count,index:2)}
             // Seen in a mirror, everything turns the other way.
             pass.setFrontFacing(below ? .clockwise:.counterClockwise);pass.setCullMode(.none)
-            pass.setFragmentTexture(map,index:0)
+            pass.setFragmentTexture(map,index:0);pass.setFragmentTexture(below ? take.blank:mirror ?? take.blank,index:5)
             if s.world {
                 pass.setRenderPipelineState(below ? skyBelow:sky);pass.setDepthStencilState(any);pass.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:3)
             }
@@ -295,7 +298,7 @@ final class Backlot {
             }
             models(false)
             pass.setCullMode(.none)
-            if !below,s.floor != nil {
+            if !below,s.floor != nil,s.edge>0 {
                 pass.setRenderPipelineState(floor);pass.setDepthStencilState(near);pass.setFragmentTexture(mirror ?? take.blank,index:1)
                 pass.drawPrimitives(type:.triangleStrip,vertexStart:0,vertexCount:4)
             }

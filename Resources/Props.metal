@@ -30,7 +30,7 @@ struct Corner {packed_short4 at;packed_short2 normal;packed_uchar4 color,extra;p
 struct Shape {float4 center,extent,motion;};  // motion: poses, corners, 1 with strands, -
 struct Prop {
     float4 x,y,z,tint,glow,move;
-    float4 skin;   // how much it is gold, glass, wire, wet
+    float4 skin;   // how much it is gold, glass, wire, wet. Below 0 the last is how much it mirrors what stands on the floor
     float4 run;    // how far light has come along a stem, how softly it ends, how bright its head is, how much only the outline glows (then it runs up the model as a ring)
 };
 struct Material {
@@ -358,7 +358,7 @@ static Surface described(Seen in,bool front,constant World &w,Material m,texture
 }
 fragment Painted propSurface(Seen in [[stage_in]],bool front [[front_facing]],float3 corner [[barycentric_coord]],constant World &w [[buffer(2)]],constant Material *materials [[buffer(4)]],
                              depth2d<float> shade [[texture(0)]],texture2d<half> base [[texture(1)]],texture2d<half> bump [[texture(2)]],
-                             texture2d<half> parts [[texture(3)]],texture2d<half> shine [[texture(4)]]) {
+                             texture2d<half> parts [[texture(3)]],texture2d<half> shine [[texture(4)]],texture2d<float> mirror [[texture(5)]]) {
     Material m=materials[in.material];
     float3 light;
     Surface s=described(in,front,w,m,base,bump,parts,shine,light);
@@ -397,6 +397,14 @@ fragment Painted propSurface(Seen in [[stage_in]],bool front [[front_facing]],fl
     }else{
         c=daylight(s,w,shaded(w,shade,in.at,s.n,in.clip.xy),soft)+light;
         soft*=saturate(1-luma(light)*2);
+        if(in.skin.w<0 && w.air.w<0.5) {
+            // Polished ground made of models, in the same picture as the floor.
+            float2 lean=(w.view*float4(s.n-float3(0,1,0),0)).xy;
+            float blur=saturate(s.rough*1.4)*4.5,f=0.05+0.95*pow(1-saturate(dot(s.n,s.v)),5);
+            float2 uv=in.clip.xy/w.eye.w+lean*float2(0.22,-0.22);
+            float3 m=mirror.sample(misted,uv,level(blur)).rgb*0.6+mirror.sample(misted,uv,level(blur+1.2)).rgb*0.4;
+            c-=m*in.skin.w*mix(f,1.0,0.25)*saturate(s.n.y);
+        }
     }
     if(in.crack.w>0) {
         // Light in the cracks, and on the inside of the shards.
