@@ -479,13 +479,13 @@ def roadrail():
     STEEL = np.array([0.50, 0.52, 0.60])
     y = np.linspace(0, LONG, 9)
     beam = [(-0.095, -0.13), (-0.095, 0.020), (-0.060, 0.062), (-0.036, 0.062), (-0.024, 0.034), (0.024, 0.034), (0.036, 0.062), (0.060, 0.062), (0.095, 0.020), (0.095, -0.13)]
-    parts = [sweep(beam, y, 0, color=STEEL * 0.55)]
+    parts = [sweep(beam, y, 0, color=STEEL * 0.32)]
     a = np.linspace(0, TAU, 11)[:-1]
     parts.append(sweep(np.stack([np.cos(a) * 0.0215, 0.050 + np.sin(a) * 0.0215], 1), y, 1, color=1, glow=1.0))
     for k in range(4):
         at = (k + 0.5) * LONG / 4
         for side in (-1, 1):
-            parts.append(block(0.050, 0.085 if k % 2 else 0.16, 0.115, 0.010, 0, STEEL).move(side * 0.082, at, -0.028))
+            parts.append(block(0.044, 0.085 if k % 2 else 0.16, 0.105, 0.014, 0, STEEL * 0.30).move(side * 0.080, at, -0.028))
     # A strut that reaches down into the dark.
     for k, y0 in enumerate((0.5, 1.5)):
         parts.append(block(0.055, 0.12, 0.55, 0.012, 0, STEEL * 0.5, taper=1.9).move(0, y0, -0.68))
@@ -542,8 +542,8 @@ def cells(wide, low, high, seeds):
     return out
 
 
-def shard(outline, deep, bevel=0.020, gap=0.008, material=0, color=1.0):
-    """A piece of slab with chamfered edges, standing up: outline in (x, z), thick along y."""
+def shard(outline, deep, bevel=0.013, gap=0.006, material=(0, 1), color=1.0):
+    """A piece of slab standing up, with dark faces and light on its rim: outline in (x, z), thick along y."""
     o = np.asarray(outline, float)
     keep = np.linalg.norm(o - np.roll(o, 1, 0), axis=1) > 1e-3
     o = o[keep]
@@ -562,9 +562,9 @@ def shard(outline, deep, bevel=0.020, gap=0.008, material=0, color=1.0):
     y = deep / 2
     rings = [(small, -y), (big, -y + bevel), (big, y - bevel), (small, y)]
     p = np.concatenate([np.stack([r[:, 0], np.full(n, d), r[:, 1]], 1) for r, d in rings] + [[[mid[0], -y, mid[1]], [mid[0], y, mid[1]]]])
-    f = [(l * n + i, l * n + (i + 1) % n, (l + 1) * n + (i + 1) % n, (l + 1) * n + i) for l in range(3) for i in range(n)]
-    f += [(4 * n, (i + 1) % n, i) for i in range(n)] + [(4 * n + 1, 3 * n + i, 3 * n + (i + 1) % n) for i in range(n)]
-    return Clay(p, f, material, color=color)
+    rim = [(l * n + i, l * n + (i + 1) % n, (l + 1) * n + (i + 1) % n, (l + 1) * n + i) for l in range(3) for i in range(n)]
+    face = [(4 * n, (i + 1) % n, i) for i in range(n)] + [(4 * n + 1, 3 * n + i, 3 * n + (i + 1) % n) for i in range(n)]
+    return Clay(p, face, material[0], color=color) + Clay(p.copy(), rim, material[1], color=1, glow=1.0)
 
 
 def roadbar():
@@ -581,8 +581,7 @@ def roadbar():
             seeds.append(p)
     parts = []
     for o in cells(wide, low, high, seeds):
-        parts.append(shard(o, 0.150 * luck.uniform(0.86, 1.16), 0.020, 0.0085, 0, np.array([0.030, 0.026, 0.040]) * luck.uniform(0.6, 1.5)).move(0, luck.uniform(-0.010, 0.010), 0))
-    parts.append(block(2 * wide, 0.080, high - low - 0.020, 0.006, 1, 1.0, glow=1.0).move(0, 0, low + 0.010))
+        parts.append(shard(o, 0.150 * luck.uniform(0.86, 1.16), color=np.array([0.030, 0.026, 0.040]) * luck.uniform(0.6, 1.5)).move(0, luck.uniform(-0.010, 0.010), 0))
     for z, tall in ((low - 0.040, 0.036), (high + 0.004, 0.036)):
         parts.append(block(2.12, 0.115, tall, 0.010, 2, STEEL * 0.8).move(0, 0, z))
         for face in (-1, 1):
@@ -841,11 +840,9 @@ def roadmask():
         p, _ = outward(face, np.array([u]), np.array([0.13]))
         r = 0.046 * (1.25 - 0.05 * k)
         half.append(crystal((p[0][0] + 0.03, p[0][1] - 0.02, p[0][2]), (0.006, p[0][1] - 0.055, p[0][2] - 0.012), r, 4, 0.10, 0.35, 60 + k, (0, 1), BRONZE, 0.8, 0.0))
-    # The eye itself: a dark lens with a slit.
-    p, _ = outward(face, np.array([0.612]), np.array([0.46]))
-    half.append(ball(1.0, 3, 2, color=1, glow=0.0).scale(0.175, 0.060, 0.070).turn(-0.36, "y").move(p[0][0], p[0][1] + 0.075, p[0][2]))
-    slit = np.linspace(-1, 1, 15)
-    half.append(tube(np.stack([slit * 0.150, -0.058 * np.sqrt(np.maximum(0, 1 - (slit * 0.86) ** 2)) - 0.004, 0 * slit], 1), 0.0150 * np.sqrt(np.maximum(0.02, 1 - slit ** 2)), 8, material=1, color=1, glow=1.0).turn(-0.36, "y").move(p[0][0], p[0][1] + 0.070, p[0][2]))
+    # The eye itself is fire, with a dark slit in it.
+    p, _ = outward(face, np.array([0.614]), np.array([0.47]))
+    half.append(ball(1.0, 3, 2, color=1, glow=0.0).scale(0.021, 0.040, 0.082).turn(0.10, "y").move(p[0][0], p[0][1] + 0.018, p[0][2]))
     doors = join(half)
 
     # A fan of blades around the head, long and short by turns.
@@ -871,15 +868,18 @@ def roadmask():
     pincer = join(pincer)
     pincer.along[:] = np.clip((-pincer.points[:, 2] - 0.4) / 1.4, 0, 1)
 
-    # Behind it all, rings of fire that go down into the dark.
-    rows = []
-    for k in range(9):
-        y0 = 0.02 + 0.19 * k
-        r0, r1, r2 = (0.66 * (1 - (k + x) / 9.5) ** 1.1 for x in (0, 0.55, 1))
-        rows.append(lathe(np.array([(r0, 0), (r1, -0.10)]), 48, 1, color=1, glow=0.35 + 0.65 * k / 8).turn(-math.pi / 2, "x").scale(1, -1, 1).move(0, y0, -0.12))
-        rows[-1].along[:] = 1 - k / 9
-        rows.append(lathe(np.array([(r1, -0.10), (r2, -0.19)]), 48, 0, color=DARK).turn(-math.pi / 2, "x").scale(1, -1, 1).move(0, y0, -0.12))
-    rows.append(ball(0.075, 2, 1, color=1, glow=1.0).move(0, 1.60, -0.12))
+    # Behind it all a throat: rings of teeth that point inwards, in front of a fire.
+    rows = [lathe(np.array([(0.001, 0.0), (0.20, 0.0), (0.45, 0.02), (0.70, 0.10)]), 48, 1, color=1, glow=[1.0, 0.85, 0.42, 0.10]).turn(math.pi / 2, "x").move(0, 0.62, -0.12)]
+    rows[0].along[:] = 1
+    for ring, (r, y, n, long, thick) in enumerate([(0.72, 0.06, 26, 0.30, 0.050), (0.60, 0.24, 22, 0.30, 0.046), (0.46, 0.42, 16, 0.27, 0.042)]):
+        a = np.linspace(0, TAU, 49)
+        rows.append(tube(np.stack([np.cos(a) * (r + 0.02), 0 * a + y, np.sin(a) * (r + 0.02) - 0.12], 1), 0.050, 8, cap=False, material=0, color=DARK))
+        for k in range(n):
+            w = (k + 0.5 * (ring % 2)) * TAU / n + TAU / 4
+            d = np.array([math.cos(w), 0, math.sin(w)])
+            big = 1.25 if k % 2 == 0 else 0.80
+            rows.append(crystal(d * r + [0, y, -0.12], d * (r - long * big) + [0, y - 0.05, -0.12], thick * big, 4, 0.12, 0.25, 120 + k, (0, 1), BRONZE * 0.35, 1.0, 0.0))
+            rows[-1].along[:] = 1 - ring / 3
     throat = join(rows)
 
     def build(o):

@@ -16,23 +16,34 @@ extension Staging {
         still:29.3,set:Diorama.carapace,demo:Project.carapaceDemo)
 }
 
-// The colors of one world. Only the mask has the color `fire`.
+// The colors of one world. Only the mask has the color `fire`. `sun` stands
+// behind it, `deep` lies far below the road, `glass` and `shell` tint the road
+// and the beetle.
 private struct Night {
-    enum Ink:Int {case rail,bar,fin,hoop,spike,pillar,arm,star,fire,top,horizon,bottom,haze,key,over,back}
+    enum Ink:Int,CaseIterable {case rail,bar,fin,hoop,spike,pillar,arm,star,fire,top,horizon,bottom,haze,sun,deep,key,over,back,glass,shell}
     var c:[V3]
     subscript(_ i:Ink)->V3 {c[i.rawValue]}
-    func towards(_ o:Night,_ k:Float)->Night {k<=0 ? self:Night(c:zip(c,o.c).map{blend($0,$1,k)})}
-    init(c:[V3]) {self.c=c}
-    init(_ hex:[Int],_ k:[Float]) {c=zip(hex,k).map{light($0,$1)}}
+    func towards(_ o:Night,_ k:Float)->Night {
+        var n=self
+        if k>0 {n.c=zip(c,o.c).map{blend($0,$1,k)}}
+        return n
+    }
+    init(_ inks:[Ink:(Int,Float)]) {c=Ink.allCases.map{i in inks[i].map{light($0.0,$0.1)} ?? V3(1,1,1)}}
 }
 // Every look, and the world that Shift opens in it.
-private let nights:[(Night,Night)]=[
-    (Night([0x35e0ff,0xff3fa4,0xffdc9a,0x9b7bff,0xc06bff,0x5f8dff,0x5dffc0,0xf4f8ff,0xff3a1e,0x06041a,0x31186a,0x010106,0x28125a,0xb9b4ff,0xcfd6ff,0x6a5cff],[1,1,1,1,1,1,1,1,1,0.30,0.22,1,0.30,0.9,2.0,0.22]),
-     Night([0xc8ff3a,0xffe04a,0xffffff,0x4affa0,0x9dff5a,0x3affd0,0xffe98a,0xf8fff0,0xff3a1e,0x011208,0x0c5a34,0x000402,0x0a4a2c,0xc8ffd0,0xe8ffd6,0x2aff90],[1,1,1,1,1,1,1,1,1,0.30,0.22,1,0.30,0.9,2.0,0.22])),
-    (Night([0xff8a2a,0xffd76a,0xfff0c0,0xffb13d,0xff5a2c,0xff9c40,0xff4f6a,0xfff4e0,0x2affe0,0x080302,0x6a2006,0x3a0c02,0x561a05,0xffb070,0xffe0c0,0xff5a1a],[1,1,1,1,1,1,1,1,1,0.5,0.24,0.35,0.30,0.9,1.8,0.25]),
-     Night([0xff4fd8,0xff9ae8,0xffffff,0xb06bff,0xff6bd0,0x9a7bff,0xffb0f0,0xfff0ff,0x2affe0,0x0a0216,0x4a0c5c,0x12031c,0x3c0a4c,0xffb0f0,0xffe0fa,0xc040ff],[1,1,1,1,1,1,1,1,1,0.4,0.24,0.5,0.30,0.9,1.9,0.25])),
-    (Night([0x3ab8ff,0x6a6cff,0xffffff,0x9ae4ff,0xb8f4ff,0x7ab4e8,0x5ad0e0,0xffffff,0xff1f3c,0x1e4460,0xb4ccdc,0x03121c,0x8fb0c6,0xe8f4ff,0xffffff,0x9cc8e8],[1,1,1,1,1,1,1,1,1,1,1,1,1,1.4,1.6,0.8]),
-     Night([0xffc24a,0xffe08a,0xffffff,0xffd98a,0xffe8b0,0xffb84a,0xfff0c8,0xffffff,0xff1f3c,0x050a26,0x1c2c78,0x01030c,0x16225c,0xffe0b0,0xfff0d8,0x4a6aff],[1,1,1,1,1,1,1,1,1,1,1,1,1,1.0,2.0,0.5]))]
+private let nights:[(own:Night,other:Night)]=[
+    (Night([.rail:(0x35e0ff,1),.bar:(0xff3fa4,1),.fin:(0xffdc9a,1),.hoop:(0x9b7bff,1),.spike:(0xc06bff,1),.pillar:(0x5f8dff,1),.arm:(0x5dffc0,1),.star:(0xf4f8ff,1),.fire:(0xff3a1e,1),
+            .top:(0x06041a,0.22),.horizon:(0x31186a,0.20),.bottom:(0x010106,1),.haze:(0x28125a,0.30),.sun:(0x8a3ae0,0.34),.deep:(0x3a2ad0,0.16),.key:(0xb9b4ff,0.9),.over:(0xcfd6ff,2.0),.back:(0x6a5cff,0.22)]),
+     Night([.rail:(0xc8ff3a,1),.bar:(0xffe04a,1),.fin:(0xffffff,1),.hoop:(0x4affa0,1),.spike:(0x9dff5a,1),.pillar:(0x3affd0,1),.arm:(0xffe98a,1),.star:(0xf8fff0,1),.fire:(0xff3a1e,1),
+            .top:(0x010c10,0.25),.horizon:(0x0b4a3c,0.20),.bottom:(0x000302,1),.haze:(0x083a34,0.30),.sun:(0x2ad08a,0.30),.deep:(0x0a8a6a,0.14),.key:(0xc8ffd0,0.9),.over:(0xe8ffd6,2.0),.back:(0x2aff90,0.18)])),
+    (Night([.rail:(0xff7a18,1.1),.bar:(0xffd05a,1),.fin:(0xfff0c0,1),.hoop:(0xffae3a,1),.spike:(0xff4a22,1),.pillar:(0xff9634,1),.arm:(0xff3f5e,1),.star:(0xfff4e0,1),.fire:(0x2affe0,1),
+            .top:(0x080302,0.3),.horizon:(0x6a1c04,0.16),.bottom:(0xff4a08,0.035),.haze:(0x561604,0.22),.sun:(0xff6a14,0.42),.deep:(0xff5a0c,0.55),.key:(0xffb070,0.9),.over:(0xffdcb4,1.8),.back:(0xff5a1a,0.30)]),
+     Night([.rail:(0xff4fd8,1),.bar:(0xff9ae8,1),.fin:(0xffffff,1),.hoop:(0xb06bff,1),.spike:(0xff6bd0,1),.pillar:(0x9a7bff,1),.arm:(0xffb0f0,1),.star:(0xfff0ff,1),.fire:(0x2affe0,1),
+            .top:(0x0a0216,0.3),.horizon:(0x4a0c5c,0.20),.bottom:(0x12031c,0.4),.haze:(0x3c0a4c,0.28),.sun:(0xc030ff,0.36),.deep:(0xa020d0,0.24),.key:(0xffb0f0,0.9),.over:(0xffe0fa,1.9),.back:(0xc040ff,0.25)])),
+    (Night([.rail:(0x18a0ff,1),.bar:(0x4a4cff,1),.fin:(0xffffff,1),.hoop:(0x3ad0ff,1),.spike:(0x9af0ff,1),.pillar:(0x4aa0f0,1),.arm:(0x3ad8e8,1),.star:(0xffffff,1),.fire:(0xff1230,1),
+            .top:(0x2a5878,0.75),.horizon:(0xc4d4de,0.80),.bottom:(0x062030,1),.haze:(0x9db8c8,0.86),.sun:(0xffb888,0.62),.deep:(0x2a6a90,0.0),.key:(0xffd8b4,2.6),.over:(0xffffff,1.3),.back:(0x9cc8e8,0.5),.glass:(0xffffff,26),.shell:(0x4a5058,1)]),
+     Night([.rail:(0xffb83a,1),.bar:(0xffe08a,1),.fin:(0xffffff,1),.hoop:(0xffd98a,1),.spike:(0xffe8b0,1),.pillar:(0xffb84a,1),.arm:(0xfff0c8,1),.star:(0xffffff,1),.fire:(0xff1230,1),
+            .top:(0x050a26,0.45),.horizon:(0x1c2c78,0.34),.bottom:(0x01030c,1),.haze:(0x16225c,0.45),.sun:(0x5a7aff,0.30),.deep:(0x2a4ad0,0.20),.key:(0xffe0b0,1.0),.over:(0xfff0d8,2.0),.back:(0x4a6aff,0.35)]))]
 
 // The way ahead as the beetle sees it: a line on flat ground that the turns
 // bend. A place on it is so many units ahead of the beetle, or behind it.
@@ -115,7 +126,8 @@ extension Diorama {
 
         // MARK: Which world it is
         var (night,other)=nights[c.look]
-        night.c[0]=blend(night[.rail],c.tone*1.05,c.look==0 ? 0.72:0.30)
+        // The first voice color leaves every world its own. Any other lights the rails.
+        if c.color != 0 {night.c[0]=blend(night[.rail],c.tone*1.05,0.8)}
         let away=c.of(10).reduce(Float(0)){max($0,on($1,0.30))}
         let here=night.towards(other,away)
         // The stretch of road that lies in the other world, as far as it can be seen.
@@ -159,16 +171,17 @@ extension Diorama {
         // MARK: Camera
         let far=0.42+0.58*c.spread
         let tall:Float=(0.90+0.05*sin(c.turn(20)))*far+0.10+high*0.42-0.07*kick,aside:Float=0.10*sin(c.turn(28,0.2))-lean*0.22
-        s.eye=blend(road[-2.75*far].at,ahead*(-2.75*far),0.35)+way(aside,tall,-0.10*kick)
-        s.aim=blend(ahead*10,road[10].at,0.55)+Y*(-0.42+high*0.30-0.16*kick)
+        s.eye=blend(road[-2.75*far].at,ahead*(-2.75*far),0.62)+way(aside,tall,-0.10*kick)
+        s.aim=blend(ahead*10,road[10].at,0.34)+Y*(-0.42+high*0.30-0.16*kick)
         s.angle=61+4*min(1,open)-2.2*kick;s.lean=lean*0.115+0.012*sin(c.turn(24,0.4))
         s.focus=2.9;s.aperture=0
         s.beat=Float(c.beat);s.seconds=Float(c.beat*60/c.tempo)
 
         // MARK: Light and air
         s.top=here[.top];s.horizon=here[.horizon];s.bottom=here[.bottom];s.haze=here[.haze]
-        s.thick=c.look==2 ? 0.020:0.015;s.clear=7;s.settle=c.look==2 ? 0.05:0.07
-        s.key=simd_normalize(way(-0.45,0.85,-0.35));s.sun=here[.key]*1.2;s.softness=0.06;s.middle=body;s.reach=3.4;s.dark=0.9
+        s.thick=c.look==2 ? 0.017:0.015;s.clear=7;s.settle=c.look==2 ? 0.05:0.07
+        // At dawn the light comes low from ahead, and everything throws a long shadow towards us.
+        s.key=simd_normalize(c.look==2 ? way(0.42,0.40,-0.80):way(-0.45,0.85,-0.35));s.sun=here[.key]*1.2;s.softness=0.06;s.middle=body;s.reach=3.4;s.dark=0.9
         s.stars=c.look==2 ? 0.2:0.5;s.twinkle=c.turn(16);s.dust=c.look==1 ? 0.10:0.16;s.low=here[.rail];s.high=here[.arm]
         s.floor=0.002;s.edge=0;s.mirror=1;s.groundRough=0.1
         s.bloom=1.1;s.vignette=0.34;s.grain=0.22;s.exposure=1.05;s.corners=0.7
@@ -180,7 +193,7 @@ extension Diorama {
                  Card(way:way(0,0.10,-1),half:SIMD2(0.8,0.10),color:here[.horizon]*2.4,soft:0.12)]
         for (z,_) in road.every(Double(pace),-9,14).list.prefix(2) {
             let p=way(0,3.0,-z),d=simd_length(p)
-            s.cards.append(Card(way:p,up:ahead,half:SIMD2(2.0/d,0.14/d),color:here[.over]*1.6*(1-smooth(9,13,z)),soft:0.02))
+            s.cards.append(Card(way:p,up:ahead,half:SIMD2(2.0/d,0.14/d),color:here[.over]*1.0*(1-smooth(9,13,z)),soft:0.02))
         }
 
         // MARK: The road
@@ -206,8 +219,8 @@ extension Diorama {
             }
             let whole=(wa+wb)*0.5
             if !holes.contains(where:{d+1>$0.0 && d+1<$0.1}) {
-                var p=laid(0,1);p.glow=V4(w[.rail]*((0.30+1.5*lane+3.2*whole)*shine),0);p.skin.w=0.75;plates.append(p)
-                for k:Float in [-1,1] {var p=laid(k*0.52,k);p.glow=V4(w[.rail]*((0.22+2.4*whole)*shine),0);p.skin.w=0.62;sides.append(p)}
+                var p=laid(0,1);p.tint=V4(w[.glass],1);p.glow=V4(w[.rail]*((0.30+1.5*lane+3.2*whole)*shine),0);p.skin.w=0.75;plates.append(p)
+                for k:Float in [-1,1] {var p=laid(k*0.52,k);p.tint=V4(w[.glass]*0.8,1);p.glow=V4(w[.rail]*((0.22+2.4*whole)*shine),0);p.skin.w=0.62;sides.append(p)}
             }
             for k:Float in [-1,1] {
                 var p=laid(k*1.16,k,abs(slam)*0.05*exp(-abs(d)*0.5));p.glow=V4(w[.rail]*((0.95+2.2*run+1.2*whole)*shine),0);rails.append(p)
@@ -223,7 +236,7 @@ extension Diorama {
         // MARK: The beetle
         do {
             var p=Prop(at:body,sizes:V3(1+0.10*slam,1-0.26*max(-0.4,slam),1+0.07*slam),turn:pose)
-            p.move.x=0.4167*open+(open>0.98 ? 0.0833*(1+flap):0)
+            p.tint=V4(here[.shell],1);p.move.x=0.4167*open+(open>0.98 ? 0.0833*(1+flap):0)
             p.glow=V4(here[.rail]*((0.42+0.12*breath+1.9*wake+1.6*open)*shine),0)
             if let n=last,n.age<0.8 {let a=ago(n);p.run=V4(a*4.5-0.05,0.16,2.2*exp(-a*3.2),0);if a>0.28 {p.run=V4(9,0.1,0,0)}}
             s.add("beetle",[p])
@@ -300,11 +313,11 @@ extension Diorama {
                 let m=Played.luck(Double(turn)*1.7+Double(i),9),v=V3(-side*(0.3+2.4*m)*(0.3+l[2]),1.2+4.2*l[3],pace*(0.55+0.5*l[4]))
                 func at(_ t:Float)->V3 {from+way(v.x*t,v.y*t-8*t*t,v.z*t)}
                 let p=at(t),q=at(max(0,t-0.030))
-                if p.y>0 {s.beam(p,q,0.010,0.004,ink*(9*n.v*shine*(1-t/life)*hard),fade:1.2)}
+                if p.y>0 {s.beam(p,q,0.013,0.004,ink*(14*n.v*shine*(1-t/life)*(0.5+0.5*hard)),fade:1.0)}
             }
             let spark=n.v*shine*(1-smooth(grip,grip+0.1,a))*(0.75+0.25*sin(a*70))
             s.spark(from+Y*0.03,0.13,ink*(6*spark))
-            s.lamps.append(Lamp(at:from+Y*0.22+way(-side*0.1,0,0.1),reach:3.4,color:ink*(2.2*spark),size:0.12))
+            s.lamps.append(Lamp(at:from+Y*0.22+way(-side*0.1,0,0.1),reach:3.4,color:ink*(0.8*spark),size:0.12))
         }
         s.add("roadfin",fins,shadow:false)
 
@@ -388,7 +401,7 @@ extension Diorama {
                     p.move.x=(a*0.42+Float(i)*0.21+(side>0 ? 0:0.13)+20).truncatingRemainder(dividingBy:1)
                     let beat=max(0,t)*2,u=beat-beat.rounded(.down),k=n.v*shine
                     p.glow=V4(world(d)[.arm]*((t<0 ? 0.35:0.55+2.6*exp(-t*5)+1.1*on(n,0.4))*k),0)
-                    if t>=0 {p.run=V4(u*1.35-0.05,0.10,2.0*(1-smooth(0,0.5,z)),0)}
+                    p.run.w=0.10;if t>=0 {p.run=V4(u*1.35-0.05,0.10,2.0*(1-smooth(0,0.5,z)),0.07)}
                     arms.append(p)
                     if t>=0,i<2 {s.lamps.append(Lamp(at:road.place(d,side*1.7,2.2-1.2*u),reach:5,color:world(d)[.arm]*((2.6*exp(-t*5)+0.75*(1-u)*on(n,0.4))*k),size:0.5))}
                 }
@@ -405,9 +418,13 @@ extension Diorama {
                 if d<Road.front-4 {s.spark(road.place(d,0,0.80),0.10,ink*(1.6*k*smooth(-7,-6,a)),.star)}
             }else if z<1.2 {
                 let p=z>0 ? road.place(0.98+46*z*(0.4+z),0,0.80+0.5*z):nest,left=1-smooth(0.5,1.2,z)
-                let big:Float=(0.17+0.36*exp(-a*7)+0.012*sin(a*40)+0.10*exp(-z*8)*(z>0 ? 1:0))*(0.7+0.3*hard)
-                s.spark(p,big,ink*((3.4+9*exp(-a*8))*k*left),.star);s.spark(p,big*2.4,here[.rail]*(0.30*k*left))
-                s.lamps.append(Lamp(at:p+Y*0.25,reach:11,color:ink*((3.0+7*exp(-a*7))*k*left),size:0.3))
+                let burst=exp(-a*7)+0.4*exp(-z*8)*(z>0 ? 1:0),big:Float=(0.085+0.10*burst+0.006*sin(a*40))*(0.7+0.3*hard)
+                s.spark(p,big,ink*((5+9*burst)*k*left),.star);s.spark(p,big*5,here[.rail]*(0.16*k*left))
+                for (x,y,r) in [(Float(1),Float(0),Float(1)),(-1,0,1),(0,1,0.72),(0,-1,0.5)] {
+                    let far=(0.95+1.7*burst)*r
+                    s.beam(p,p+way(x*far,y*far,0),0.030,0.002,ink*((3+7*burst)*k*left),fade:2.4)
+                }
+                s.lamps.append(Lamp(at:p+Y*0.25,reach:11,color:ink*((2.2+4.5*exp(-a*7))*k*left),size:0.3))
             }
         }
 
@@ -423,12 +440,12 @@ extension Diorama {
             let end=road[Road.front-4].at,to=atan2(simd_dot(end,right),simd_dot(end,ahead)),held=0.34*tanh(to/0.34)
             let line=ahead*cos(held)+right*sin(held),size=5.4+2.2*bite,at=line*(Road.front-3)+Y*(1.05*size),fire=here[.fire]
             var p=Prop(at:at,size:size,turn:spin(-head-held))
-            p.move.x=0.02+0.48*bite;p.glow=V4(fire*(0.14+0.05*breath+5*burn*shine),0);p.tint=V4(1,1,1,1)
+            p.move.x=0.02+0.23*bite;p.glow=V4(fire*(0.14+0.05*breath+5*burn*shine),0);p.tint=V4(1,1,1,1)
             s.add("roadmask",[p],shadow:false)
-            s.spark(at-line*4+Y*0.1*size,size*2.6,here[.horizon]*(0.55+0.2*breath)+fire*(0.42*burn*shine))
+            s.spark(at-line*4+Y*0.1*size,size*2.9,here[.sun]*(0.55+0.15*breath)+fire*(0.42*burn*shine))
             if burn>0.01 {
                 s.spark(at+Y*0.1*size,size*0.9,fire*(1.1*burn*shine))
-                s.lamps.append(Lamp(at:at-line*size*1.3-Y*0.6*size,reach:60,color:fire*(260*burn*shine),size:4))
+                s.lamps.append(Lamp(at:at-line*size*1.3-Y*0.6*size,reach:60,color:fire*(55*burn*shine),size:4))
                 s.lamps.append(Lamp(at:body+line*5+Y*1.4,reach:10,color:fire*(3.4*burn*shine),size:1.5))
                 s.cards.append(Card(way:line+Y*0.10,half:SIMD2(0.34,0.26),color:fire*(3.2*burn*shine),soft:0.12))
                 for i in 0..<70 {
@@ -458,6 +475,12 @@ extension Diorama {
         for (d,id) in road.every(1.6,-4,Road.front+40).list {
             let l=(0..<4).map{Played.luck(Double(id)*4.1,$0+3)},x=(l[0]-0.5)*150,f=road[min(d,Road.front-1)].at+ahead*max(0,d-Road.front+1)
             s.spark(f+right*x-Y*(12+34*l[1]),0.05+0.07*l[2],blend(here[.rail],here[.fin],l[3])*(0.5+0.9*l[2]))
+        }
+        if simd_reduce_max(here[.deep])>0 {
+            for (d,id) in road.every(7,-14,Road.front+50).list {
+                let l=(0..<4).map{Played.luck(Double(id)*6.7,$0+7)},x=(l[0]-0.5)*110,f=road[clamp(d,-8,Road.front-1)].at+ahead*(max(0,d-Road.front+1)+min(0,d+8))
+                s.spark(f+right*x-Y*(26+14*l[1]),5+10*l[2],here[.deep]*(0.35+0.65*l[3])*(0.85+0.15*sin(c.turn(8)*2+l[1]*9)))
+            }
         }
         // Air that rushes past the lens.
         for i in 0..<46 {
