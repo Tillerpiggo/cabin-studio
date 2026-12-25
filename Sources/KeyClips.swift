@@ -51,14 +51,53 @@ extension Track {
     }
 }
 
-// One clip on its way: which moments to draw, and how much of the picture. A
-// key is too small for all of it, so each instrument is framed where it moves.
+// How much of the picture a clip shows. A key is too small for all of it, so each
+// instrument is framed where it moves. The large clip beside a key has it all.
+struct KeyFrame {
+    private(set) var crop=R(x:0.04,y:0.04,width:0.92,height:0.92),light=1.0,size=240
+    var aspect:Double {crop.width/crop.height}
+    init(_ look:KeyLook,_ action:Int,large:Bool=false) {
+        func center(_ half:Double,_ tall:Double=1) {crop=R(x:0.5-half,y:0.5-half*tall,width:2*half,height:2*half*tall)}
+        let tr=look.host ?? look.lane,k=Double(look.row%3),room=look.host==nil ? 1.0:1.14
+        // Thin lines and particles are drawn for a whole stage. On a key they
+        // need more light.
+        switch tr.instrument {
+        case 0:crop=R(x:0,y:0.24,width:0.52,height:0.52)
+        case 1:center(0.47);light=2
+        case 2:center(min(0.5,(0.17+0.12*k)*1.3*room*room));light=2
+        case 3:center(min(0.5,(0.17+0.12*k)*1.35*room*room));light=2
+        case 4:center(0.4);light=2.5;size=480
+        case 5:center(min(0.5,(0.17+0.12*k)*1.6*room*room));light=2
+        case 6:center(0.42*room)
+        case 7:crop=R(x:0,y:0.46,width:1,height:0.5)
+        case 8:crop=R(x:0,y:0.42,width:1,height:0.5)
+        case helixID:center(0.44*room,2.0/3)
+        case rosetteID,loomID:center(0.44*room)
+        case murmurID:center(0.48,2.0/3);light=3;size=480
+        case masqueID,passageID:center(0.42*room,2.0/3)
+        default:center(0.46)
+        }
+        if look.host != nil {
+            // Copies spread over the whole stage.
+            if [motionFX,tunnelFX,clonesFX].contains(look.lane.fx) {
+                center(0.5,look.lane.fx==clonesFX ? 1:crop.height/crop.width)
+                if light>1 {light=6;size=480}
+            }
+        }else if tr.instrument==rosetteID {
+            // A closed hat is a dot at the rim, a cowbell a small star.
+            if action==rosetteKeys[4] {crop=R(x:0.56,y:0,width:0.2,height:0.2)}
+            if action==rosetteKeys[11] {center(0.2)}
+        }
+        if large {crop=R(x:0,y:0,width:1,height:1);size=480}
+    }
+}
+
+// One clip on its way: what is played, and which moments to draw.
 struct KeyScene {
     private(set) var scene:Scene
-    let row:Int,event:Pitch
-    var from=4.0,press=0.15,hold=1.05,beats=2.0
-    var crop=R(x:0.04,y:0.04,width:0.92,height:0.92),light=1.0,size=240
-    init(_ look:KeyLook,_ action:Int) {
+    let row:Int,event:Pitch,frame:KeyFrame
+    let from=4.0,press=0.15,hold:Double,beats=2.0
+    init(_ look:KeyLook,_ action:Int,large:Bool=false) {
         var p=Project(name:"Key",tempo:120,bars:8).forEditing()
         p.version=5;p.looping=false
         for r in p.tracks.indices {p.tracks[r].mute=true;p.tracks[r].midi?.notes=[]}
@@ -81,9 +120,9 @@ struct KeyScene {
         put(lane,row)
         scene=Scene(p)
         event=Pitch(id:strikeID(1),pitch:action,start:0,duration:0.25,velocity:0.95)
-        frame(look,action)
-        // The night sky would only get brighter along with them.
-        if light>1 {scene.nightly=false;for i in scene.rest.indices {scene.rest[i].nightly=false}}
+        frame=KeyFrame(look,action,large:large);hold=look.lane.instrument<6 ? 1.6:1.05
+        // The night sky would only get brighter along with thin lines.
+        if frame.light>1 {scene.nightly=false;for i in scene.rest.indices {scene.rest[i].nightly=false}}
     }
     // What the host of an effect plays. Echo and Reverb need something that comes
     // and goes, the rest something that stays.
@@ -103,40 +142,6 @@ struct KeyScene {
         if host.drumPads || host.instrument==6 || host.instrument==7 {return hits(2.15,1,0.7,8)}
         return [Pitch(pitch:keys[0],start:0,duration:32,velocity:0.9)]
     }
-    private mutating func frame(_ look:KeyLook,_ action:Int) {
-        func center(_ half:Double,_ tall:Double=1) {crop=R(x:0.5-half,y:0.5-half*tall,width:2*half,height:2*half*tall)}
-        let tr=look.host ?? look.lane,k=Double(look.row%3),room=look.host==nil ? 1.0:1.14
-        // Thin lines and particles are drawn for a whole stage. On a key they
-        // need more light.
-        switch tr.instrument {
-        case 0:crop=R(x:0,y:0.24,width:0.52,height:0.52)
-        case 1:center(0.47);light=2
-        case 2:center(min(0.5,(0.17+0.12*k)*1.3*room*room));light=2
-        case 3:center(min(0.5,(0.17+0.12*k)*1.35*room*room));light=2
-        case 4:center(0.4);light=2.5;size=480
-        case 5:center(min(0.5,(0.17+0.12*k)*1.6*room*room));light=2
-        case 6:center(0.42*room)
-        case 7:crop=R(x:0,y:0.46,width:1,height:0.5)
-        case 8:crop=R(x:0,y:0.42,width:1,height:0.5)
-        case helixID:center(0.44*room,2.0/3)
-        case rosetteID,loomID:center(0.44*room)
-        case murmurID:center(0.48,2.0/3);light=3;size=480
-        case masqueID,passageID:center(0.42*room,2.0/3)
-        default:center(0.46)
-        }
-        if look.lane.instrument<6 {hold=1.6}
-        if look.host != nil {
-            // Copies spread over the whole stage.
-            if [motionFX,tunnelFX,clonesFX].contains(look.lane.fx) {
-                center(0.5,look.lane.fx==clonesFX ? 1:crop.height/crop.width)
-                if light>1 {light=6;size=480}
-            }
-        }else if tr.instrument==rosetteID {
-            // A closed hat is a dot at the rim, a cowbell a small star.
-            if action==rosetteKeys[4] {crop=R(x:0.56,y:0,width:0.2,height:0.2)}
-            if action==rosetteKeys[11] {center(0.2)}
-        }
-    }
     // The only place that draws a clip. It hands the scene the same live note as
     // a finger on the key would.
     func picture(_ take:Take,_ t:Double,_ out:MTLTexture) {
@@ -153,16 +158,15 @@ struct KeyScene {
         }
         s.picture(take,from+t,s.playing(ages,parts),out)
     }
-    var aspect:Double {crop.width/crop.height}
 }
 
 // All moments of a clip side by side, in memory the screen can show as it is.
+// `still` stands for the whole clip where nothing may move: well into the hold.
 final class KeySheet {
-    static let count=28,across=7,edge=2
+    static let count=28,across=7,down=(count+across-1)/across,edge=2,still=10
     let surface:IOSurface,wide:Int,tall:Int
     init?(wide:Int,tall:Int) {
-        let down=(Self.count+Self.across-1)/Self.across
-        let options:[CFString:Any]=[kIOSurfaceWidth:wide*Self.across,kIOSurfaceHeight:tall*down,kIOSurfaceBytesPerElement:4,kIOSurfacePixelFormat:kCVPixelFormatType_32BGRA]
+        let options:[CFString:Any]=[kIOSurfaceWidth:wide*Self.across,kIOSurfaceHeight:tall*Self.down,kIOSurfaceBytesPerElement:4,kIOSurfacePixelFormat:kCVPixelFormatType_32BGRA]
         guard let s=IOSurfaceCreate(options as CFDictionary) else{return nil}
         if let profile=rgbSpace.copyPropertyList() {IOSurfaceSetValue(s,kIOSurfaceColorSpace,profile)}
         surface=s;self.wide=wide;self.tall=tall
@@ -189,7 +193,7 @@ final class KeyPainter {
     private let paper:MTLTexture
     private(set) var done=0
     init?(_ scene:KeyScene,tall:Int=96) {
-        guard let gpu=Gpu.shared,let sheet=KeySheet(wide:Int((Double(tall)*scene.aspect/16).rounded())*16,tall:tall) else{return nil}
+        guard let gpu=Gpu.shared,let sheet=KeySheet(wide:Int((Double(tall)*scene.frame.aspect/16).rounded())*16,tall:tall) else{return nil}
         let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.bgra8Unorm,width:IOSurfaceGetWidth(sheet.surface),height:IOSurfaceGetHeight(sheet.surface),mipmapped:false)
         d.storageMode = .shared;d.usage=[.shaderRead,.shaderWrite]
         guard let paper=gpu.device.makeTexture(descriptor:d,iosurface:sheet.surface,plane:0) else{return nil}
@@ -200,13 +204,13 @@ final class KeyPainter {
     func paint(_ count:Int)->Bool {
         guard let gpu=Gpu.shared,let tile=Self.engine else{return false}
         return autoreleasepool {
-            let take=Take(gpu),end=min(KeySheet.count,done+count),n=scene.size,c=scene.crop
+            let take=Take(gpu),end=min(KeySheet.count,done+count),n=scene.frame.size,c=scene.frame.crop
             for i in done..<end {
                 let out=take.picture(n),r=sheet.place(i)
                 scene.picture(take,(Double(i)+0.5)*scene.beats/Double(KeySheet.count),out)
                 let looks=max(1,(c.height*Double(n)/r.height/1.5).rounded(.up))
                 take.compute(tile,[paper,out],[SIMD4(Float(r.minX),Float(r.minY),Float(r.width),Float(r.height)),
-                                               SIMD4(Float(c.minX),Float(c.minY),Float(c.width),Float(c.height)),SIMD4(Float(scene.light),Float(looks),0,0)],grid:(sheet.wide,sheet.tall))
+                                               SIMD4(Float(c.minX),Float(c.minY),Float(c.width),Float(c.height)),SIMD4(Float(scene.frame.light),Float(looks),0,0)],grid:(sheet.wide,sheet.tall))
                 take.done(out)
             }
             guard take.finish() else{return false}

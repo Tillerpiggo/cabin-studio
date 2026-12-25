@@ -16,7 +16,7 @@ struct EditSnapshot {
 class Editor:NSView {
     var p=Project.beat()
     var scene=Scene(.beat()) {didSet{duo.serial &+= 1}}
-    let duo=Duo()
+    let duo=Duo(),deck=KeyDeck()
     var audio=Audio(),midi=Midi()
     var selected=0,bar=0,all=true,playing=false,record=false,perform=false,automate=false
     var pos=0.0,live=[Double](repeating:-10,count:3),lastTick=0.0
@@ -112,8 +112,8 @@ class Editor:NSView {
             if tracksOnly {return top}
             if let y=stageSplit {return clamp(y,stageMin,stageLimit)}
             if docked {
-                let rows=Double(min(rowCount,6))*(height>=860 ? 37:28)
-                let room=height-129-audioHeight-(p.tracks[selected].visualFX ? 221:minimumRoll)-rows
+                let clips=p.tracks[selected].visualFX,rows=Double(min(rowCount,clips ? 4:6))*(height>=860 && !clips ? 37:28)
+                let room=height-129-audioHeight-(clips ? Self.clipDock:minimumRoll)-rows
                 return clamp(min(max(355,height*0.4),room),stageMin,stageLimit)
             }
             return max(410,height-min(490,max(285,height*0.41,Double(strips.count)*31+129+audioHeight)))
@@ -257,6 +257,7 @@ class Editor:NSView {
         tickGates()
         tickSolo()
         if display.pending {requestPreview()}
+        tickKeys()
         if until>0 && until<clock {until=0;repaint(.footer)}
         if clock>=meterTime {meterTime=clock+1.0/24;tickMeters()}
         lastTick=clock

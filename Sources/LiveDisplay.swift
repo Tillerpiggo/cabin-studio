@@ -72,6 +72,7 @@ extension Editor {
     }
     func installDisplay() {
         if let layer {display.attach(layer);duo.attach(layer,display.metal)}
+        deck.store.ready={[weak self] in self?.freshKeys()}
         let blank=bitmap(2).makeImage()!
         thumbs=Array(repeating:blank,count:instruments.count)
         let work={ () -> [CGImage] in
@@ -169,7 +170,7 @@ extension Editor {
         d.meters.isHidden=true
         d.image.isHidden=hidden || d.showMetal
         d.metal.isHidden=hidden || !d.showMetal
-        layoutSolo()
+        layoutSolo();restKeys()
         CATransaction.commit()
         updateCursors()
     }

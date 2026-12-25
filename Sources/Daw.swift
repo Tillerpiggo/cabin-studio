@@ -377,7 +377,8 @@ extension Editor {
     }
 
     // MARK: Velocity lane
-    var velocityHeight:Double {velocityLane && dockHeight>=280 ? 50:0}
+    // On a visual track the clips on the keys need the room first.
+    var velocityHeight:Double {velocityLane && dockHeight>=(p.tracks[selected].visualFX ? Self.clipDock+50:280) ? 50:0}
     func drawVelocities(_ grid:R) {
         let h=velocityHeight
         guard h>0,let m=p.tracks[selected].midi else{return}

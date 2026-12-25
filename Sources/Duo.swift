@@ -87,6 +87,7 @@ final class Duo {
         for k in costs.keys where k>n {costs[k]!*=0.996}
     }
     func forget() {costs=[:]}
+    var cost:Double {costs[size,default:0]}
     // What the layer shows right now, for the tests.
     var photo:CGImage? {showMetal ? shown?.photo:screen.contents.map{$0 as! CGImage}}
 }
@@ -225,6 +226,7 @@ extension Editor {
     }
     // Every finished frame ends here, inside its transaction.
     func followFinal(_ copy:CAMetalDrawable?,_ image:CGImage?) {
+        defer{paintKeys(true)}
         guard soloVisible,solo.subject.same else{duo.pending=true;requestSolo();return}
         duo.pending=false
         if copy != nil || image != nil {showSolo(copy,image)}
@@ -272,6 +274,7 @@ extension Editor {
                 CATransaction.begin();CATransaction.setDisableActions(true)
                 self.showSolo(direct,image)
                 CATransaction.commit()
+                self.paintKeys(true)
             }
         }
     }

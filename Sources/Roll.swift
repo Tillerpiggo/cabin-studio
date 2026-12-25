@@ -122,20 +122,29 @@ extension Editor {
         low=clamp(low,0,128-pitchCount)
         let dy=area.height/Double(pitchCount)
         let grid=R(x:area.minX+42,y:area.minY,width:area.width-42,height:area.height)
-        let px=grid.width/4,begin=Double(bar*4)
+        let px=grid.width/4,begin=Double(bar*4),cast=castKeys(),picked=pickedPitches,tr=p.tracks[r]
+        var screens=[KeyScreens.Place]()
         for j in 0..<pitchCount {
             let pitch=low+j, y=area.maxY-Double(j+1)*dy, black=[1,3,6,8,10].contains(pitch%12)
             let row=R(x:area.minX,y:y,width:41,height:dy-0.6)
             let lit=held.contains{$0.lane==m.id && $0.event.pitch==pitch}
+            let tint=tr.visualFX ? helixColors[tr.effect(pitch)]:c,marked=picked.contains(pitch)
             box(row,lit ? c:black ? 0x31333f:0xabb1c3,1)
-            text(pitchName(pitch),row.midX,row.midY,min(10,dy-1),black && !lit ? white:ground,.medium,0.5,true)
+            if marked && !lit {box(row,tint,1,0.42)}
+            var middle=row.midX
+            if let cast,let action=keyAction(pitch),let r=keyScreen(R(x:row.minX-2,y:y,width:41,height:dy),18,cast.aspect) {
+                box(r,0x0a0c11,2);box(r,tint,2,0.16);middle=(r.maxX+row.maxX)/2
+                screens.append(.init(pitch:pitch,action:action,rect:r))
+                if printingFrame {printKey(action,r)}
+            }
+            text(pitchName(pitch),middle,row.midY,min(10,dy-1),black && !lit ? white:ground,.medium,0.5,true)
             box(R(x:grid.minX,y:y,width:grid.width,height:dy-0.6),black ? 0x15161e:0x20222c)
-            tap(row,"Play \(pitchName(pitch)) · Scroll over the grid for other pitches"){
-                let key=UUID().uuidString
-                self.press(r,pitch,0.9,key)
-                DispatchQueue.main.asyncAfter(deadline:.now()+0.32){self.release(key)}
+            if marked {markRow(R(x:grid.minX,y:y,width:grid.width,height:dy-0.6),tint)}
+            zone(row,"Play \(pitchName(pitch)) · Hold to keep it going · Scroll over the grid for other pitches"){pt,first in
+                self.strikeKey(first ? pitch:self.pianoKey(P(x:row.midX,y:pt.y))?.pitch ?? pitch,first,0.9)
             }
         }
+        showKeys(screens,in:R(x:area.minX,y:area.minY,width:41,height:area.height))
         for i in 0..<4 {box(R(x:grid.minX+px*Double(i),y:grid.minY,width:1,height:grid.height),soft,0,0.4)}
         for b in noteGrid.lines(begin,4,px) {
             box(R(x:grid.minX+(b-begin)*px,y:grid.minY,width:1,height:grid.height),soft,0,0.12)

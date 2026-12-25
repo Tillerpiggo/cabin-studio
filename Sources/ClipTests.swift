@@ -18,7 +18,7 @@ func clipSheets()throws {
         }
     }
     for (name,look,keys) in looks where only.isEmpty || only.contains(where:{name.lowercased().hasPrefix($0.lowercased())}) {
-        let columns=KeySheet.count/2,aspect=KeyScene(look,look.lane.action(keys[0])!).aspect,sizes=[72,48,33]
+        let columns=KeySheet.count/2,aspect=KeyFrame(look,look.lane.action(keys[0])!).aspect,sizes=[72,48,33]
         let wide=sizes.reduce(0){$0+columns*(Int(Double($1)*aspect)+3)+16}
         let c=CGContext(data:nil,width:wide,height:keys.count*75,bitsPerComponent:8,bytesPerRow:0,space:rgbSpace,bitmapInfo:flags)!
         c.setFillColor(rgb(0x30343c));c.fill(R(x:0,y:0,width:c.width,height:c.height))
