@@ -220,7 +220,7 @@ The set is calm until notes act on it:
  X    C♯     Spin       One full turn
  C    D      Twist      Winds up like a towel
  V    D♯     Melt       Loses its shape while you hold it
- B    E      Shatter    Its pieces fly out, and come back when you let go
+ B    E      Shatter    Its pieces fly out and fall, and come back when you let go
  N    F      Ring       Small copies go round it
  M    F♯     Crowd      Rows of copies stand up behind it
  ,    G      Trail      Copies fade into the distance
@@ -229,19 +229,56 @@ The set is calm until notes act on it:
  Q    A♯     Glass      Turns it to glass
  W    B      Glow       Its outline lights up
 
-Give every model a track of its own to show several side by side. Studio, Night
-and Neon change the set. A project remembers which model it shows, but not the
-model itself: to move a project to another Mac, import the model there again.
+Give every model a track of its own to show several side by side. A model whose
+Level is at 0 waits under the floor, and turning Level up lifts it on stage.
+Draw that as automation to bring pieces on and off, as the demo does. Studio,
+Night and Neon change the set. A project remembers which model it shows, but not
+the model itself: to move a project to another Mac, import the model there
+again.
 
 WAKE A GARDEN    /    GLADE
 
 Choose File → Load Glade, or File → Add Glade Visual Track. Every pad wakes one
 part of a garden at night: lantern plants, ferns, mushrooms, a lotus, reeds, a
-jellyfish, a manta ray, fireflies, rain, a planet, an aurora and bubbles. A
+jellyfish, a manta ray, fireflies, rain, an eclipse, an aurora and bubbles. A
 sleeping plant is a dark shape. A note lights it, light runs along its stem, and
-it goes back to sleep when the note ends. Midnight, Ember and Abyss change the
-place. Bloom sets how far things open, Glow how bright they are, Breeze how much
-they sway, and Distance where the camera stands.
+it goes back to sleep when the note ends. The camera leans over to whoever
+plays. Midnight, Ember and Abyss change the place. Bloom sets how far things
+open, Glow how bright they are, Breeze how much they sway, and Distance where
+the camera stands.
+
+THROW LIGHT FROM MIRROR TO MIRROR    /    HELIOGRAPH
+
+Choose File → Load Heliograph, or File → Add Heliograph Visual Track. A dark
+hall is full of haze, pearls, mirrors and projectors. Beam, Path, Fan, Cage,
+Flip and Chase send out light, and in Path and Flip it bounces from mirror to
+mirror. Wave, Sphere, Helix, Vault and Scatter move the pearls. They are in
+their shape exactly on a written note. Bloom splits white light into all colors,
+so save it for the big moment. Polar, Sodium and Duel change the light. Reach
+sets how far pearls fly, Light how bright they shine, Drift how fast everything
+moves by itself, and Haze how thick the air is.
+
+RACE A ROAD OF LIGHT    /    CARAPACE
+
+Choose File → Load Carapace, or File → Add Carapace Visual Track. A chrome
+beetle races down a road, and written notes come towards it: barriers it breaks,
+bends that throw sparks, hoops it flies through, ground that is missing. Each
+arrives exactly on its note. Pads you play yourself answer at once. Abyss,
+Furnace and Ice Dawn are three worlds, and Shift opens another one in the middle
+of the song. Impact sets how hard the beetle lands and leans, Glow how much
+light there is, Speed how fast the road comes, and Distance how far behind the
+beetle you fly.
+
+PLAY A MACHINE OF BRASS    /    CONTRAPTION
+
+Choose File → Load Contraption, or File → Add Contraption Visual Track. A horn
+throws steel balls at drums, cymbals, bars, a bell, a gong, strings and
+whistles. It throws ahead of every written note, so that the ball lands exactly
+on it. Pads you play yourself strike at once. Hold Whistles and steam carries a
+ball for as long as you like. Workshop, Midnight show and Rose dream change the
+light. Force sets how hard balls hit and how far they bounce, Light how bright
+everything is, Clockwork how fast the machine runs while nothing plays, and
+Distance where you stand.
 
 FLY AN ENDLESS TUNNEL    /    PASSAGE
 
