@@ -245,7 +245,7 @@ def smear(n, along, across, seed):
 
 def brushed(m, name, rough, cloud=0.05, deep=0.055, n=128):
     """Fine lines from a brush, and a roughness that is never even."""
-    line = 0.75 * smear(n, 40, 0.55, 1) + 0.45 * smear(n, 18, 1.4, 2)
+    line = 0.90 * smear(n, 44, 0.5, 1) + 0.15 * smear(n, 30, 1.6, 2)
     way = np.stack([0.02 * smear(n, 6, 6, 3), deep * line, np.ones((n, n))], -1)
     way = way / np.linalg.norm(way, axis=-1, keepdims=True)
     tree, b = m.node_tree, m.node_tree.nodes["Principled BSDF"]
@@ -509,7 +509,7 @@ def ctskin():
         k = (np.exp(-((u - 0.80) / 0.010) ** 2) + np.exp(-((u - 0.765) / 0.005) ** 2))[..., None]
         c = mix(c, W(0x8a4a16), np.clip(k, 0, 1) * 0.85)
         return c[..., 0], c[..., 1], c[..., 2]
-    glow = lambda u, v: (0.20 + 0.80 * np.exp(-(u / 0.62) ** 2)) * (1 - 0.55 * smooth(0.86, 1.0, u)) * (1 - 0.35 * np.exp(-((u - 0.80) / 0.012) ** 2))
+    glow = lambda u, v: (0.16 + 0.84 * np.exp(-(u / 0.50) ** 2)) * (1 - 0.55 * smooth(0.86, 1.0, u)) * (1 - 0.35 * np.exp(-((u - 0.80) / 0.012) ** 2))
     base = sheet(f(0), 30, 72, 0, wrap_v=True, color=tone, glow=glow, thin=1.0)
     ob = made("Drum Skin", base, [paint("Skin", rough=0.52, coat=0.12, skin=0xc88040, thin=0.45, glow=0xffffff, strength=0.0, played=1)], None, False)
     move(ob, [sheet(f(x), 30, 72, 0, wrap_v=True).points for x in (0, 1, -1)], 1)
@@ -1143,14 +1143,14 @@ def ctbulb():
     """A small lamp with a filament in a brass socket. It looks towards us."""
     v = np.linspace(0, 1, 16)
     glass = np.stack([0.0275 * np.sin(np.clip(v * 0.90 + 0.10, 0, 1) ** 0.8 * math.pi) ** 0.8 + 0.0003, 0.064 * (1 - v) + 0.004], 1)
-    parts = [lathe(glass, 24, 1, color=W(0xfff4e0), glow=0.35, thin=1.0)]
+    parts = [lathe(glass, 24, 1, color=W(0x6a5a48), glow=0.35, thin=1.0)]
     a = np.linspace(0, 1, 40)
     wire = np.stack([0.0085 * np.cos(a * TAU * 3), 0.0085 * np.sin(a * TAU * 3), 0.022 + 0.026 * a], 1)
     parts.append(tube(wire, 0.0017, 5, material=2, color=1, glow=1))
     parts.append(turned([(0, -0.012), (0.017, -0.012), (0.019, 0.0), (0.0155, 0.010), (0, 0.012)], 18, 0, GOLD, 0.002, 1))
     c = join(parts).turn(math.pi / 2, "x")
-    made("Filament Lamp", c, [paint("Polished brass", closed=True, metal=1, rough=0.12), paint("Lamp glass", rough=0.06, glass=True, alpha=0.55, glow=0xffffff, strength=0.0, played=1),
-                              paint("Filament", closed=True, rough=0.5, glow=0xffa040, strength=0.7, played=0.88)], None, False)
+    made("Filament Lamp", c, [paint("Polished brass", closed=True, metal=1, rough=0.12), paint("Lamp glass", rough=0.06, glass=True, alpha=0.32, glow=0xffffff, strength=0.0, played=1),
+                              paint("Filament", closed=True, rough=0.5, glow=0xff8a2a, strength=1.6, played=0.95)], None, False)
     return {"title": "Filament Lamp"}
 
 

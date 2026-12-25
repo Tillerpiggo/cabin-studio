@@ -37,8 +37,8 @@ private let wheels:[(name:String,at:V3,teeth:Float,from:Int,way:Float)]=[("ctwhe
 
 private struct Mood {let pads:[V3],bulb,night:V3,metal,wood:V4}
 private let moods=[
-    Mood(pads:[0xff6a34,0xffb45c,0xffdc94,0xff8a4a,0xffa63a,0xffbb4e,0xffd069,0xffefc4,0x1ff0d6,0xff8a86,0xffe6c8,0xffb050].map{light($0)},bulb:light(0xffa044),night:light(0x2f62ff),metal:V4(1,1,1,1),wood:V4(1,1,1,1)),
-    Mood(pads:[0x8fbcff,0xdfeaff,0xffe9bc,0x7fa8ff,0xffd48a,0xffe0a6,0xffecc8,0xeaf3ff,0xff1c38,0xb0c8ff,0xd8e6ff,0xffcf8a].map{light($0)},bulb:light(0xffc27a),night:light(0x9fc2ff),metal:V4(0.96,1.0,1.10,1),wood:V4(0.8,0.8,1.0,1)),
+    Mood(pads:[0xff8a30,0xffb45c,0xffdc94,0xff9a44,0xffa63a,0xffbb4e,0xffd069,0xffefc4,0x1ff0d6,0xff8a70,0xffe6c8,0xffb050].map{light($0)},bulb:light(0xffa044),night:light(0x2f62ff),metal:V4(1,1,1,1),wood:V4(1,1,1,1)),
+    Mood(pads:[0xffd8b0,0xf2f4ff,0xffe9bc,0xffd8b0,0xffd48a,0xffe0a6,0xffecc8,0xf2f4ff,0x2a6cff,0xe6ecff,0xe8eeff,0xffcf8a].map{light($0)},bulb:light(0xffc27a),night:light(0x9fc2ff),metal:V4(0.96,1.0,1.10,1),wood:V4(0.8,0.8,1.0,1)),
     Mood(pads:[0xff5c8a,0xffa3b4,0xffd0c4,0xff7fb0,0xff9a86,0xffb39a,0xffcab4,0xfff0ea,0x5affc4,0xd58cff,0xffd6f0,0xffa0b8].map{light($0)},bulb:light(0xffa58c),night:light(0xff7eb0),metal:V4(1.08,0.88,1.75,1),wood:V4(1.1,0.8,1.3,1))]
 
 // One ball: from the horn to its target in one arc, and off the stage in more.
@@ -112,7 +112,7 @@ extension Diorama {
             card(V3(-0.55,0.70,0.60),0.45,0.34,light(H("card",0xffecd4),K("c0",3.0)))
             card(V3(-1,0.05,0.25),0.20,0.95,light(H("card",0xffecd4),K("c1",1.8)),0.10)
             card(V3(0.95,0.10,-0.35),0.16,0.95,light(0x6f9cff,K("c2",2.2)),0.08)
-            card(V3(0.05,0.87,-0.49),0.75,0.26,light(H("card",0xffecd4),K("c3",1.5)),0.20,up:V3(0,0.49,0.87))
+            card(V3(K("bx",-0.35),0.87,-0.49),0.42,0.24,light(H("card",0xffecd4),K("c3",1.9)),K("bs",0.32),up:V3(0,0.49,0.87))
             card(V3(K("sx",-0.34),-0.05,1),0.13,0.62,light(H("card",0xffecd4),K("c5",2.4)),0.12)
             card(V3(0.48,0,1),0.10,0.62,light(0x9cb8ff,K("c6",1.0)),0.12)
             card(V3(0.35,0.0,1),0.75,0.55,light(0xffb070,K("c4",0.25)),0.5)
@@ -122,6 +122,11 @@ extension Diorama {
                 let b:Float=0.9+0.1*sin(c.turn(8,Double(i)*0.3))
                 s.add("ctlamp",[Prop(at:p+V3(0.03*sin(c.turn(32,Double(i)*0.21)),0,0),glow:V4(m.bulb*0.5*b,b))],shadow:false)
                 s.spark(p,0.34,m.bulb*K("halo",0.10)*b);lamp(p,3.4,m.bulb*K("bulbs",1.6)*b)
+            }
+            s.add("ctlamp",[Prop(at:V3(K("lx",-1.22),K("ly",3.12),K("lz",3.2))+V3(0.02*sin(c.turn(16)),0,0),glow:V4(m.bulb*0.5,0.9))],shadow:false)
+            s.spark(V3(K("lx",-1.22),K("ly",3.12),K("lz",3.2)),0.20,m.bulb*K("near",0.12))
+            for (x,far) in [(Float(-2.9),Float(-6.2)),(0,-7.0),(2.9,-6.2)] {
+                for i in 0..<2 {let y=2.0+1.3*Float(i);s.beam(V3(x,y+0.6,far),V3(x*0.72-1.5,y-2.6,far+4.6),0.42,0.75,light(0x5f8ce8,K("shaft",0.030)),fade:1.1)}
             }
         case 1:
             s.middle=V3(0,K("my",1.4),-0.4);s.reach=3.2;s.key=simd_normalize(V3(K("kx",0.42),K("ky",0.24),K("kz",0.88)));s.sun=light(0xe6eeff,K("sun",4.2));s.softness=0.05;s.pool=K("pool",2.75);s.poolSoft=K("poolSoft",0.05);s.exposure=K("exp",1.05)
@@ -235,9 +240,10 @@ extension Diorama {
             if t>=0,t<1.2 {
                 let q=m.pads[n.pad]*n.v*shine
                 s.spark(path.to,0.13,q*1.6*exp(-t*9))
-                for i in 0..<12 {
-                    let a=Float(i)*2.39996+chance(n,3)*3,h=0.35+0.65*Played.luck(Double(i),n.pad),p=path.to+V3(cos(a)*t*0.9*h,(0.55+0.9*h)*t-1.6*t*t,sin(a)*t*0.9*h)
-                    s.spark(p,0.008,q*3.2*exp(-t*3.6))
+                for i in 0..<(n.pad==10 ? 0:12) {
+                    let a=Float(i)*2.39996+chance(n,3)*3,h=0.35+0.65*Played.luck(Double(i),n.pad)
+                    func bit(_ t:Float)->V3 {path.to+V3(cos(a)*t*1.1*h,(0.6+1.1*h)*t-2*t*t,sin(a)*t*1.1*h)}
+                    s.beam(bit(t),bit(max(0,t-0.05)),0.005,0.002,q*7*exp(-t*3.4))
                 }
             }
         }
@@ -256,8 +262,8 @@ extension Diorama {
             let blow=swing(c.of(i),4.5,17),q=d.turn
             s.add(d.name,[upright(d.base-V3(0,0.012*blow,0),d.yaw,m.metal)])
             var p=Prop(at:d.top-V3(0,0.012*blow,0),size:d.wide,turn:q*spin(Float(i)*2.2));p.move.x=blow>=0 ? blow/3:1+blow/3
-            p.glow=V4(m.pads[i]*1.5*on[i],0);p.run=V4(9,0.1,0,0);s.add("ctskin",[p])
-            lamp(d.top+d.way*0.28,2.2,m.pads[i]*0.9*on[i]*(d.wide*2+0.2),0.12)
+            p.glow=V4(m.pads[i]*K("skin",1.5)*on[i],0);p.run=V4(9,0.1,0,0);s.add("ctskin",[p])
+            lamp(d.top+d.way*0.45+V3(0,0,0.1),2.4,m.pads[i]*K("dl",0.45)*on[i]*(d.wide*2+0.2),0.2)
         }
         // Cymbals rock on their pins.
         let both=c.of(2)
@@ -275,15 +281,15 @@ extension Diorama {
         s.add("ctbar",bars.enumerated().map{i,b in
             let notes=c.of(4+i),blow=swing(notes,3.6,19),q=spin(b.turn)*spin(0.4189,V3(1,0,0)),glow=on[4+i]*(1+0.18*sin(Float(notes.last?.age ?? 0)*31))
             let at=V3(1.27*sin(b.turn),deck+0.352,1.27*cos(b.turn))-q.act(V3(0,0.05*blow,0))
-            var p=Prop(at:at,sizes:V3(1,1,b.size),turn:q*spin(0.05*blow,V3(1,0,0)),tint:m.metal,glow:V4(m.pads[4+i]*1.5*glow,0))
+            var p=Prop(at:at,sizes:V3(1,1,b.size),turn:q*spin(0.05*blow,V3(1,0,0)),tint:m.metal*V4(0.8,0.8,0.8,1),glow:V4(m.pads[4+i]*K("bar",2.6)*glow,0))
             p.run=V4(0.12+Float(notes.last?.age ?? 0)*3.2,0.14,1.0*exp(-Float(notes.last?.age ?? 9)*3),0)
-            lamp(at+V3(0,0.30,0.10),1.8,m.pads[4+i]*0.55*glow)
+            lamp(at+V3(0,0.30,0.10),2.0,m.pads[4+i]*0.8*glow)
             return p
         })
         // The bell swings.
         let toll=swing(c.of(7),0.9,6.5)
-        s.add("ctbell",[Prop(at:bellAt,turn:spin(0.42*toll,simd_normalize(V3(-0.65,0,-0.70)))*spin(0.4,V3(0,1,0)),tint:m.metal,glow:V4(m.pads[7]*3*on[7],0.25))])
-        lamp(bellAt+V3(-0.10,-0.30,0.34),2.2,m.pads[7]*0.9*on[7])
+        s.add("ctbell",[Prop(at:bellAt,turn:spin(0.42*toll,simd_normalize(V3(-0.65,0,-0.70)))*spin(0.4,V3(0,1,0)),tint:m.metal,glow:V4(m.pads[7]*4.5*on[7],0.25))])
+        lamp(bellAt+V3(-0.12,-0.34,0.36),2.6,m.pads[7]*1.6*on[7])
         // The gong is the only one in this color.
         let sway=swing(c.of(8),0.65,4.6),hang=gongAt+V3(0,0.745,0),back=spin(0.24*sway,V3(1,0,0))
         do {
@@ -298,7 +304,7 @@ extension Diorama {
             let list=c.of(9).filter{$0.age>=late},pace=21+2.3*Float(i)
             var bend:Float=0;for n in list {let t=Float(n.age-late);bend+=n.v*force*exp(-t*1.1)*cos(t*pace)}
             bend=clamp(bend,-1,1)*(i%2==0 ? 1:-1)
-            var p=Prop(at:lyre+q.act(a),sizes:V3(1,simd_length(b-a),1),turn:q*simd_quatf(from:V3(0,1,0),to:simd_normalize(b-a)),tint:V4(0.55,0.5,0.45,1),glow:V4(m.pads[9]*3.2*lit(list,0.6,0.8),0))
+            var p=Prop(at:lyre+q.act(a),sizes:V3(1,simd_length(b-a),1),turn:q*simd_quatf(from:V3(0,1,0),to:simd_normalize(b-a)),tint:V4(0.55,0.5,0.45,1),glow:V4(m.pads[9]*2.4*lit(list,0.6,0.8),0))
             p.move.x=bend>=0 ? bend/3:1+bend/3
             return p
         })
@@ -307,7 +313,7 @@ extension Diorama {
         for (i,name) in ["ctpipe3","ctpipe2","ctpipe1"].enumerated() {
             s.add(name,(i==2 ? [2]:[i,4-i]).map{k in
                 let p=chest+spin(-0.28).act(V3(pipes[k],0.40+0.02*swing(c.of(10),5,22)*(k==2 ? 1:0.5),0))
-                return Prop(at:p,turn:spin(-0.28),tint:m.metal,glow:V4(m.pads[10]*2.4*on[10],0))
+                return Prop(at:p,turn:spin(-0.28),tint:m.metal,glow:V4(m.pads[10]*3*on[10],0))
             })
         }
         for n in c.of(10) {
@@ -318,12 +324,12 @@ extension Diorama {
                     if t<0 || Double(born)>max(0.25,n.long) {continue}
                     let l=Played.luck(Double(i)*1.31+Double(k)*7.7),h=Played.luck(Double(i)*2.17+Double(k)*3.3,1)
                     let rise=0.62*(1-exp(-t*2.2))*(0.8+0.5*l)+0.10*t,side=(l-0.5)*0.45*t+0.05*sin(t*3+h*6),wide=0.035+0.15*(1-exp(-t*1.2))
-                    let thick=n.v*shine*smooth(0,0.05,t)*exp(-t*1.5)*(k==2 ? 0.16:0.10)
+                    let thick=n.v*shine*smooth(0,0.05,t)*exp(-t*1.3)*(k==2 ? 0.42:0.26)
                     s.spark(top+V3(side,rise,(h-0.5)*0.35*t),wide,m.pads[10]*thick)
                 }
             }
         }
-        lamp(chest+V3(0,1.95,0.35),2.6,m.pads[10]*0.8*on[10])
+        lamp(chest+V3(0,1.95,0.35),2.8,m.pads[10]*1.3*on[10])
         // The funnel, and the lamps around the stage, which light one after another.
         s.add("ctfunnel",[Prop(at:funnel,turn:dish,tint:m.metal,glow:V4(m.pads[11]*1.6*on[11],0))])
         var ring=[Float](repeating:0,count:40)
