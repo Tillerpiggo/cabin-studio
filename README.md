@@ -238,6 +238,19 @@ renders a window of frames at once. Session.swift
 decodes long audio in overlapping sections and opens the audio device and MIDI
 away from the main thread, so the window never waits for them.
 
+The editor stays quick on large projects, because an edit costs what it
+changes. EditIndex.swift follows the document and works out again only the
+lanes whose notes are new: their regions, their rows, their part of the score
+and the notes sent to the mixer. It knows an untouched lane by its array, which
+is still the same one in memory, so do not map or sort lanes that stay as they
+are. Paint.swift runs the drawing code of a pane once to make a list of steps,
+and puts only the tiles that differ into pixels, on several cores. Brush.cpp
+lays down the colors, because Core Graphics mixes them up as soon as two
+threads fill at once. Drawing that is not a step still works but is slower.
+ProjectFile.swift and NoteFile.cpp read and write the notes of a .cabin file
+on all cores. Foundation does the rest of the file, and all of it when they
+find anything unusual.
+
 Movies are encoded on two hardware encoders where the Mac has them. Movie.swift
 cuts the song into runs of about two seconds that each begin on a key frame,
 deals them to the encoders in turn and writes the packets in order, without
@@ -257,7 +270,16 @@ frames` times drawing without encoding.
 
 `--bench [--only load,render,edit,export] [--project "Helix"]` prints timings,
 `--bench --dump DIR` writes raw frames for comparing builds, and `--trace`
-prints the stages of a launch.
+prints the stages of a launch. `--trace --pauses` lists every time the main
+thread stood still in the first two seconds.
+
+`--bench --only studio --giant` times what a person waits for in the editor,
+from opening and dragging to undo and saving, with 67 tracks and 49,000 notes.
+`--huge` has 147 tracks and 201,000 notes, and `--dense` puts 200,000 notes on
+a few tracks. `--edit-check [files]` compares the kept lanes, scenes, sound and
+files with ones made from scratch, over random edits. `--paint-check` compares
+painted panes with Core Graphics, pixel by pixel, and with `--pictures` it
+writes the painted windows to build/Painted-*.png instead.
 
 ## Loop area and excerpts
 

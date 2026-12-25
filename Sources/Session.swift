@@ -77,7 +77,7 @@ struct Project: Codable, Equatable {
                 if g.solo {solo=true}
             }
         }
-        return solo || !(tracks.contains{$0.solo} || groups.contains{$0.solo})
+        return solo || !soloed
     }
     static func beat(_ index:Int=0)->Project {
         var p=Project()
@@ -159,11 +159,12 @@ struct Scene {
     // `bare` pictures stand on black. `nightly` is false when Rush leaves its
     // night sky out.
     var bare=false,nightly=true
-    init(_ input:Project,_ clip:Clip?=nil) {
+    // The editor passes its index, which has most of this from the last edit.
+    init(_ input:Project,_ clip:Clip?=nil,_ index:EditIndex?=nil) {
         var p=input
         for r in p.tracks.indices {
             if let m=p.tracks[r].midi,m.regions?.contains(where:{$0.repeats})==true {
-                p.tracks[r].midi?.notes=m.performedNotes()
+                p.tracks[r].midi?.notes=index?.played(r,m) ?? m.performedNotes()
                 p.tracks[r].midi?.regions=nil
             }
         }
@@ -171,6 +172,11 @@ struct Scene {
         if let clip,p.tracks.contains(where:{$0.instrument==8 && $0.bassSource==2}) {
             spectrum=clip.analysis.spectrum(clip)
         }
+        (events,notes)=index?.drumRows(p){Scene.drums(p)} ?? Scene.drums(p)
+    }
+    // The kit's hits for the mixer and the crossings the first three lanes draw.
+    static func drums(_ p:Project)->([[E]],[Note]) {
+        var events=[[E]](),notes=[Note]()
         for (r,tr) in p.tracks.prefix(3).enumerated() {
             var row=[E]()
             let strikes=tr.drumNotes(r)
@@ -201,6 +207,7 @@ struct Scene {
             events.append(row)
         }
         notes.sort{$0.t<$1.t}
+        return (events,notes)
     }
     func nearby(_ r:Int,_ time:Double)->[E] {
         let t=Float(time), n=Float(project.length), row=events[r]
@@ -323,6 +330,14 @@ final class Audio {
         }
     }
     func wait(){opener.sync{}}
+    // The first question to the sound hardware takes a third of a second, and
+    // macOS asks one on the main thread as soon as the window is up. Asking
+    // before AppKit starts means that nobody has to wait for the answer.
+    static func wake() {
+        var at=AudioObjectPropertyAddress(mSelector:kAudioHardwarePropertyDefaultOutputDevice,mScope:kAudioObjectPropertyScopeGlobal,mElement:kAudioObjectPropertyElementMain)
+        var id=AudioDeviceID(0),size=UInt32(MemoryLayout<AudioDeviceID>.size)
+        AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject),&at,0,nil,&size,&id)
+    }
     private var node:AVAudioSourceNode?
     private func start() throws {
         if node != nil {try engine.start();return}

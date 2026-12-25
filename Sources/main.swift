@@ -209,6 +209,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         trace("project loaded")
         if tracing {window.order(.below,relativeTo:0)}else{window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)}
         trace("window ordered in")
+        if tracing && args.contains("--pauses") {tracePauses()}
         DispatchQueue.main.async{trace("event loop responsive")}
         if tracing && args.contains("--play") {
             // Press play before the output opens. The playhead must start by itself.
@@ -269,6 +270,12 @@ if CommandLine.arguments.contains("--clone-check"){
 if CommandLine.arguments.contains("--mute-check"){
     do {try muteChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
 }
+if CommandLine.arguments.contains("--edit-check"){
+    do {try editChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
+}
+if CommandLine.arguments.contains("--paint-check"){
+    do {try paintChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
+}
 if CommandLine.arguments.contains("--clone-sheets"){
     do {try cloneSheets();exit(0)}catch{print(error);exit(1)}
 }
@@ -326,6 +333,7 @@ trace("main")
 // Shader compilation dominates the first launch. Start it before AppKit.
 if !CommandLine.arguments.contains("--screens") {
     DispatchQueue.global(qos:.userInitiated).async{_=Helix.engine}
+    DispatchQueue.global(qos:.userInitiated).async{Audio.wake()}
     DispatchQueue.global(qos:.userInitiated).async{_=Galaxy.sky}
 }
 // After a crash macOS asks whether to open the windows again. A check has nobody

@@ -190,29 +190,6 @@ final class Cast {
         }
     }
 }
-extension Project {
-    // `enabled` for every track at once.
-    func heard()->[Bool] {
-        let stacks=Dictionary(groups.map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
-        let solos=tracks.contains{$0.solo} || groups.contains{$0.solo}
-        func sounds(_ r:Int)->Bool {
-            if tracks[r].mute {return false}
-            var solo=tracks[r].solo,next=tracks[r].parent
-            for _ in 0...stacks.count {
-                guard let id=next,let g=stacks[id] else{break}
-                if g.mute {return false}
-                if g.solo {solo=true}
-                next=g.parent
-            }
-            return solo || !solos
-        }
-        var out=tracks.indices.map{tracks[$0].fx==nil && sounds($0)}
-        guard tracks.contains(where:{$0.isFX}) else{return out}
-        let hosts=Dictionary(tracks.indices.compactMap{i in tracks[i].midi.map{($0.id,i)}},uniquingKeysWith:{a,_ in a})
-        for r in tracks.indices where tracks[r].isFX && !tracks[r].mute {out[r]=tracks[r].host.flatMap{hosts[$0]}.map{out[$0]} ?? false}
-        return out
-    }
-}
 extension Scene {
     // Beats until the song comes round again, if it does.
     var lap:Double? {project.looping ? project.length:nil}

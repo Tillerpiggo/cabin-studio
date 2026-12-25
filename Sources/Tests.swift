@@ -1447,7 +1447,10 @@ func typingTests(_ e:Editor)throws {
     mouse(.leftMouseUp,4);precondition(e.held.isEmpty)
     e.typingPanel!.setContentSize(NSSize(width:816,height:248))
     key(15,"r");key(0,"a");key(2,"d");key(5,"g")
-    Thread.sleep(forTimeInterval:0.12)
+    // The beat stands still until the sound device asks for samples, which
+    // takes a moment while the Mac is busy.
+    let began=positionOf(e.audio.mixer)
+    for _ in 0..<100 where positionOf(e.audio.mixer)<began+0.2 {Thread.sleep(forTimeInterval:0.03)}
     up(0,"a");up(2,"d");up(5,"g");e.stop()
     let notes=e.p.tracks[3].midi!.notes
     precondition(notes.map{$0.pitch}.sorted()==[60,64,67] && notes.allSatisfy{$0.duration>0.04})

@@ -13,7 +13,7 @@ struct Zone {
 struct EditSnapshot {
     var project:Project,lane:Int,notes:Set<UUID>,regions:Set<RegionKey>,noteFocus:Bool
 }
-class Editor:NSView {
+final class Editor:NSView {
     var p=Project.beat(),scene=Scene(.beat())
     var audio=Audio(),midi=Midi()
     var selected=0,bar=0,all=true,playing=false,record=false,perform=false,automate=false
@@ -88,7 +88,7 @@ class Editor:NSView {
     var thumbCache=[ThumbKey:CGImage]()
     var paintPane:Pane?,hoverPane=Pane.top,hoverRects=[[R]](repeating:[],count:4),drawnHint:String?
     var knobDrag=false,drawnKit=false
-    let display=LiveDisplay()
+    let display=LiveDisplay(),index=EditIndex()
     var previewRevision=0,printingFrame=false
     var pianoZones=0,dividerZones=0
     var hudTime=0.0,meterTime=0.0
@@ -147,7 +147,7 @@ class Editor:NSView {
         }
         selected=next
         for r in p.tracks.indices {
-            guard var m=p.tracks[r].midi,let clips=m.regions else{continue}
+            guard !index.knows(p,r),var m=p.tracks[r].midi,let clips=m.regions else{continue}
             var changed=false
             for c in clips where c.repeats {
                 for i in m.notes.indices where m.notes[i].start>=c.sourceEnd && m.notes[i].start<c.end {
@@ -156,16 +156,16 @@ class Editor:NSView {
             }
             if changed {p.tracks[r].midi=m}
         }
-        if p.tracks.contains(where:{$0.midi?.regions != nil}) {p.version=max(p.version,4)}
+        if p.hasRegions {p.version=max(p.version,4)}
         if p.usesFX {p.version=5}
         p.trimLoopArea()
         rebuildRegions()
-        if !selection.isEmpty {selection.formIntersection(p.tracks[selected].midi?.notes.map{$0.id} ?? [])}
+        if !selection.isEmpty,let rest=index.left(of:selection,in:selected) {selection=rest}
         rebuildStrips()
         trackCache=nil;overviewCache=nil
         constrainWindow()
-        scene=Scene(p,audio.clip)
-        scene.configure(audio.mixer,Set(held.map{$0.event.id}))
+        scene=Scene(p,audio.clip,index)
+        index.send(scene,audio.mixer,held)
         for h in held {
             if let r=p.tracks.firstIndex(where:{$0.midi?.id==h.lane}),p.enabled(r),p.tracks[r].patch>=0 {continue}
             keyBass(audio.mixer,bassToken(h.event.id),0,0,0,0)
@@ -411,7 +411,7 @@ class Editor:NSView {
         }
         guard let url=dest else{return false}
         do {
-            try JSONEncoder().encode(p).write(to:url,options:.atomic)
+            try p.write(url)
             saved=p;file=url;Library.remember(url);remember(url);sync();message("Saved \(url.lastPathComponent)");return true
         }catch{errorPanel(error);return false}
     }
@@ -423,7 +423,7 @@ class Editor:NSView {
     func load(_ url:URL){
         do {
             switch url.pathExtension.lowercased() {
-            case "cabin","json":replace(try JSONDecoder().decode(Project.self,from:Data(contentsOf:url)),url);if file==url {remember(url)}
+            case "cabin","json":replace(try Project.read(url),url);if file==url {remember(url)}
             case "mid","midi":try insert(readMIDI(url))
             case let kind where Importer.kinds.contains(kind):importModel(url)
             default:

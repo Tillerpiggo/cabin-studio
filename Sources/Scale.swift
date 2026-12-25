@@ -25,7 +25,7 @@ extension Project {
             }
             var t=Track(name:instruments[i]+" \(k+1)",color:k%tones.count,instrument:i,volume:0.6,midi:Part(notes:list.sorted{$0.start<$1.start},sound:pads ? -1:nil))
             if k%3==0 {t.envelope=Dictionary(uniqueKeysWithValues:(0..<64).map{($0*bars*16/64,0.4+Double(roll(120))/100)})}
-            if k%4==0 {t.curves=["Width":Dictionary(uniqueKeysWithValues:(0..<64).map{($0*bars*16/64,0.5+Double(roll(100))/100)})]}
+            if k%4==0 {t.curves=["Weight":Dictionary(uniqueKeysWithValues:(0..<64).map{($0*bars*16/64,0.5+Double(roll(100))/100)})]}
             p.tracks.append(t)
         }
         for k in 0..<min(effects,count) {

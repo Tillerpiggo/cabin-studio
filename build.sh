@@ -7,14 +7,16 @@ export MACOSX_DEPLOYMENT_TARGET=14.0
 export CLANG_MODULE_CACHE_PATH="$PWD/build/Modules"
 app="build/Cabin Studio 2.17.app"
 mkdir -p "$app/Contents/"{MacOS,Resources}
-for name in Mixer Tempo Spectrum Lighten; do
+parts=(Mixer Tempo Spectrum Lighten Brush NoteFile)
+for name in "${parts[@]}"; do
   if [[ ! -f build/$name.o || Sources/$name.cpp -nt build/$name.o || Sources/Bridge.h -nt build/$name.o ]]; then
     clang++ -O3 -std=c++17 -c Sources/$name.cpp -o build/$name.o
   fi
 done
+objects=("${parts[@]/%/.o}")
 cp -RX Resources/* "$app/Contents/Resources/"
 cp -X Info.plist "$app/Contents/"
-swiftc -swift-version 5 -target "arm64-apple-macosx$MACOSX_DEPLOYMENT_TARGET" ${FLAGS:--O -whole-module-optimization} -import-objc-header Sources/Bridge.h Sources/*.swift build/{Mixer,Tempo,Spectrum,Lighten}.o -lc++ -o "$app/Contents/MacOS/CabinStudio"
+swiftc -swift-version 5 -target "arm64-apple-macosx$MACOSX_DEPLOYMENT_TARGET" ${FLAGS:--O -whole-module-optimization} -import-objc-header Sources/Bridge.h Sources/*.swift "${objects[@]/#/build/}" -lc++ -o "$app/Contents/MacOS/CabinStudio"
 xattr -cr "$app"
 codesign --force --sign - "$app"
 echo "Built $PWD/$app"

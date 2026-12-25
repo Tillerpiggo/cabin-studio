@@ -56,18 +56,25 @@ extension Track {
     }
 }
 // A header panel. Only the corners at the edge of a stack are rounded.
-private func slab(_ r:R,_ topLeft:Double,_ right:(Double,Double),_ bottomLeft:Double)->CGPath {
-    let path=CGMutablePath(),limit=min(r.width,r.height)/2
-    path.move(to:P(x:r.minX,y:r.midY))
-    for (corner,next,radius) in [
-        (P(x:r.minX,y:r.minY),P(x:r.maxX,y:r.minY),topLeft),
-        (P(x:r.maxX,y:r.minY),P(x:r.maxX,y:r.maxY),right.0),
-        (P(x:r.maxX,y:r.maxY),P(x:r.minX,y:r.maxY),right.1),
-        (P(x:r.minX,y:r.maxY),P(x:r.minX,y:r.midY),bottomLeft)] {
-        path.addArc(tangent1End:corner,tangent2End:next,radius:min(radius,limit))
+struct Slab {
+    var r:R,topLeft:Double,right:(top:Double,bottom:Double),bottomLeft:Double
+    var path:CGPath {
+        let path=CGMutablePath(),limit=min(r.width,r.height)/2
+        path.move(to:P(x:r.minX,y:r.midY))
+        for (corner,next,radius) in [
+            (P(x:r.minX,y:r.minY),P(x:r.maxX,y:r.minY),topLeft),
+            (P(x:r.maxX,y:r.minY),P(x:r.maxX,y:r.maxY),right.top),
+            (P(x:r.maxX,y:r.maxY),P(x:r.minX,y:r.maxY),right.bottom),
+            (P(x:r.minX,y:r.maxY),P(x:r.minX,y:r.midY),bottomLeft)] {
+            path.addArc(tangent1End:corner,tangent2End:next,radius:min(radius,limit))
+        }
+        path.closeSubpath()
+        return path
     }
-    path.closeSubpath()
-    return path
+    func draw(_ color:Int,_ alpha:Double=1,line:Double?=nil){
+        if let sketch=Sketch.live,sketch.takes(NSGraphicsContext.current!.cgContext) {sketch.slab(self,color,alpha,line)}
+        else{trace(path,color,alpha,line:line)}
+    }
 }
 extension Project {
     var groups:[Stack] {stacks ?? []}
@@ -89,7 +96,11 @@ extension Project {
         let nodes=tracks.indices.filter{tracks[$0].host==nil && tracks[$0].parent==id}.map{Node.lane($0)} + groups.filter{$0.parent==id}.map{Node.stack($0.id)}
         return nodes.sorted{order($0)<order($1)}
     }
-    func members(_ id:UUID)->[Int] {tracks.indices.filter{lineage(.lane($0)).contains(id)}}
+    func members(_ id:UUID)->[Int] {
+        var inside:Set<UUID>=[id]
+        for g in groups where lineage(.stack(g.id)).contains(id) {inside.insert(g.id)}
+        return tracks.indices.filter{parent(.lane($0)).map(inside.contains) ?? false}
+    }
     func rows(_ folded:Set<UUID>,_ controls:Set<Int>)->[Strip] {
         var out=[Strip]()
         func curves(_ r:Int,_ depth:Int) {
@@ -157,8 +168,10 @@ extension Project {
 extension Editor {
     var rowCount:Int {arranging ? strips.count:p.tracks.count}
     func rebuildStrips(){
-        strips=p.rows(folded,openControls)
-        nesting=p.tracks.indices.map{p.lineage(.lane($0)).count}.max() ?? 0
+        if !index.keepsRows(p,folded,openControls) {
+            strips=p.rows(folded,openControls)
+            nesting=p.tracks.indices.map{p.lineage(.lane($0)).count}.max() ?? 0
+        }
         positionTracks(Double(trackTop)+trackFraction)
         trackCache=nil;redraw()
     }
@@ -237,31 +250,25 @@ extension Editor {
         let strip=strips[i],depth=strip.depth,right=side-8
         let first=depth==0,last=i+1>=strips.count || strips[i+1].depth==0
         let bottom=last ? y+h-4:y+h
-        let ctx=NSGraphicsContext.current!.cgContext
-        func fill(_ path:CGPath,_ color:Int,_ alpha:Double=1){
-            ctx.addPath(path);ctx.setFillColor(rgb(color,alpha));ctx.fillPath()
-        }
         for level in 0..<depth {
             let x=nestX(level)
-            let path=slab(R(x:x,y:y,width:right-x,height:bottom-y),0,(0,last ? 5:0),last && level==0 ? 5:0)
+            let rail=Slab(r:R(x:x,y:y,width:right-x,height:bottom-y),topLeft:0,right:(0,last ? 5:0),bottomLeft:last && level==0 ? 5:0)
             // Automation hangs from its track, so that rail matches the track.
             let lane=strip.parameter != nil && level==depth-1
-            fill(path,lane ? button:stackFill)
-            if lane,let tint {fill(path,tint,0.16)}
+            rail.draw(lane ? button:stackFill)
+            if lane,let tint {rail.draw(tint,0.16)}
             if level>0 {box(R(x:x-1,y:y,width:1,height:bottom-y),ground,0,0.55)}
         }
         let x=nestX(depth),opens=first || strips[i-1].depth<depth
         let left=opens ? 5.0:0,foot=last && first ? 5.0:0
-        if !first {fill(slab(R(x:x-1,y:y-1,width:right-x+1,height:bottom-y+1),left,(0,last ? 5:0),0),ground,0.55)}
-        let area=R(x:x,y:y,width:right-x,height:bottom-y)
-        let path=slab(area,left,(first ? 5:0,last ? 5:0),foot)
-        fill(path,strip.group==nil ? button:stackFill)
+        if !first {Slab(r:R(x:x-1,y:y-1,width:right-x+1,height:bottom-y+1),topLeft:left,right:(0,last ? 5:0),bottomLeft:0).draw(ground,0.55)}
+        var panel=Slab(r:R(x:x,y:y,width:right-x,height:bottom-y),topLeft:left,right:(first ? 5:0,last ? 5:0),bottomLeft:foot)
+        panel.draw(strip.group==nil ? button:stackFill)
         if let tint {
-            fill(path,tint,0.16)
+            panel.draw(tint,0.16)
             // The next row draws its separator over the last pixel of this one.
-            let edge=R(x:x+0.5,y:y+0.5,width:right-x-1,height:bottom-y-(last ? 1:2))
-            ctx.addPath(slab(edge,left,(first ? 5:0,last ? 5:0),foot))
-            ctx.setStrokeColor(rgb(tint,0.5));ctx.setLineWidth(1);ctx.strokePath()
+            panel.r=R(x:x+0.5,y:y+0.5,width:right-x-1,height:bottom-y-(last ? 1:2))
+            panel.draw(tint,0.5,line:1)
         }
     }
     func stripHeader(_ index:Int,_ y:Double,_ h:Double){

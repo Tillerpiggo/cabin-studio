@@ -93,7 +93,9 @@ extension Editor {
         ctx.saveGState();ctx.clip(to:grid)
         var rects=[(Pitch,R)]()
         var edges=[(Pitch,R)]()
-        for note in scene.project.tracks[r].midi?.notes ?? [] where note.start<start+length && note.end>start && Double(note.pitch+1)>offset && Double(note.pitch)<offset+extent {
+        let lane=p.tracks[r],notes=scene.project.tracks[r].midi?.notes ?? []
+        for i in index.table(r,notes).among(from:start,to:start+length) where Double(notes[i].pitch+1)>offset && Double(notes[i].pitch)<offset+extent {
+            let note=notes[i]
             let x=grid.minX+(note.start-start)*px
             let h=max(1.7,dy-(dy>=7 ? 0.85:0.15))
             let y=grid.maxY-(Double(note.pitch)+0.5-offset)*dy
@@ -111,7 +113,6 @@ extension Editor {
                 _=hot(edges.last!.1)
             }
             let hover=hot(rect)
-            let lane=p.tracks[r]
             let color=lane.visualFX ? helixColors[lane.effect(note.pitch)]:velocityColors ? velocityColor(note.velocity):c
             box(rect,on ? 0xfffced:color,min(2,rect.height*0.22),on ? 1:enabled ? 1:0.35)
             if rect.height>=5 && rect.width>=5 {

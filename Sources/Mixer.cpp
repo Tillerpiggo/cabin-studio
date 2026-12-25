@@ -59,6 +59,21 @@ struct Oscillator {
    return level*env*tanhf(a*1.32f);
  }
 };
+// The synth's notes, one list for each lane, so an edit only sends its own.
+struct Lane {
+ vector<BassNote> notes;
+ // The latest end in each run of 64, to pass over what is long gone.
+ vector<double> reach;
+ size_t at=0;
+ void set(const BassNote *from,int count){
+   notes.assign(from,from+count);
+   for(int i=0;i<count;i++){
+     double end=notes[i].t+notes[i].d;
+     if(i%64)reach.back()=max(reach.back(),end);else reach.push_back(end);
+   }
+ }
+ void seek(double t){at=lower_bound(notes.begin(),notes.end(),t,[](const BassNote&n,double t){return n.t<t;})-notes.begin();}
+};
 struct Mixer {
  mutex lock;
  double beat=0, step=2/hz, end=4, rate=hz;
@@ -68,22 +83,44 @@ struct Mixer {
  double from=0,to=0;
  bool inside=false;
  vector<Note> events;
- vector<BassNote> bass;
- size_t cursor=0;
+ vector<Lane> lanes;
+ // The lane whose note comes next, and when.
+ size_t turn=0;
+ double due=INFINITY;
+ bool sings=false;
  Oscillator synth[24]{},live[24]{};
  unsigned int lastSynth=0,lastLive=0;
  void startBass(const BassNote &n,double offset){
     double seconds=1/(step*hz);
     synth[lastSynth++%24]={0,offset*seconds,n.d*seconds,n.frequency,n.level,n.patch,min(1.f,1-n.pan),min(1.f,1+n.pan),n.lane};
  }
+ // Everything happens in the order of one list of all lanes: by time, and at
+ // the same time by lane.
+ void aim(){
+    due=INFINITY;
+    for(size_t k=0;k<lanes.size();k++)if(lanes[k].at<lanes[k].notes.size()&&lanes[k].notes[lanes[k].at].t<due){due=lanes[k].notes[lanes[k].at].t;turn=k;}
+ }
+ void cue(double t){for(auto &l:lanes)l.seek(t);aim();}
+ struct Pick {double t;size_t lane,at;};
+ vector<Pick> picked;
+ // Start the notes from before `to` that still sound at beat t.
+ void pickUp(double to,double t,double tail){
+    picked.clear();
+    for(size_t k=0;k<lanes.size();k++){
+        auto &l=lanes[k];
+        for(size_t b=0;b<l.reach.size()&&l.notes[b*64].t<to;b++){
+            if(!(t<l.reach[b]+tail))continue;
+            for(size_t i=b*64;i<min(l.notes.size(),b*64+64)&&l.notes[i].t<to;i++)if(t<l.notes[i].t+l.notes[i].d+tail)picked.push_back({l.notes[i].t,k,i});
+        }
+    }
+    sort(picked.begin(),picked.end(),[](const Pick&a,const Pick&b){return a.t!=b.t?a.t<b.t:a.lane!=b.lane?a.lane<b.lane:a.at<b.at;});
+    for(auto &q:picked)startBass(lanes[q.lane].notes[q.at],t-q.t);
+ }
  void resetBass(){
     for(auto &o:synth)o.level=0;
-    cursor=0;
-    while(cursor<bass.size()&&bass[cursor].t<beat-1e-8){
-        auto &n=bass[cursor++];
-        if(beat<n.t+n.d+.22*step*hz)startBass(n,beat-n.t);
-    }
-    if(loop)for(auto &n:bass)if(beat+end<n.t+n.d+.22*step*hz)startBass(n,beat+end-n.t);
+    cue(beat-1e-8);
+    pickUp(beat-1e-8,beat,.22*step*hz);
+    if(loop)pickUp(INFINITY,beat+end,.22*step*hz);
  }
  void enter(){inside=to>from&&beat<to-1e-8;}
  // Back to the start of the area. Let go of notes that sound across its end
@@ -92,11 +129,8 @@ struct Mixer {
     beat=from+max(0.,late);inside=true;lastClick=int(ceil(beat-1e-6))-1;
     for(auto &o:synth)o.gate=min(o.gate,o.age);
     next=lower_bound(events.begin(),events.end(),from-1e-8,[](const Note&n,double t){return n.t<t;})-events.begin();
-    cursor=0;
-    while(cursor<bass.size()&&bass[cursor].t<from-1e-8){
-        auto &n=bass[cursor++];
-        if(from<n.t+n.d)startBass(n,from-n.t);
-    }
+    cue(from-1e-8);
+    pickUp(from-1e-8,from,0);
  }
  size_t next=0;
  // Tracks a Mute effect silences, and how much of every track is heard now.
@@ -131,6 +165,8 @@ struct Mixer {
  int head=0;
  vector<float> bank[3];
  Mixer(){
+   // `repeat` runs in the audio callback, which should not wait for memory.
+   picked.reserve(4096);
    unsigned int seed=232;
    float last=0,lp=0;
    for(int i=0;i<24000;i++){
@@ -163,9 +199,18 @@ void updateMix(void *p,const Note *notes,int count,double bpm,double length,bool
  m.events.swap(e);m.end=length;m.step=bpm/60/hz;m.loop=loop;m.music=backing;m.drums=kit;m.seek();
 }
 void setBass(void *p,const BassNote *notes,int count){
- vector<BassNote> data;
- if(count)data.assign(notes,notes+count);
- LOCK;m.bass.swap(data);m.resetBass();
+ vector<Lane> data(1);data[0].set(notes,count);
+ LOCK;m.lanes.swap(data);m.sings=count>0;m.resetBass();
+}
+void setLanes(void *p,const int *rows,const int *counts,int lists,const BassNote *notes){
+ vector<Lane> data(lists);
+ int top=0;
+ for(int i=0;i<lists;i++){data[i].set(notes,counts[i]);notes+=counts[i];top=max(top,rows[i]+1);}
+ LOCK;
+ if(int(m.lanes.size())<top)m.lanes.resize(top);
+ for(int i=0;i<lists;i++)swap(m.lanes[rows[i]],data[i]);
+ m.sings=any_of(m.lanes.begin(),m.lanes.end(),[](const Lane&l){return !l.notes.empty();});
+ m.resetBass();
 }
 void keyBass(void *p,unsigned long long token,float frequency,float level,float duration,int patch){
  LOCK;
@@ -226,14 +271,15 @@ void audioBlock(void *p,float *left,float *right,int frames){
      if(m.loop&&m.inside&&m.beat>=m.to-1e-8)m.repeat(m.beat-m.to);
      if(m.beat>=m.end-1e-8){
        if(m.loop&&m.to>m.from)m.repeat(m.beat-m.end);
-       else if(m.loop){m.beat=max(0.,m.beat-m.end);m.next=0;m.cursor=0;m.lastClick=-1;}
+       else if(m.loop){m.beat=max(0.,m.beat-m.end);m.next=0;m.cue(-INFINITY);m.lastClick=-1;}
        else{m.beat=m.end;m.playing=false;}
      }
      while(m.next<m.events.size() && m.events[m.next].t<=m.beat+1e-8){
        auto &e=m.events[m.next++]; if(m.drums>0)m.hit(e.row,e.v*m.drums,e.tune,e.duration,e.pan,e.lane);
      }
-     while(m.cursor<m.bass.size() && m.bass[m.cursor].t<=m.beat+1e-8){
-       m.startBass(m.bass[m.cursor++],0);
+     while(m.due<=m.beat+1e-8){
+       auto &l=m.lanes[m.turn];
+       m.startBass(l.notes[l.at++],0);m.aim();
      }
      double s=m.beat*m.rate/(m.step*hz); size_t k=size_t(s)*2;
      if(k+3<m.pcm.size()){
@@ -256,7 +302,7 @@ void audioBlock(void *p,float *left,float *right,int frames){
      l+=x*(v.row==2?.74f:1)*v.left;r+=x*(v.row==1?.88f:1)*v.right;
    }
    float sub=0,other=0;
-   if(m.playing&&!m.bass.empty())for(auto &o:m.synth)if(o.level>0){float s=o.sample()*m.share(o.lane);sub+=s*o.left;other+=s*o.right;}
+   if(m.playing&&m.sings)for(auto &o:m.synth)if(o.level>0){float s=o.sample()*m.share(o.lane);sub+=s*o.left;other+=s*o.right;}
    if(m.lastLive)for(auto &o:m.live)if(o.level>0){float s=o.sample()*m.share(o.lane);sub+=s*o.left;other+=s*o.right;}
    if(sub!=0||other!=0){
      l+=.59f*tanhf(.82f*sub);r+=.59f*tanhf(.82f*other);
