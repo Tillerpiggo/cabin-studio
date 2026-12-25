@@ -104,7 +104,7 @@ private struct Light {
     var hot:Float
     static func of(_ look:Int,_ tone:V3)->Light {
         switch look {
-        case 1:return Light(beam:light(0xffc845),air:light(0xff7e0c),pearl:light(0xffb838),halo:light(0xff7206),rest:light(0xd07a1c),edge:light(0xffa040,0.9),above:light(0xffb860,0.8),
+        case 1:return Light(beam:light(0xffdc50),air:light(0xff8e10),pearl:light(0xffc844),halo:light(0xff820a),rest:light(0xd4821e),edge:light(0xffa040,0.9),above:light(0xffb860,0.8),
                             haze:light(0x0c0501),thick:0.040,mirror:0.75,rough:0.13,glow:0.030,soft:1.7,hot:0.06)
         case 2:return Light(beam:light(0xff2226),air:light(0xff0810),pearl:light(0x4a86ff),halo:light(0x0f3cff),rest:light(0x2a56d8),edge:light(0x3a6aff,0.9),above:light(0x5a80ff,0.8),
                             haze:light(0x010207),thick:0.018,mirror:1.0,rough:0.03,glow:0.012,soft:0.9,hot:0.08)
@@ -156,7 +156,9 @@ private struct Rig {
             s.beam(p,q,0.050*wide,0.050*wide,l.air*(0.60*k*was*mist),fade:f)
             p=q;was=now
         }
-        s.beam(a,b,0.30*wide,0.30*wide,l.air*(0.026*k*whole*mist),fade:log(whole/max(1e-5,was)))
+        // The glow in the air begins softly, or all those of a ring of beams would end in one hard edge on the floor.
+        let round=l.air*(0.026*k*whole*mist),soon=min(0.9,long*0.4)
+        s.beam(a,a+way*soon,0.30*wide,0.30*wide,round*0.10,fade:-2.3);s.beam(a+way*soon,b,0.30*wide,0.30*wide,round,fade:log(whole/max(1e-5,was)))
     }
     // A cone of light. It is drawn in pieces that each open by the same share, or the two triangles of a line would bend it.
     // The wider it gets, the thinner the light is spread.
@@ -455,7 +457,7 @@ private struct Rig {
                 if on<=0 {continue}
                 let a=foot(k),way=simd_normalize(spin(twist).act(V3(a.x,2*hub.y,a.z))-a)
                 ray(a,a+way*17,on*0.8,step:1.2,halo:0.9,fade:0.09);cups[k]=max(cups[k],on)
-                s.spark(a+V3(0,0.05,0),0.10,l.beam*1.4*on);s.spark(a+V3(0,0.05,0),0.40*l.soft,l.air*0.12*on)
+                s.spark(a+V3(0,0.05,0),0.10,l.beam*1.4*on);s.spark(a+V3(0,0.05,0),0.24*l.soft,l.air*0.16*on)
             }
         }
         s.add("heliocup",(0..<24).map{k in var q=Prop(at:foot(k),size:1.2);q.glow=V4(l.rest*0.06+l.beam*3*cups[k],1);return q},shadow:false)
@@ -543,6 +545,17 @@ private struct Rig {
         s.add("helioring",[Prop(at:hub,size:1.12,turn:outer*spin(Float.pi/2,V3(0,0,1))*upright),Prop(at:hub,size:0.97,turn:middle*upright),Prop(at:hub,size:0.82,turn:inner*upright)])
     }
 
+    // Two people stand at the far side and look up. Beside them everything is as large as it is.
+    // The strongest light in the room draws the edges of their coats, never two at once.
+    mutating func people() {
+        let shape=own.reduce(0,+)/Float(own.count),lines=max(cups.max()!,firing.max()!*0.4)
+        let some=[l.halo*(0.045*shape),l.air*(0.022*lines),heart*0.022].max{simd_reduce_max($0)<simd_reduce_max($1)}!
+        let edge=simd_reduce_max(some)>simd_reduce_max(l.rest)*0.012 ? some:l.rest*0.012
+        s.add("helioguest",[(V3(-2.5,0,-6.4),Float(1),Float(0.90)),(V3(-1.9,0,-6.7),0.94,1.12)].map{at,size,way in
+            var q=Prop(at:at,size:size,turn:spin(Float.pi*way),tint:V4(0.8,0.8,0.8,1));q.glow=V4(edge,1);q.run.w=0.8;return q
+        })
+    }
+
     // MARK: The floor
     mutating func floor() {
         for n in c.of(4) {
@@ -580,7 +593,7 @@ extension Diorama {
         var r=Rig(c)
         r.room();r.pearls();r.hang()
         r.beam();r.path();r.fan();r.cage();r.flips();r.chase();r.bloom()
-        r.drawPearls();r.drawMirrors();r.drawHeads();r.floor();r.settle()
+        r.drawPearls();r.drawMirrors();r.drawHeads();r.people();r.floor();r.settle()
         return r.s
     }
 }

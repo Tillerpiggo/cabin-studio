@@ -427,4 +427,34 @@ def hall():
     return {"title": "Great Hall"}
 
 
-models = {"helio" + f.__name__: f for f in (pearl, bulb, mirror, yoke, head, base, truss, lamp, cup, gem, ring, dial, hall)}
+def guest():
+    """Somebody who came to see it, in a long coat. A dark shape that says how large everything else is."""
+    def stack(rows, around=22):
+        # Ovals one above the other: height, middle, half width, half depth.
+        r, w = np.array(rows, float), np.arange(around) / around * TAU
+        p = np.stack([r[:, 1:2] + r[:, 3:4] * np.cos(w), r[:, 2:3] + r[:, 4:5] * np.sin(w), np.repeat(r[:, :1], around, 1)], -1).reshape(-1, 3)
+        n = len(p)
+        c = Clay(np.concatenate([p, [(r[0, 1], r[0, 2], r[0, 0]), (r[-1, 1], r[-1, 2], r[-1, 0])]]), grid(len(r), around, wrap_v=True))
+        c.faces += [(n, (j + 1) % around, j) for j in range(around)] + [(n + 1, n - around + j, n - around + (j + 1) % around) for j in range(around)]
+        c.material += [0] * (2 * around)
+        return c
+    up = np.linspace(0, 1, 34)
+    keys = np.array([(0.43, 0, -0.01, 0.222, 0.150), (0.44, 0, -0.01, 0.236, 0.165), (0.62, 0, -0.005, 0.226, 0.158), (0.84, 0, 0, 0.208, 0.146), (1.04, 0, 0, 0.186, 0.128),
+                     (1.14, 0, 0, 0.184, 0.124), (1.28, 0, -0.005, 0.204, 0.130), (1.38, 0, -0.008, 0.212, 0.122), (1.425, 0, -0.010, 0.196, 0.106), (1.455, 0, -0.008, 0.140, 0.088),
+                     (1.475, 0, -0.004, 0.084, 0.076), (1.525, 0, 0.004, 0.070, 0.074), (1.532, 0, 0.004, 0.058, 0.062)])
+    parts = [stack([[np.interp(u, np.linspace(0, 1, len(keys)), keys[:, k]) for k in range(5)] for u in up])]
+    parts.append(tube([(0, -0.004, 1.50), (0, 0.004, 1.585)], 0.049, 14))
+    # The head looks up a little.
+    head = ball(1, 3).scale(0.074, 0.094, 0.113) + ball(1, 3).scale(0.080, 0.090, 0.100).move(0, -0.018, 0.022)
+    parts.append(head.turn(0.22, "x").move(0, 0.012, 1.655))
+    for x in (-1, 1):
+        arm = spline([(0.186 * x, -0.010, 1.395), (0.232 * x, -0.030, 1.27), (0.262 * x, -0.045, 1.13), (0.245 * x, 0.010, 1.00), (0.196 * x, 0.075, 0.92)], 22)
+        parts.append(tube(arm, np.interp(np.linspace(0, 1, 22), [0, 0.25, 0.55, 1], [0.060, 0.056, 0.050, 0.044]), 14))
+        leg = spline([(0.085 * x, -0.005, 0.62), (0.090 * x, 0.004, 0.36), (0.098 * x, -0.008, 0.07)], 14)
+        parts.append(tube(leg, np.linspace(0.074, 0.050, 14), 14))
+        parts.append(ball(1, 2).scale(0.045, 0.128, 0.040).turn(-0.22 * x).move(0.108 * x, 0.045, 0.036))
+    place("Guest", join(parts), [paint("Cloth", 0x14161b, rough=0.85, closed=True)], sharp=50)
+    return {"title": "Visitor"}
+
+
+models = {"helio" + f.__name__: f for f in (pearl, bulb, mirror, yoke, head, base, truss, lamp, cup, gem, ring, dial, hall, guest)}
