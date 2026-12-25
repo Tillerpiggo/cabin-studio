@@ -145,13 +145,15 @@ final class KeyCard:NSPanel {
     }
     func refresh(_ deck:KeyDeck) {
         guard let s=spot else{return}
-        let crop=KeyFrame(s.cast.look,s.action).crop,n=face.picture.width
         CATransaction.begin();CATransaction.setDisableActions(true);defer{CATransaction.commit()}
-        face.far.layer.frame=face.convertToLayer(face.picture)
-        // The small clip stands in, where it belongs, until the large one is there.
-        face.near.layer.frame=face.convertToLayer(R(x:face.picture.minX+crop.minX*n,y:face.picture.minY+crop.minY*n,width:crop.width*n,height:crop.height*n))
-        if let large=deck.store.sheet(s.cast.name(s.action)+"L") {face.far.show(large,deck.pace,fade:true)}
-        else if let small=deck.store.sheet(s.cast.name(s.action)) {face.near.show(small,deck.pace,fade:true)}
+        if let large=deck.store.sheet(s.cast.name(s.action)+"L") {
+            face.far.layer.frame=face.convertToLayer(face.picture);face.far.show(large,deck.pace,fade:true)
+        }else if let small=deck.store.sheet(s.cast.name(s.action)) {
+            // The small clip stands in, where it belongs, until the large one is there.
+            let c=small.crop,n=face.picture.width
+            face.near.layer.frame=face.convertToLayer(R(x:face.picture.minX+c.minX*n,y:face.picture.minY+c.minY*n,width:c.width*n,height:c.height*n))
+            face.near.show(small,deck.pace,fade:true)
+        }
     }
     func hide() {
         guard spot != nil else{return}

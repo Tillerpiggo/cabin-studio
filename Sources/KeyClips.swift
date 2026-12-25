@@ -13,6 +13,7 @@ struct KeyLook:Codable,Equatable {
     var lane:Track,host:Track?=nil
     var row=3               // some instruments draw differently on each row
     var usual=[Int]()       // what the host of an effect mostly plays
+    var model:Date?=nil     // an imported model can be replaced by one of the same name
 }
 private let laneID=UUID(uuidString:"00000000-0000-0000-0000-00000000C11A")!
 private let hostID=UUID(uuidString:"00000000-0000-0000-0000-00000000C11B")!
@@ -29,11 +30,12 @@ extension Project {
             return t
         }
         func row(_ i:Int)->Int {tracks[i].visualFX ? 3:i<3 ? i:3+i%3}
-        guard let h=hostIndex(r) else{return KeyLook(lane:plain(r,laneID),row:row(r))}
+        func date(_ i:Int)->Date? {tracks[i].model.flatMap(Models.url).flatMap{try? $0.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate}}
+        guard let h=hostIndex(r) else{return KeyLook(lane:plain(r,laneID),row:row(r),model:date(r))}
         var count=[Int:Int]()
         for n in tracks[h].midi?.notes ?? [] {count[n.pitch,default:0]+=1}
         let usual=count.sorted{($1.value,$0.key)<($0.value,$1.key)}.compactMap{tracks[h].action($0.key)}.reduce(into:[Int]()){if $0.count<2 && !$0.contains($1) {$0.append($1)}}
-        return KeyLook(lane:plain(r,laneID),host:plain(h,hostID),row:row(h),usual:usual)
+        return KeyLook(lane:plain(r,laneID),host:plain(h,hostID),row:row(h),usual:usual,model:date(h))
     }
 }
 extension Track {
@@ -55,20 +57,23 @@ extension Track {
 // How much of the picture a clip shows. A key is too small for all of it, so each
 // instrument is framed where it moves. The large clip beside a key has it all.
 struct KeyFrame {
-    private(set) var crop=R(x:0.04,y:0.04,width:0.92,height:0.92),light=1.0,size=240
+    fileprivate(set) var crop=R(x:0.04,y:0.04,width:0.92,height:0.92),light=1.0,size=240
+    // Nobody picked a frame for this instrument, so its clips find their own. An
+    // effect acts on the whole picture. Its clips keep all of it.
+    private(set) var open=false,whole=false
     var aspect:Double {crop.width/crop.height}
     init(_ look:KeyLook,_ action:Int,large:Bool=false) {
-        func center(_ half:Double,_ tall:Double=1) {crop=R(x:0.5-half,y:0.5-half*tall,width:2*half,height:2*half*tall)}
+        func center(_ wide:Double,_ tall:Double=1) {let half=min(0.5,wide);crop=R(x:0.5-half,y:0.5-half*tall,width:2*half,height:2*half*tall)}
         let tr=look.host ?? look.lane,k=Double(look.row%3),room=look.host==nil ? 1.0:1.14
         // Thin lines and particles are drawn for a whole stage. On a key they
         // need more light.
         switch tr.instrument {
         case 0:crop=R(x:0,y:0.24,width:0.52,height:0.52)
         case 1:center(0.47);light=2
-        case 2:center(min(0.5,(0.17+0.12*k)*1.3*room*room));light=2
-        case 3:center(min(0.5,(0.17+0.12*k)*1.35*room*room));light=2
+        case 2:center((0.17+0.12*k)*1.3*room*room);light=2
+        case 3:center((0.17+0.12*k)*1.35*room*room);light=2
         case 4:center(0.4);light=2.5;size=480
-        case 5:center(min(0.5,(0.17+0.12*k)*1.6*room*room));light=2
+        case 5:center((0.17+0.12*k)*1.6*room*room);light=2
         case 6:center(0.42*room)
         case 7:crop=R(x:0,y:0.46,width:1,height:0.5)
         case 8:crop=R(x:0,y:0.42,width:1,height:0.5)
@@ -76,9 +81,11 @@ struct KeyFrame {
         case rosetteID,loomID:center(0.44*room)
         case murmurID:center(0.48,2.0/3);light=3;size=480
         case masqueID,passageID:center(0.42*room,2.0/3)
-        default:center(0.46)
+        case latticeID,riftID,solidsID,popID:break
+        default:open=true
         }
         if look.host != nil {
+            whole=true
             // Copies spread over the whole stage.
             if [motionFX,tunnelFX,clonesFX].contains(look.lane.fx) {
                 center(0.5,look.lane.fx==clonesFX ? 1:crop.height/crop.width)
@@ -89,14 +96,75 @@ struct KeyFrame {
             if action/128==4 {crop=R(x:0.56,y:0,width:0.2,height:0.2)}
             if action/128==11 {center(0.2)}
         }
-        if large {crop=R(x:0,y:0,width:1,height:1);size=480}
+        if large {crop=R(x:0,y:0,width:1,height:1);size=480;open=false}
+    }
+}
+// Finds the place where a key shows, by what is different while it is down.
+// Scenes full of things that light up one by one would look the same on every key
+// otherwise.
+struct KeyHunt {
+    static let side=96,cells=24
+    var moments:[Double]
+    // How much changes in each place, and how bright it is then.
+    private var heat=[Double](repeating:0,count:KeyHunt.cells*KeyHunt.cells),glow=[Double](repeating:0,count:KeyHunt.cells*KeyHunt.cells)
+    private var seen=0
+    init(whole:Bool) {moments=whole ? [0.55]:[0.3,0.55,0.9,1.3]}
+    // The same moment with the key and without it.
+    mutating func add(_ a:MTLTexture,_ b:MTLTexture) {
+        let n=Self.side,k=n/Self.cells
+        func bytes(_ t:MTLTexture)->[UInt8] {
+            var out=[UInt8](repeating:0,count:n*n*4)
+            t.getBytes(&out,bytesPerRow:n*4,from:MTLRegionMake2D(0,0,n,n),mipmapLevel:0)
+            return out
+        }
+        let p=bytes(a),q=bytes(b)
+        for i in 0..<n*n {
+            let c=i/n/k*Self.cells+i%n/k
+            for o in i*4..<i*4+3 {heat[c]+=Double(abs(Int(p[o])-Int(q[o])));glow[c]+=Double(max(p[o],q[o]))}
+        }
+        seen+=1
+    }
+    // How much light a clip of this part needs to be seen on a key.
+    func light(_ crop:R)->Double {
+        let n=Self.cells,x=Int((crop.minX*Double(n)).rounded()),y=Int((crop.minY*Double(n)).rounded()),w=Int((crop.width*Double(n)).rounded()),h=Int((crop.height*Double(n)).rounded())
+        var sum=0.0
+        for j in y..<min(n,y+h) {for i in x..<min(n,x+w) {sum+=glow[j*n+i]}}
+        let bytes=w*h*(Self.side/n)*(Self.side/n)*3*max(1,seen)
+        return clamp(0.3/max(0.01,sum/Double(bytes*255)),1,2)
+    }
+    var crop:R? {
+        let n=Self.cells,most=heat.max() ?? 0
+        guard most>Double(Self.side*Self.side)/Double(n*n)*4 else{return nil}
+        // Light also spreads thinly over everything around.
+        let hot=heat.map{max(0,$0-most*0.12)}
+        // Twice the width has to show more than twice as much, and what is in the
+        // middle counts most. Something that changes the whole picture gets all of it
+        // that way, a lamp in the corner gets a frame around itself.
+        var best=(worth:0.0,x:1,y:1,w:n-2)
+        for w in [9,11,13,16,19,22] {
+            let lean=(0..<w).map{i in let u=(Double(i)+0.5)/Double(w)*2-1;return 1-u*u},less=1/pow(Double(w),1.25)
+            for y in 0...n-w {
+                for x in 0...n-w {
+                    var sum=0.0
+                    for j in 0..<w {
+                        var row=0.0
+                        for i in 0..<w {row+=hot[(y+j)*n+x+i]*lean[i]}
+                        sum+=row*lean[j]
+                    }
+                    if sum*less>best.worth {best=(sum*less,x,y,w)}
+                }
+            }
+        }
+        let k=1/Double(n)
+        return R(x:Double(best.x)*k,y:Double(best.y)*k,width:Double(best.w)*k,height:Double(best.w)*k)
     }
 }
 
 // One clip on its way: what is played, and which moments to draw.
 struct KeyScene {
     private(set) var scene:Scene
-    let row:Int,event:Pitch,frame:KeyFrame
+    let row:Int,event:Pitch
+    fileprivate(set) var frame:KeyFrame
     let from=4.0,press=0.15,hold:Double,beats=2.0
     init(_ look:KeyLook,_ action:Int,large:Bool=false) {
         var p=Project(name:"Key",tempo:120,bars:8).forEditing()
@@ -144,12 +212,12 @@ struct KeyScene {
             // Stutter, Rewind and Half time only show when there is some change.
             return host.visualFX && !(7...10).contains(j) ? hits(8,2.15,1,0.35,one):hits(16,2.15,0.5,0.35,keys)
         }
-        return host.drumPads || host.instrument==6 || host.instrument==7 ? hits(8,2.15,1,0.7,one):hits(1,0,1,32,one)
+        return host.drumPads || host.staged || host.instrument==6 || host.instrument==7 ? hits(8,2.15,1,0.7,one):hits(1,0,1,32,one)
     }
     // The only place that draws a clip. It hands the scene the same live note as
     // a finger on the key would.
-    func picture(_ take:Take,_ t:Double,_ out:MTLTexture) {
-        let tr=scene.project.tracks[row],id=tr.midi!.id,age=t-press
+    func picture(_ take:Take,_ t:Double,_ out:MTLTexture,pressed:Bool=true) {
+        let tr=scene.project.tracks[row],id=tr.midi!.id,age=pressed ? t-press:-1
         var s=scene,ages=[10.0,10,10],parts=[UUID:[Pitch]]()
         if age>=0 {
             if row<3 {ages[row]=age}
@@ -170,6 +238,8 @@ final class KeySheet {
     let surface:IOSurface,wide:Int,tall:Int
     // The moment that stands for the whole clip where nothing may move.
     private(set) var still=10
+    // The part of the picture that it shows.
+    var crop=R(x:0,y:0,width:1,height:1)
     init?(wide:Int,tall:Int) {
         let options:[CFString:Any]=[kIOSurfaceWidth:wide*Self.across,kIOSurfaceHeight:tall*Self.down,kIOSurfaceBytesPerElement:4,kIOSurfacePixelFormat:kCVPixelFormatType_32BGRA]
         guard let s=IOSurfaceCreate(options as CFDictionary) else{return nil}
@@ -211,21 +281,41 @@ final class KeyPainter {
         guard let gpu=Gpu.shared else{return nil}
         do{return try gpu.device.makeComputePipelineState(function:gpu.library("Clips").makeFunction(name:"tile")!)}catch{print("Clip shader error",error);return nil}
     }()
-    let scene:KeyScene,sheet:KeySheet
+    private(set) var scene:KeyScene
+    let sheet:KeySheet
     private let paper:MTLTexture
     private(set) var done=0
+    private var hunt:KeyHunt?
     init?(_ scene:KeyScene,tall:Int=96) {
         guard let gpu=Gpu.shared,let sheet=KeySheet(wide:Int((Double(tall)*scene.frame.aspect/16).rounded())*16,tall:tall) else{return nil}
         let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.bgra8Unorm,width:IOSurfaceGetWidth(sheet.surface),height:IOSurfaceGetHeight(sheet.surface),mipmapped:false)
         d.storageMode = .shared;d.usage=[.shaderRead,.shaderWrite]
         guard let paper=gpu.device.makeTexture(descriptor:d,iosurface:sheet.surface,plane:0) else{return nil}
         self.scene=scene;self.sheet=sheet;self.paper=paper
+        sheet.crop=scene.frame.crop;hunt=scene.frame.open ? KeyHunt(whole:scene.frame.whole):nil
     }
     var finished:Bool {done==KeySheet.count}
-    // False when the graphics processor dropped the work.
-    func paint(_ count:Int)->Bool {
-        guard let gpu=Gpu.shared,let tile=Self.engine else{return false}
+    // Looks for the frame first, where nobody picked one.
+    var framed:Bool {hunt==nil}
+    private func look(_ gpu:Gpu,_ count:Int)->Int {
+        let take=Take(gpu),times=hunt!.moments.prefix(max(1,count/2)),shots=times.map{ t in [true,false].map{ on in
+            let out=take.picture(KeyHunt.side,.shared);scene.picture(take,t,out,pressed:on);return out
+        }}
+        guard take.finish({for s in shots {hunt!.add(s[0],s[1])}}) else{return 0}
+        hunt!.moments.removeFirst(times.count)
+        if hunt!.moments.isEmpty {
+            if !scene.frame.whole,let r=hunt!.crop {scene.frame.crop=r;sheet.crop=r}
+            scene.frame.light=hunt!.light(scene.frame.crop)
+            hunt=nil
+        }
+        return times.count*2
+    }
+    // Draws up to `count` pictures and says how many it drew: none when the
+    // graphics processor dropped the work.
+    func paint(_ count:Int)->Int {
+        guard let gpu=Gpu.shared,let tile=Self.engine else{return 0}
         return autoreleasepool {
+            if !framed {return look(gpu,count)}
             let take=Take(gpu),end=min(KeySheet.count,done+count),n=scene.frame.size,c=scene.frame.crop
             for i in done..<end {
                 let out=take.picture(n),r=sheet.place(i)
@@ -235,10 +325,11 @@ final class KeyPainter {
                                                SIMD4(Float(c.minX),Float(c.minY),Float(c.width),Float(c.height)),SIMD4(Float(scene.frame.light),Float(looks),0,0)],grid:(sheet.wide,sheet.tall))
                 take.done(out)
             }
-            guard take.finish() else{return false}
+            guard take.finish() else{return 0}
+            let drew=end-done
             done=end
             if finished {sheet.chooseStill()}
-            return true
+            return drew
         }
     }
 }

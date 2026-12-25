@@ -20,7 +20,7 @@ func clipSheets()throws {
         looks.append((instruments[i],p.keyLook(3),keys))
     }
     for k in fxKinds.indices {
-        for host in [helixID,2,rosetteID] {
+        for host in [helixID,2,rosetteID,gladeID] {
             var p=Project.beat().forEditing();p.tracks.append(.visual(host));p.version=5
             let r=p.insertEffect(k,on:3)
             looks.append((fxKinds[k].name+" on "+instruments[host],p.keyLook(r),(0..<12).map{p.tracks[r].padKey($0)}))
@@ -36,7 +36,9 @@ func clipSheets()throws {
         for (y,key) in keys.enumerated() {
             guard let action=look.lane.action(key) else{continue}
             let begin=ProcessInfo.processInfo.systemUptime
-            guard let painter=KeyPainter(KeyScene(look,action)),painter.paint(KeySheet.count),let sheet=painter.sheet.image else{throw Problem("No clip for \(name)")}
+            guard let painter=KeyPainter(KeyScene(look,action)) else{throw Problem("No clip for \(name)")}
+            while !painter.finished {if painter.paint(KeySheet.count)==0 {throw Problem("The graphics processor dropped a clip of \(name)")}}
+            let sheet=painter.sheet.image!
             let took=(ProcessInfo.processInfo.systemUptime-begin)*1000;cost+=took;worst=max(worst,took)
             for x in 0..<columns {
                 let im=sheet.cropping(to:painter.sheet.place(x*2).insetBy(dx:2,dy:2))!
@@ -103,8 +105,19 @@ private struct ClipTest {
     func everyPad()throws {
         var looks=[(String,KeyLook,[Int])]()
         for i in instruments.indices {
+            // A set that nobody has put a model on yet has nothing to show.
+            if let s=Staging.of(i) {
+                let demo=Scene(s.demo())
+                if demo.diorama(s,s.still,demo.playing([10,10,10],[:]))?.sets.isEmpty != false {print("\(s.name) has no models yet. Its clips were not compared");continue}
+            }
             var p=Project.beat().forEditing();p.tracks.append(.visual(i));let tr=p.tracks[3]
             looks.append((instruments[i],p.keyLook(3),tr.visualFX ? (0..<12).map{tr.padKey($0)}:i==8 ? [28,34,40]:[52,62,72]))
+        }
+        // An effect on something that finds its own frame.
+        for k in [echoFX,muteFX] {
+            var p=Project.beat().forEditing();p.tracks.append(.visual(gladeID));p.version=5
+            let r=p.insertEffect(k,on:3)
+            looks.append((fxKinds[k].name+" on Glade",p.keyLook(r),(0..<12).map{p.tracks[r].padKey($0)}))
         }
         for k in fxKinds.indices {
             var p=Project.beat().forEditing();p.tracks.append(.visual(helixID));p.version=5
@@ -116,7 +129,10 @@ private struct ClipTest {
             var seen=[(Int,[Double])]()
             for key in keys {
                 guard let action=look.lane.action(key) else{throw Problem("Clips: \(name) does nothing on \(pitchName(key))")}
-                let clip=KeyScene(look,action),shots=try moments(clip,[0.07,0.3,0.5,0.8,1.05])
+                guard let painter=KeyPainter(KeyScene(look,action)) else{throw Problem("Clips: no clip for \(name)")}
+                while !painter.framed {try need(painter.paint(3)==2,"\(name) looks for its frame too greedily")}
+                let clip=painter.scene,f=clip.frame,shots=try moments(clip,[0.07,0.3,0.5,0.8,1.05])
+                try need(R(x:0,y:0,width:1,height:1).insetBy(dx:-1e-9,dy:-1e-9).contains(f.crop) && (!f.open || f.crop.width>0.3 && abs(f.aspect-1)<1e-9) && painter.sheet.crop==f.crop,"\(name), \(pitchName(key)): \(f.crop) is no frame")
                 let moved=shots.dropFirst().map{apart($0,shots[0])}.max()!*clip.frame.light
                 weak.append((moved,"\(name) \(pitchName(key)) against nothing"))
                 try need(moved>1,"\(name), \(pitchName(key)) shows nothing: \(moved)")
@@ -357,6 +373,8 @@ private struct ClipTest {
         for o in orders {
             let a=coarse(store.sheet(o.name)!.image!,56,32),b=coarse(second.sheet(o.name)!.image!,56,32)
             try need(apart(a,b)<4,"a clip from the folder looks different: \(apart(a,b))")
+            let was=store.sheet(o.name)!.crop,now=second.sheet(o.name)!.crop
+            try need(was.width<1 && abs(was.minX-now.minX)+abs(was.minY-now.minY)+abs(was.width-now.width)+abs(was.height-now.height)<1e-6,"a clip from the folder forgot its place: \(now)")
         }
         let each=size(folder)/((try? FileManager.default.contentsOfDirectory(atPath:folder.path).count) ?? 1)
         let place=folder.deletingLastPathComponent().appendingPathComponent(folder.lastPathComponent+"-small");defer{try? FileManager.default.removeItem(at:place)}

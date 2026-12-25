@@ -254,10 +254,12 @@ clip depends on, so names, mutes and notes do not make new ones. For an effect,
 that includes the look of its host and the notes the host plays most. Keys that do
 the same, by what `Track.effectLabel` calls them, share a clip.
 
-A new instrument or effect needs nothing here. It gets the middle of the stage at
-its own brightness. KeyFrame is the place to frame one better, and thin lines need
-more light. `--clip-sheets [names]` writes a contact sheet of every pad, at the
-size of a key and larger, to build/clips-*.png. Look at it after a change.
+A new instrument or effect needs nothing here. KeyHunt compares a few moments with
+the key and without it, frames the place that changes and brightens clips that come
+out dark. Clips of an effect keep the whole picture. KeyFrame is the place to frame
+an instrument by hand, and thin lines need more light. `--clip-sheets [names]`
+writes a contact sheet of every pad, at the size of a key and larger, to
+build/clips-*.png. Look at it after a change.
 
 KeyStore.swift keeps finished sheets, up to 96 MB in memory and 64 MB in the
 Caches folder, named by a hash of the look and the build. KeyScreens.swift puts

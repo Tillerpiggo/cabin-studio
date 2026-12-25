@@ -44,11 +44,16 @@ extension KeySheet {
         self.init(wide:image.width/Self.across,tall:image.height/Self.down)
         bitmap{$0.draw(image,in:R(x:0,y:0,width:image.width,height:image.height))}
         chooseStill()
+        let notes=(CGImageSourceCopyPropertiesAtIndex(source,0,nil) as? [CFString:Any])?[kCGImagePropertyExifDictionary] as? [CFString:Any]
+        let c=(notes?[kCGImagePropertyExifUserComment] as? String ?? "").split(separator:" ").compactMap{Double($0)}
+        guard c.count==4 else{return nil}
+        crop=R(x:c[0],y:c[1],width:c[2],height:c[3])
     }
     var jpeg:Data? {
         let data=NSMutableData()
         guard let image,let out=CGImageDestinationCreateWithData(data,UTType.jpeg.identifier as CFString,1,nil) else{return nil}
-        CGImageDestinationAddImage(out,image,[kCGImageDestinationLossyCompressionQuality:0.86] as CFDictionary)
+        CGImageDestinationAddImage(out,image,[kCGImageDestinationLossyCompressionQuality:0.86,
+            kCGImagePropertyExifDictionary:[kCGImagePropertyExifUserComment:"\(crop.minX) \(crop.minY) \(crop.width) \(crop.height)"]] as CFDictionary)
         return CGImageDestinationFinalize(out) ? data as Data:nil
     }
 }
@@ -96,12 +101,12 @@ final class KeyStore {
         let begun=painter?.name==o.name ? painter?.work:nil
         Duo.queue.async { [self] in
             let work=begun ?? KeyPainter(KeyScene(o.look,o.action,large:o.large),tall:o.large ? 272:96)
-            let from=work?.done ?? 0,begin=CACurrentMediaTime(),ok=work?.paint(count) ?? false
+            let begin=CACurrentMediaTime(),drew=work?.paint(count) ?? 0
             // The first one of all also builds shaders. Do not learn from that.
-            let spent=min(0.05,(CACurrentMediaTime()-begin)/Double(max(1,(work?.done ?? 0)-from)))
+            let spent=min(0.05,(CACurrentMediaTime()-begin)/Double(max(1,drew)))
             DispatchQueue.main.async { [self] in
                 busy=false;painter=nil
-                if ok,let work {
+                if drew>0,let work {
                     costs[o.large ? 1:0]=costs[o.large ? 1:0]*0.5+spent*0.5
                     if work.finished {
                         drawn+=1;add(o.name,work.sheet)
