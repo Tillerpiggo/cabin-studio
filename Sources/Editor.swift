@@ -306,9 +306,9 @@ class Editor:NSView {
         guard !over || p.rack(stripTrack).isEmpty else{message("Move or remove the effects on \(p.tracks[stripTrack].name) before turning it into \(instruments[i])");return}
         let rows=all ? p.tracks.indices.filter{!p.tracks[$0].isFX}:[stripTrack]
         edit {q in for r in rows {q.tracks[r].instrument=i}}
-        if i==helixID || i==latticeID || i==rosetteID || i==loomID || i==murmurID || over {
+        if i==helixID || i==latticeID || i==rosetteID || i==loomID || i==murmurID || i==solidsID || i==popID || over {
             openDock(stripTrack)
-            message(i>=rosetteID ? instruments[i]+" · Silent · Play a drum kit or the pads · Click a row label to remap":instruments[i]+" · Silent · Hold pads to combine effects · Click a row label to remap")
+            message(p.tracks[stripTrack].drumPads || over ? instruments[i]+" · Silent · Play a drum kit or the pads · Click a row label to remap":instruments[i]+" · Silent · Hold pads to combine effects · Click a row label to remap")
         }
         if i==8 {selectLane(selected);message(typing==nil ? "Seismic · Q W E for three octaves on a MIDI lane · Audio follows your song":"Seismic · Choose Synth or MIDI to play with Musical Typing")}
     }

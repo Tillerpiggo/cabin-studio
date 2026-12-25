@@ -61,7 +61,7 @@ let fxKinds:[FXKind]=[
            presets:[FXPreset(name:"Kaleidoscope",values:[1,0.8,0.5,0.5,1],extra:[:]),
                     FXPreset(name:"Still glass",values:[1,0,0,0,1],extra:[:]),
                     FXPreset(name:"Turning rose",values:[0.7,1.2,1.3,0.9,1],extra:["release":1]),
-                    FXPreset(name:"Close up",values:[1.7,0.5,0.25,1.4,1],extra:[:])])]
+                    FXPreset(name:"Close up",values:[1.7,0.5,0.25,1.4,1],extra:[:])])]+vividKinds
 let echoFX=0,invertFX=1,reverbFX=2,distortFX=3,symmetryFX=4
 let foldCounts=[2,3,4,5,6,7,8,9,10,12,16,24]
 let foldStyles=["Copies","Mirror","Grid","Tunnel"]
@@ -400,14 +400,23 @@ final class FXEngine {
     private var store=[Int:[MTLTexture]]()
     init() throws {
         guard let gpu=MTLCreateSystemDefaultDevice(),let q=gpu.makeCommandQueue(maxCommandBufferCount:256),
-              let url=Bundle.main.url(forResource:"FX",withExtension:"metal") else{throw Problem("Missing effect shaders")}
+              let url=Bundle.main.url(forResource:"FX",withExtension:"metal"),let more=Bundle.main.url(forResource:"Vivid",withExtension:"metal") else{throw Problem("Missing effect shaders")}
         device=gpu;queue=q
-        let lib=try gpu.makeLibrary(source:String(contentsOf:url,encoding:.utf8),options:nil)
-        let names=["lift","lay","finishLayers","gather"]+fxShaders
+        // Both files share the helpers above the first kernel. They compile side by side.
+        let first=try String(contentsOf:url,encoding:.utf8),second=try String(contentsOf:more,encoding:.utf8)
+        let sources=[first,first.components(separatedBy:"kernel void lift")[0]+second]
+        var libraries=[Result<MTLLibrary,Error>?](repeating:nil,count:2)
+        let door=NSLock()
+        DispatchQueue.concurrentPerform(iterations:2){i in
+            let result=Result{try gpu.makeLibrary(source:sources[i],options:nil)}
+            door.withLock{libraries[i]=result}
+        }
+        let lib=try libraries[0]!.get(),vivid=try libraries[1]!.get()
+        let names=["lift","lay","finishLayers","gather","shrinkLayer"]+fxShaders
         var built=[Result<MTLComputePipelineState,Error>?](repeating:nil,count:names.count)
         let gate=NSLock()
         DispatchQueue.concurrentPerform(iterations:names.count){i in
-            let result=Result{try gpu.makeComputePipelineState(function:lib.makeFunction(name:names[i])!)}
+            let result=Result{try gpu.makeComputePipelineState(function:(lib.makeFunction(name:names[i]) ?? vivid.makeFunction(name:names[i]))!)}
             gate.withLock{built[i]=result}
         }
         near=MPSImageGaussianBlur(device:gpu,sigma:3);far=MPSImageGaussianBlur(device:gpu,sigma:11)
@@ -432,7 +441,7 @@ final class FXEngine {
         }
     }
 }
-let fxShaders=["echo","invert","reverb","distort","symmetry"]
+let fxShaders=["echo","invert","reverb","distort","symmetry","light","motion","tunnel","surface"]
 
 // Everything one picture needs. Inserts run in order, and an echo asks the
 // chain before it for older pictures, so any order of effects is exact.
@@ -453,12 +462,16 @@ final class FXFrame {
         e.setComputePipelineState(engine.pipelines[name]!)
         e.setTexture(out,index:0)
         for (i,t) in textures.enumerated() {e.setTexture(t,index:i+1)}
-        if name=="echo" {
+        if name=="echo" || name=="motion" {
             // Every slot of the array needs something bound.
-            for i in textures.count..<12 {e.setTexture(textures[0],index:i+1)}
+            for i in textures.count..<(name=="echo" ? 12:7) {e.setTexture(textures[0],index:i+1)}
         }
         for (i,list) in [values,taps].enumerated() where !list.isEmpty {
-            list.withUnsafeBytes{e.setBytes($0.baseAddress!,length:$0.count,index:i)}
+            // Metal copies at most 4 KB inline. A full formation is that large.
+            list.withUnsafeBytes{
+                if $0.count<4096 {e.setBytes($0.baseAddress!,length:$0.count,index:i)}
+                else{e.setBuffer(engine.device.makeBuffer(bytes:$0.baseAddress!,length:$0.count),offset:0,index:i)}
+            }
         }
         e.dispatchThreads(MTLSize(width:out.width,height:out.height,depth:1),threadsPerThreadgroup:MTLSize(width:16,height:8,depth:1))
         e.endEncoding()
@@ -540,6 +553,24 @@ final class FXFrame {
             let wide=scratch(size)
             engine.far.encode(commandBuffer:cmd,sourceTexture:tail,destinationTexture:wide)
             run("reverb",out,[dry,tail,wide],u)
+            return out
+        }
+        if unit.kind==motionFX {
+            let stage=unit.clones(t,input)
+            guard !stage.copies.isEmpty else{return dry}
+            // Copies are small, so each moment is drawn at half size or less.
+            let moments=stage.back.enumerated().map{past(FXTap(back:$0.element),small($0.offset==0 ? 1:2))}
+            var v=u
+            v[0].w=Float(stage.copies.count);v[3].x=Float(stage.formed)
+            run("motion",out,[dry]+moments,v,stage.copies.flatMap{[$0.x,$0.y,$0.w,$0.look]})
+            return out
+        }
+        if unit.kind>=lightFX {
+            // The layer twice more, softer each time: its slopes and its glow.
+            let half=scratch(small(2)),near=scratch(small(2)),quarter=scratch(small(4)),wide=scratch(small(4))
+            run("shrinkLayer",half,[dry]);engine.near.encode(commandBuffer:cmd,sourceTexture:half,destinationTexture:near)
+            run("shrinkLayer",quarter,[near]);engine.far.encode(commandBuffer:cmd,sourceTexture:quarter,destinationTexture:wide)
+            run(fxShaders[unit.kind],out,[dry,near,wide],u)
             return out
         }
         run(fxShaders[unit.kind],out,[dry],u)

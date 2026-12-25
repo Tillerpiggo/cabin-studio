@@ -33,6 +33,8 @@ extension Track {
         if let kind {return kind.hints[j]}
         switch instrument {
         case riftID:return ["How hard every hit bends the picture","How far colors come apart along a bend","How fast the picture springs back","How much of the stage a hit reaches","Blend with the untouched picture"][j]
+        case solidsID:return ["Size of every object","How fine the parts of an object are","How fast objects turn and move inside","Room between the objects of a chord, and gaps between their parts","Brightness"][j]
+        case popID:return ["Size of every shape","How many dots, rings or stripes","How fast the shapes step","Room between the shapes of a chord, and thinner ink","Ink density"][j]
         case murmurID:return ["Size of the swarm","Particle size","How fast the swarm turns, flows and changes shape","How far particles stray from the shape, and the length of their wakes","Brightness"][j]
         case masqueID:return ["How hard patterns jump and overshoot on each step","How fine the patterns are","How much patterns move between steps","How far a pattern carries the picture along with it","Blend with the untouched picture"][j]
         case loomID:return ["Size of the figure","Thread thickness","Number of threads in each corner","How far the edges swing in and out","Thread opacity"][j]
@@ -494,7 +496,7 @@ extension Editor:Board {
                 box(b,ground,5,0.55);if hot(b) {box(b,violet,5,0.13)}
                 outline(b,border,5)
                 text("＋  Add effect",b.midX,b.midY,11.5,hot(b) ? white:soft,.semibold,0.5)
-                tap(b,"Insert echo, invert, reverb, distort or symmetry after this instrument"){self.effectAdder(r,self,P(x:b.minX,y:b.maxY+2))}
+                tap(b,"Insert an effect after this instrument"){self.effectAdder(r,self,P(x:b.minX,y:b.maxY+2))}
             }
         }
         if let drag=slotDrag,p.tracks.indices.contains(drag.lane) {

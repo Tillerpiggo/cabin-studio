@@ -306,6 +306,8 @@ final class PluginView:Desk {
                 row(y+27,"Time",divisions.map(\.0),"Beats between repeats",Int(t.setting("division"))){j in self.change{$0.set("division",Double(j))}}
             }else if t.fx==symmetryFX {
                 row(y+27,"Fold",foldStyles,"The octave you play chooses the fold: copies below C3, mirror from C3, grid from C4, tunnel from C5",t.octave){j in self.change{$0.set("octave",j==1 ? nil:Double(j))}}
+            }else if t.fx==motionFX {
+                row(y+27,"Tint",motionTints,"",Int(t.setting("tint")),["Every copy keeps the picture's colors","Colors turn a little from copy to copy","The copies share out the whole spectrum"]){j in self.change{$0.set("tint",j==0 ? nil:Double(j))}}
             }
             let on=Int(t.setting("always")),b=R(x:x+58,y:y+54,width:w-62,height:22)
             text("Drone",x,y+65,10.5,dim,.semibold)
@@ -333,8 +335,12 @@ final class PluginView:Desk {
             text("Color",x,y+65,10.5,dim,.semibold)
             return
         }else if t.visualFX {
-            row(y,t.drumPads ? "Paper":"Shape",t.instrument==loomID ? loomPapers:t.instrument==rosetteID ? ["Cream","Indigo","Onyx"]:t.instrument==latticeID ? ["Vault","Globes","Portal"]:["Silk","Petals","Facets"],
-                t.drumPads ? "Paper stock":"Base geometry · Combine with notes",t.helixMode ?? 0){j in self.change{$0.helixMode=j}}
+            if t.oneShape {
+                let solid=t.instrument==solidsID
+                row(y,solid ? "Surface":"Inks",solid ? solidsLooks:popLooks,"",t.helixMode ?? 0,
+                    solid ? ["Mirrors under a thin film of color","Black glass with light running along it","Matt clay with soft shadows"]:["Six bright inks","Neon on midnight blue","Black and white with the voice color"]){j in self.change{$0.helixMode=j}}
+            }else{row(y,t.drumPads ? "Paper":"Shape",t.instrument==loomID ? loomPapers:t.instrument==rosetteID ? ["Cream","Indigo","Onyx"]:t.instrument==latticeID ? ["Vault","Globes","Portal"]:["Silk","Petals","Facets"],
+                t.drumPads ? "Paper stock":"Base geometry · Combine with notes",t.helixMode ?? 0){j in self.change{$0.helixMode=j}}}
             if t.instrument==loomID {
                 let all=[("Kit",loomPlays,t.loomPlayMode,"How the drums play the threads"),("Eyes",loomInners,t.loomInnerMode,"Where every second kick draws the threads"),("Turn",loomTurns,t.loomTurnSteps,"How far the two layers turn against each other on each hit")]
                 for (i,o) in all.enumerated() {

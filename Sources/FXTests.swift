@@ -4,11 +4,12 @@ extension Project {
     // One host with one effect, which plays its twelve actions in turn, four
     // beats each: held for two and left to ring for two.
     static func fxStudy(_ kind:Int,_ host:Int)->Project {
-        var p=host==loomID ? Project.loomDemo():host==helixID ? .helixDemo():Project.beat(1)
+        var p=host==loomID ? Project.loomDemo():host==helixID ? .helixDemo():host==solidsID ? .solidsDemo():host==popID ? .popDemo():Project.beat(1)
         p=p.forEditing();p.version=5;p.bars=16
         var r=3
         if p.tracks.count<4 {
             p.tracks[0].instrument=host;p.tracks[0].hits=[:];r=0
+            for i in 1..<3 {p.tracks[i].mute=true}
         }
         r=p.tracks.firstIndex{$0.instrument==host} ?? 0
         let lane=p.insertEffect(kind,on:r)
@@ -219,9 +220,12 @@ private func pixels(_ im:CGImage)->[UInt8] {
 func fxChecks()throws {
     func check(_ ok:Bool,_ what:String)throws {if !ok {throw Problem("FX: "+what)};print("ok  "+what);fflush(stdout)}
     func far(_ a:[UInt8],_ b:[UInt8])->Double {Double(zip(a,b).reduce(0){$0+abs(Int($1.0)-Int($1.1))})/Double(a.count)}
+    // `--only helix,pop,mixer` picks instruments or the rest, which can run side by side.
+    let args=CommandLine.arguments,only=args.firstIndex(of:"--only").map{args[$0+1].lowercased().split(separator:",").map(String.init)}
+    func on(_ s:String)->Bool {only?.contains(s.lowercased().replacingOccurrences(of:" ",with:"-")) ?? true}
     let n=240
-    for host in instruments.indices where host != riftID && host != masqueID {
-        var plain=(host==loomID ? Project.loomDemo():host==rosetteID ? .rosetteDemo():host==murmurID ? .murmurDemo():host==helixID ? .helixDemo():host==latticeID ? .latticeDemo():.beat(1)).forEditing()
+    for host in instruments.indices where host != riftID && host != masqueID && on(instruments[host]) {
+        var plain=(host==loomID ? Project.loomDemo():host==rosetteID ? .rosetteDemo():host==murmurID ? .murmurDemo():host==helixID ? .helixDemo():host==latticeID ? .latticeDemo():host==solidsID ? .solidsDemo():host==popID ? .popDemo():.beat(1)).forEditing()
         if host<helixID {plain.tracks[0].instrument=host}
         let r=plain.tracks.firstIndex{$0.instrument==host}!
         var q=plain;q.version=5
@@ -243,6 +247,7 @@ func fxChecks()throws {
         }
         try check(idle && weak.isEmpty,instruments[host]+": idle effects change nothing, played effects show, bypass is clean"+(weak.isEmpty ? "":" · no change from \(weak) idle \(idle)"))
     }
+    guard on("mixer") else{print("fx checks passed");return}
     // Structure.
     var p=Project.fxDemo();let host=p.tracks.firstIndex{$0.instrument==helixID}!
     try p.validate()
