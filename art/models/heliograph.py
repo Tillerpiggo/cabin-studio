@@ -275,8 +275,8 @@ def cup():
 
 # ---------------------------------------------------------------- the crystal
 
-def cut(points, material, colors, glows, rng):
-    """The hull of some points as a gem: every facet stands alone and has its own light."""
+def cut(points, material, colors, glows, rng, rare=2):
+    """The hull of some points as a gem: every facet stands alone and has its own light. The higher `rare`, the fewer are bright."""
     b = bmesh.new()
     for p in points:
         b.verts.new([float(x) for x in p])
@@ -291,7 +291,7 @@ def cut(points, material, colors, glows, rng):
         if np.dot(n, p.mean(0) - heart) < 0:
             p = p[::-1]
         m = material if isinstance(material, int) else material[int(rng.integers(len(material)))]
-        out.append(Clay(p, [tuple(range(len(p)))], m, color=mix(colors[0], colors[1], rng.random()), glow=mix(glows[0], glows[1], rng.random() ** 2)))
+        out.append(Clay(p, [tuple(range(len(p)))], m, color=mix(colors[0], colors[1], rng.random()), glow=mix(glows[0], glows[1], rng.random() ** rare)))
     b.free()
     return join(out)
 
@@ -320,7 +320,8 @@ def gem():
     rng = np.random.default_rng(5)
     stone = [(1, 90, 0, 0.90), (8, 61, 0, 0.955), (16, 37, 0.5, 0.985), (16, 12.5, 0, 1), (16, -12.5, 0.5, 1), (16, -37, 0, 0.985), (8, -61, 0.5, 0.955), (1, -90, 0, 0.90)]
     size = lambda k: [(n, up, o, far * k) for n, up, o, far in stone]
-    parts = [cut(facets(size(0.27), 0.33), [0, 1, 2, 3, 4, 5], (W(0x8fa6c8), W(0xffffff)), (0.0, 1.0), rng),
+    fine = [(1, 90, 0, 1)] + [(n, up, o, 1) for n, up, o in ((9, 70, 0), (16, 51, 0.5), (22, 33, 0), (26, 16, 0.5), (28, 0, 0), (26, -16, 0.5), (22, -33, 0), (16, -51, 0.5), (9, -70, 0))] + [(1, -90, 0, 1)]
+    parts = [cut(facets([(n, up, o, far * 0.20) for n, up, o, far in fine], 0.33), [0, 1, 2, 3, 4, 5], (W(0x8fa6c8), W(0xffffff)), (0.0, 1.0), rng, 5),
              cut(facets(size(0.39), 0.16), 6, (W(0x9fb4d6), W(0xffffff)), (0.0, 0.7), rng),
              cut(facets(size(0.50)), 7, (W(0xc8d8f0), W(0xffffff)), (0.0, 0.5), rng)]
     fires = [paint("Fire %d" % (i + 1), rough=0.10, metal=0.9, glow=c, strength=6, played=1) for i, c in enumerate((0xff2a1a, 0xff8a10, 0xffe030, 0x30ff60, 0x20a0ff, 0x8a30ff))]
@@ -338,7 +339,7 @@ def ring():
             parts.append(block(0.0025, 0.0035 if k % 6 else 0.006, long, 0.0005, 1, color=DARK * 0.6, glow=0).move(1.0, 0, side * (w - long / 2)).turn(k * TAU / 72))
     for side in (-1, 1):
         parts.append(plug([(0, 0.965), (0.020, 0.965), (0.024, 0.972), (0.024, 0.984), (0.036, 0.988), (0.040, 0.996), (0.040, 1.012), (0.034, 1.018), (0.018, 1.020), (0.018, 1.060), (0, 1.060)], 28, 2, color=STEEL, glow=0).turn(side * math.pi / 2, "y"))
-    place("Graduated Ring", join(parts), [paint("Brass", closed=True, metal=1, rough=0.20), paint("Marks", closed=True, metal=0.5, rough=0.5), paint("Steel", closed=True, metal=1, rough=0.22)], sharp=32)
+    place("Graduated Ring", join(parts), [paint("Brass", closed=True, metal=1, rough=0.34), paint("Marks", closed=True, metal=0.5, rough=0.5), paint("Steel", closed=True, metal=1, rough=0.22)], sharp=32)
     return {"title": "Graduated Ring"}
 
 
@@ -405,7 +406,7 @@ def hall():
         inner = np.tile([0.15, 0.15, 0.1, 0.8, 1.0, 1.0, 0.8, 0.1], 40)
         rib.glow = inner * np.exp(-np.repeat(spine[:, 1], 8) / 6.5) * 0.55
         parts.append(rib.turn(a))
-        parts.append(block(0.10, 0.50, 0.05, 0.01, 1, color=1, glow=1).move(29.75, 0, 0.62 + 2.1).turn(a))
+        parts.append(block(0.10, 0.30, 0.05, 0.01, 1, color=1, glow=1).move(29.75, 0, 0.62 + 2.1).turn(a))
     for r, z, w, h in ((30.4, 9.0, 0.5, 0.45), (30.3, 16.2, 0.45, 0.40), (6.0, 33.0, 0.7, 0.8)):
         parts.append(turned([(r - w, z - h), (r + w, z - h), (r + w, z + h), (r - w, z + h)], count * 3, 0, color=stone * 0.8, glow=0))
     # Seven steps, with a lamp in every third bay.
@@ -417,7 +418,7 @@ def hall():
     for k in range(7):
         for j in range(count):
             a = j * TAU / count
-            parts.append(block(0.03, 0.34, 0.055, 0.006, 1, color=1, glow=0.55).move(20.6 + 1.35 * k - 0.012, 0, 0.36 * k + 0.24).turn(a))
+            parts.append(block(0.03, 0.13, 0.055, 0.006, 1, color=1, glow=0.8).move(20.6 + 1.35 * k - 0.012, 0, 0.36 * k + 0.24).turn(a))
     # A rail on the first gallery.
     for z in (9.95, 10.3):
         parts.append(hoop(29.9, 0.035, count * 4, 5, 0, color=stone, glow=0).move(0, 0, z))

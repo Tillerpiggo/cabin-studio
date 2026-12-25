@@ -11,7 +11,7 @@ extension Staging {
         dials:["Reach","Light","Drift","Haze"],
         hints:["How far pearls fly and how wide their shapes are","How bright beams and pearls shine","How fast everything moves by itself","How thick the air is · At 0 beams only show where they land","Brightness"],
         color:6,tail:4,ahead:0.5,
-        presets:[],
+        presets:[("Cathedral",[1.25,0.9,0.5,1.2],0),("Street lamps",[1,1.1,0.6,1.5],1),("Red wire",[1,1.2,1,0.8],2),("Vacuum",[1.1,1.1,0.8,0.15],0)],
         still:9.4,set:Diorama.heliograph,demo:Project.heliographDemo)
 }
 
@@ -156,6 +156,20 @@ private struct Rig {
         }
         s.beam(a,b,0.30*wide,0.30*wide,l.air*(0.026*k*whole*mist),fade:log(whole/max(1e-5,was)))
     }
+    // A cone of light. It is drawn in pieces, each a little wider, so that it opens evenly.
+    mutating func cone(_ a:V3,_ b:V3,_ ra:Float,_ rb:Float,_ color:V3,fade:Float=0,pieces:Int=6) {
+        for i in 0..<pieces {
+            let u=Float(i)/Float(pieces),v=Float(i+1)/Float(pieces)
+            s.beam(blend(a,b,u),blend(a,b,v),blend(ra,rb,u),blend(ra,rb,v),color*exp(-fade*u),fade:fade/Float(pieces))
+        }
+    }
+    // A circle of light on the floor. Lines this flat would break up if they were part of a model.
+    mutating func circle(_ r:Float,_ width:Float,_ color:V3) {
+        let n=max(28,Int(r*9))
+        guard simd_reduce_max(color)>0.002 else{return}
+        func at(_ i:Int)->V3 {let a=Float(i)*Float(tau)/Float(n);return V3(cos(a)*r,0.012,sin(a)*r)}
+        for i in 0..<n {s.beam(at(i),at(i+1),width,width,color)}
+    }
     mutating func strike(_ i:Int,_ color:V3,_ glow:V3,_ k:Float) {struck[i]=max(struck[i],color*k);lit[i]=max(lit[i],glow*k)}
     // The first pearl that a line meets, and how far away it is.
     func meet(_ a:V3,_ way:V3,_ long:Float)->(pearl:Int,far:Float)? {
@@ -191,7 +205,7 @@ private struct Rig {
         // One line of light falls through the middle, always.
         let k=0.8+0.2*sin(c.turn(16))
         s.beam(V3(0,33,0),hub+V3(0,0.5,0),0.010,0.006,l.rest*(0.30*k*core),fade:-0.8);s.beam(V3(0,33,0),hub+V3(0,0.5,0),0.10,0.05,l.rest*(0.020*k*mist),fade:-0.8)
-        s.beam(hub-V3(0,0.5,0),V3(0,0,0),0.02,0.30,l.rest*(0.05*k*mist),fade:0.6);s.spark(V3(0,0.03,0),0.45,l.rest*(0.05*k))
+        s.beam(hub-V3(0,0.5,0),V3(0,0,0),0.008,0.008,l.rest*(0.12*k*core),fade:0.5);s.spark(V3(0,0.03,0),0.40,l.rest*(0.06*k))
         var room=Prop(at:.zero);room.glow=V4(l.rest*0.75,1);room.tint=V4(l.rest*0.6+0.15,1)
         s.add("heliohall",[room],shadow:false)
         s.add("heliotruss",[Prop(at:V3(0,ringAt,0))])
@@ -313,8 +327,8 @@ private struct Rig {
             let m=places[k]
             s.beam(m+V3(0,0.80*mirrorSize,0),V3(m.x,ringAt-0.1,m.z),0.004,0.004,l.rest*0.10+l.air*0.10*spots[k],fade:0.4)
             if spots[k]>0.01 {
-                s.spark(m+faces[k]*0.03,0.10,l.beam*2.2*spots[k]);s.spark(m+faces[k]*0.03,0.42*l.soft,l.air*0.16*spots[k])
-                s.lamps.append(Lamp(at:m+faces[k]*0.35,reach:4,color:l.beam*0.9*spots[k],size:0.15))
+                s.spark(m+faces[k]*0.03,0.075,l.beam*2.6*spots[k]);s.spark(m+faces[k]*0.03,0.34*l.soft,l.air*0.20*spots[k])
+                s.lamps.append(Lamp(at:m-V3(0,0.75,0),reach:3,color:l.air*0.5*spots[k],size:0.15))
             }
         }
     }
@@ -336,6 +350,7 @@ private struct Rig {
         looks[j]=blend(looks[j],to,k);firing[j]=max(firing[j],n.age<0 ? 0:on)
     }
     mutating func drawHeads() {
+        for j in 0..<2 {let a=pivot(j);s.lamps.append(Lamp(at:a+V3(a.x>0 ? -0.5:0.5,1.0,-0.9),reach:2.6,color:l.above*1.1,size:0.12))}
         for j in stands.indices {
             let d=simd_normalize(looks[j]-pivot(j)),yaw=atan2(d.x,d.z)
             s.add("heliobase",[Prop(at:stands[j],size:headSize,turn:spin(yaw))])
@@ -359,7 +374,7 @@ private struct Rig {
             if on>0 {
                 ray(a,to-way*ball*0.5,on*(1+0.9*exp(-Float(n.age)*8)))
                 // The glass gathers the light behind it and lets it go again.
-                s.beam(to+way*ball,to+way*4.5,0.012,0.55,l.air*(0.9*on*mist),fade:3.4)
+                cone(to+way*ball,to+way*4,0.02,0.34,l.air*(0.7*on*mist),fade:3.6)
             }
             strike(pick,l.beam,l.air,1.5*left)
             // Its light falls on those around it.
@@ -439,21 +454,23 @@ private struct Rig {
     // MARK: Mirrors that turn over
     mutating func flips() {
         for n in c.of(9) {
-            let on=n.v*power*(1-smooth(0,1,Float(n.after/1.0)))
+            let t=Float(n.age),on=n.v*power*(1-smooth(0,1,Float(n.after/1.0))),wheel=on*(0.35+0.65*exp(-t*3))*exp(-t*0.5)
+            if on<=0 {continue}
             for j in 0..<mirrors {
-                let k=(first(n)+j)%mirrors,age=Float(n.age)-Float(j)/12,kept=on*exp(-age*1.7)
-                if age<0 || kept<0.01 {continue}
-                // The crystal throws light at each of them, and each throws it on as it turns.
-                let m=places[k],way=simd_normalize(m-hub)
-                ray(hub+way*0.5,m,kept*0.55,halo:0.7);spots[k]=max(spots[k],kept*1.2)
-                s.spark(m+faces[k]*0.03,0.22,l.beam*(2.4*on*exp(-age*7)),.star)
-                if simd_dot(way,faces[k])<0 {
+                // The crystal throws light at all of them, and each throws it on as it turns.
+                let k=(first(n)+j)%mirrors,age=t-Float(j)/12,m=places[k],way=simd_normalize(m-hub)
+                ray(hub+way*0.5,m,wheel*0.8,halo:0.8);spots[k]=max(spots[k],wheel*0.5)
+                if age<0 {continue}
+                let kept=on*exp(-age*1.1)
+                spots[k]=max(spots[k],on*(0.3+1.5*exp(-age*4)))
+                s.spark(m+faces[k]*0.03,0.26,l.beam*(3.0*on*exp(-age*7)),.star)
+                if simd_dot(way,faces[k])<0,kept>0.01 {
                     let out=simd_reflect(way,faces[k]),hit=meet(m,out,20)
-                    ray(m,m+out*(hit?.far ?? 20),kept,fade:0.06)
+                    ray(m,m+out*(hit?.far ?? 20),kept*1.2,fade:0.05)
                     if let hit {strike(hit.pearl,l.beam,l.air,1.1*kept)}
                 }
             }
-            gem=max(gem,on*0.6*exp(-Float(n.age)*1.2))
+            gem=max(gem,on*0.8*exp(-t*1.2))
         }
     }
 
@@ -494,13 +511,15 @@ private struct Rig {
                 let hit=meet(hub,way,15)
                 if let hit {strike(hit.pearl,pure,spectrum(0.5+0.5*sin(yaw)),0.9*on)}
                 for i in 0..<9 {
-                    let u=Float(i)/8,a=(u-0.4)*0.17*split,w=way*cos(a)+up*sin(a),lands=w.y<0 && hub.y / -w.y<15
+                    let u=Float(i)/8,a=(u-0.4)*0.085*split,w=way*cos(a)+up*sin(a),lands=w.y<0 && hub.y / -w.y<15
                     let long=min(hit?.far ?? 15,lands ? hub.y / -w.y:15),hue=spectrum(u)
-                    s.beam(hub+w*0.42,hub+w*long,0.007,0.0085*long,hue*(1.5*bright*smoke(hub+w*3)*mist),fade:0.17*long)
-                    if lands,hit==nil {s.spark(hub+w*long+V3(0,0.02,0),0.16,hue*(1.1*bright*exp(-long*0.10)))}
+                    cone(hub+w*0.42,hub+w*long,0.006,0.0046*long,hue*(2.4*bright*smoke(hub+w*3)*mist),fade:0.17*long,pieces:3)
+                    if lands,hit==nil {s.spark(hub+w*long+V3(0,0.02,0),0.13,hue*(1.4*bright*exp(-long*0.10)))}
                 }
             }
-            s.lamps.append(Lamp(at:hub+V3(0,-0.2,0.3),reach:9,color:pure*3.5*on,size:0.5));s.spark(hub,0.35,pure*1.6*on)
+            s.lamps.append(Lamp(at:hub+V3(0,-0.2,0.3),reach:9,color:pure*2.4*on,size:0.5))
+            let front=hub+simd_normalize(s.eye-hub)*0.56
+            s.spark(front,0.13,pure*4*on);s.spark(front,0.42,pure*0.35*on)
         }
         var stone=Prop(at:hub,size:1.0,turn:spin(c.turn(32)));stone.glow=V4(l.rest*0.06+l.beam*gem,fires)
         s.add("heliogem",[stone],shadow:false)
@@ -510,9 +529,15 @@ private struct Rig {
 
     // MARK: The floor
     mutating func floor() {
-        var dial=Prop(at:.zero);dial.glow=V4(0,0,0,1)
-        if let n=c.of(4).last {dial.glow=V4(l.pearl*0.7*n.v*power*exp(-Float(n.age)*0.5),1);dial.run=V4((2.2+Float(n.age)*7.6)/stageWide,0.07,2.4,0)}
-        s.add("heliodial",[dial],shadow:false)
+        for n in c.of(4) {
+            let t=Float(n.age),k=n.v*power,r=2.2+t*7.6
+            if r<stageWide {circle(r,0.05,l.beam*(1.6*k*exp(-t*0.6)))}
+            for (j,x) in Shapes.rings.prefix(5).enumerated() {
+                let since=t-Float(j)*0.25
+                if since>0 {circle(x.wide,0.022,l.halo*(1.1*k*exp(-since*1.6)))}
+            }
+        }
+        s.add("heliodial",[Prop(at:.zero)],shadow:false)
     }
     // Only 24 lamps shine on models. The weakest fade out before they would be left out.
     mutating func settle() {
@@ -546,6 +571,10 @@ extension Diorama {
 
 extension Project {
     static func heliographDemo()->Project {
-        staged(heliographID,120,8,(0..<12).map{($0,Double($0)*2.5,1.75,1)})
+        // Single beams in the dark, then mirrors, then the pearls take their shapes, and in the end white light comes apart.
+        let beams:[(Double,Double,Double)]=[(0,0.9,1),(1,0.45,0.6),(1.5,0.45,0.7),(2,0.9,0.95),(3,0.45,0.6),(3.5,0.45,0.8),(5,0.4,0.6),(5.5,0.4,0.75),(6,0.9,1),(7,0.25,0.6),(7.25,0.25,0.7),(7.5,0.25,0.8),(7.75,0.25,0.95),
+            (17,0.4,0.7),(17.5,0.4,0.8),(18,0.9,1),(21.5,0.4,0.7),(22,0.4,0.8),(22.5,0.4,0.9),(25,0.4,0.7),(25.5,0.4,0.8),(26,0.9,0.9)]
+        let rest:[(Int,Double,Double,Double)]=[(4,4,2,1),(1,8,3.4,1),(2,12,1.9,1),(10,14,1.9,1),(5,16,2.75,1),(8,19,0.8,1),(6,20,2.75,1),(9,23,0.9,1),(7,24,3.5,1),(3,26,1.75,0.9),(5,28,2.75,1),(11,28,2.75,1),(10,30,1.25,0.8),(4,30,1,0.8),(8,31,0.8,0.9)]
+        return staged(heliographID,120,8,rest+beams.map{(0,$0.0,$0.1,$0.2)})
     }
 }
