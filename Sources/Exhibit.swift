@@ -71,7 +71,7 @@ extension Diorama {
                 way+=spot*w;sun+=color*w;all+=w
             }
             way/=all;sun/=all
-            let far=V3(way.x*(1+0.5*wide),way.y,-3.1-0.6*wide),r=way.z*(1+0.32*wide)*(1+0.05*kick),bright=way.w*(1+0.45*kick)
+            let far=V3(way.x*(1+0.5*wide),way.y,-3.1-0.6*wide),r=way.z*(1+0.32*wide)*(1+0.05*kick),bright=way.w*(1+0.45*kick)*(1-0.92*c.hold(4,rise:0.05,fall:1.4))
             s.spark(far,r,sun*0.46*bright,.disc);s.spark(far+V3(0,0.42*r,0.01),r*0.55,sun*0.16*bright);s.spark(far,r*1.25,sun*0.12*bright)
             s.lamps.append(Lamp(at:far+V3(0,0,0.9),reach:4.6+wide,color:sun*1.6*bright,size:0.8))
         }
@@ -174,7 +174,9 @@ extension Diorama {
         if trail>0.004 {
             for k in 1...10 {
                 let f=Float(k)
-                crowd.append(placed(foot+way(lead-0.24*f)+V3(0,rest,0),1-0.05*f,spin(turn-0.20*f*trail),(1-0.075*f)*(0.35+0.65*trail),0))
+                var past=placed(foot+way(lead-0.24*f)+V3(0,rest,0),1-0.05*f,spin(turn-0.20*f*trail),(1-0.075*f)*(0.35+0.65*trail),0)
+                if m.head.poses>1 {past.move.x=(p.move.x+1-0.10*f).truncatingRemainder(dividingBy:1)}
+                crowd.append(past)
             }
         }
         sets.append(Set(model:m,props:main,style:style))
@@ -186,6 +188,11 @@ extension Diorama {
             lamps.append(Lamp(at:V3(simd_dot(q.x,a),simd_dot(q.y,a),simd_dot(q.z,a)),reach:3.5,color:color*min(1,2.5/max(0.001,color.max()))*(0.35+0.65*on),size:0.08))
         }
         let heart=mine+V3(0,tall*0.5,0)
+        // The edge of the lift: a circle of light in the floor around every
+        // piece. The light that runs up the model starts here.
+        let edge=min(0.92,simd_length(SIMD2(m.extent.x,m.extent.z))*size*0.98+0.05),lit=c.level*(1-under)
+        circle(place+V3(0,0.004,0),edge,0.0045,c.tone*((0.5+0.9*on+3.0*pulse+1.2*shine)*lit),72)
+        circle(place+V3(0,0.004,0),edge+0.045,0.0015,c.tone*((0.35+1.2*pulse)*lit),72)
         if pulse+shine>0.01 {lamps.append(Lamp(at:heart+V3(0,0,0.9),reach:3,color:c.tone*(0.7*pulse+0.8*shine),size:0.4))}
         // A flash from inside when it bursts, then sparks between the shards.
         if style == .broken {
@@ -218,7 +225,7 @@ extension Project {
         }
         let pieces:[(id:String,color:Int,on:[(Double,Double)],notes:[(Int,Double,Double,Double)])]=[
             ("speaker",1,[(0,8),(28,32)],[(0,0,0.5,1),(0,1,0.5,0.7),(0,2,0.5,1),(0,2.75,0.5,0.8),(1,3,1,1),(0,4,0.5,1),(2,5,1.3,1),(0,6,0.5,1),(0,6.75,0.5,0.8),(0,28,0.5,1),(1,30,1.8,1)]),
-            ("crystal",4,[(8,16),(28,32)],[(11,8,1.7,1),(0,9,0.5,0.8),(8,10,1.6,1),(0,11,0.5,0.9),(10,12,1.7,1),(0,13,0.5,0.8),(4,14,1.3,1),(0,28.5,0.5,1),(11,30,1.8,1)]),
+            ("crystal",4,[(8,16),(28,32)],[(11,8,1.7,1),(0,9,0.5,0.8),(8,10,1.6,1),(0,11,0.5,0.9),(10,12,1.7,1),(0,13,0.5,0.8),(4,14,2.6,1),(0,28.5,0.5,1),(11,30,1.8,1)]),
             ("mirrorball",0,[(16,24),(28,32)],[(5,16,2.8,1),(1,16,2,1),(0,17,0.5,0.8),(0,18,0.5,1),(9,19,1.8,1),(6,20.5,2.7,1),(1,21,1.5,0.9),(0,22,0.5,1),(0,23,0.5,0.8),(0,29,0.5,1),(1,30,1.8,1)]),
             ("jelly",3,[(24,32)],[(7,24,1.8,1),(0,25,0.5,0.8),(3,26.25,1.5,1),(0,29.5,0.5,1),(11,30,1.8,1)])]
         var p=staged(exhibitID,112,8,[])

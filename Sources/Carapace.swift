@@ -280,7 +280,7 @@ extension Diorama {
                 let f=road[d]
                 var p=Prop(at:f.at,size:smooth(-7,-6.4,a),turn:spin(-f.turn));p.glow=V4(ink*((0.80+1.1*exp(a*1.5))*shine),0);bars.append(p);continue
             }
-            // The pieces ride along for a moment, hang in the air while the note lasts, and fly past the lens.
+            // The pieces ride along and sink while the note lasts, then drop to the road and pass the lens.
             // Their time runs fast on the blow, nearly stands while it is held, and then runs on.
             let z=Float(n.after),held=min(a,Float(n.long)),time=0.14+0.55*(1-exp(-a/0.07))+0.16*held+2.4*z,force=1.5*(0.55+0.45*hard)*(0.7+0.3*n.v)
             let back=pace*(z-0.20*(1-exp(-z/0.20)))+0.55*(1-exp(-a/0.12)),up=0.25*(1-exp(-a/0.12))-2.2*z*z
