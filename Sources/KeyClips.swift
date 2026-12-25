@@ -165,10 +165,11 @@ struct KeyScene {
 }
 
 // All moments of a clip side by side, in memory the screen can show as it is.
-// `still` stands for the whole clip where nothing may move: well into the hold.
 final class KeySheet {
-    static let count=28,across=7,down=(count+across-1)/across,edge=2,still=10
+    static let count=28,across=7,down=(count+across-1)/across,edge=2
     let surface:IOSurface,wide:Int,tall:Int
+    // The moment that stands for the whole clip where nothing may move.
+    private(set) var still=10
     init?(wide:Int,tall:Int) {
         let options:[CFString:Any]=[kIOSurfaceWidth:wide*Self.across,kIOSurfaceHeight:tall*Self.down,kIOSurfaceBytesPerElement:4,kIOSurfacePixelFormat:kCVPixelFormatType_32BGRA]
         guard let s=IOSurfaceCreate(options as CFDictionary) else{return nil}
@@ -178,6 +179,23 @@ final class KeySheet {
     // Where moment `i` is, in pixels from the top left.
     func place(_ i:Int)->R {R(x:i%Self.across*wide,y:i/Self.across*tall,width:wide,height:tall)}
     var bytes:Int {IOSurfaceGetAllocSize(surface)}
+    // Of the moments while the key is down, the one least like those before.
+    func chooseStill() {
+        IOSurfaceLock(surface,.readOnly,nil);defer{IOSurfaceUnlock(surface,.readOnly,nil)}
+        let bytes=IOSurfaceGetBaseAddress(surface).assumingMemoryBound(to:UInt8.self),row=IOSurfaceGetBytesPerRow(surface),step=max(4,tall/16)
+        var most=0
+        for i in 3...16 {
+            let r=place(i),shift=Int(r.minY)*row+Int(r.minX)*4
+            var sum=0
+            for y in stride(from:step/2,to:tall,by:step) {
+                for x in stride(from:step/2,to:wide,by:step) {
+                    let p=y*row+x*4
+                    for k in p..<(p+3) {sum+=abs(Int(bytes[k])-Int(bytes[k+shift]))}
+                }
+            }
+            if sum>most {most=sum;still=i}
+        }
+    }
     // The whole sheet for the processor.
     func bitmap(_ body:(CGContext)->Void) {
         IOSurfaceLock(surface,[],nil);defer{IOSurfaceUnlock(surface,[],nil)}
@@ -218,7 +236,9 @@ final class KeyPainter {
                 take.done(out)
             }
             guard take.finish() else{return false}
-            done=end;return true
+            done=end
+            if finished {sheet.chooseStill()}
+            return true
         }
     }
 }

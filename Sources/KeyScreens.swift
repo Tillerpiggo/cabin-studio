@@ -31,7 +31,7 @@ final class KeyFilm {
         sheet=s;pace=p
         if new {layer.contents=s.surface}
         let down=layer.contentsAreFlipped()
-        layer.contentsRect=s.part(KeySheet.still,down)
+        layer.contentsRect=s.part(s.still,down)
         layer.removeAnimation(forKey:"film")
         if !p.still {
             let a=CAKeyframeAnimation(keyPath:"contentsRect")
@@ -181,6 +181,14 @@ final class KeyDeck {
     fileprivate var lane:UUID?,serial=0,stale:Double?,looked=0.0,awake=false
     fileprivate var hover:Int?,since=0.0,shown=0.0
     fileprivate var picked=(serial:-1,notes:Set<UUID>(),rows:Set<Int>())
+    // How wide a name is for each point of its size.
+    private var names=[String:Double]()
+    func breadth(_ s:String)->Double {
+        if let w=names[s] {return w}
+        let w=(s as NSString).size(withAttributes:[.font:NSFont.systemFont(ofSize:11,weight:.semibold)]).width/11
+        names[s]=w
+        return w
+    }
     // Tests decide for themselves whether things may move.
     static var still:Bool? = Duo.testing ? false:nil
 }
@@ -227,7 +235,7 @@ extension Editor {
     func printKey(_ action:Int,_ r:R) {
         guard let cast=deck.cast,let s=deck.store.sheet(cast.name(action)),let image=s.image else{return}
         let e=Double(KeySheet.edge)
-        picture(image.cropping(to:s.place(KeySheet.still).insetBy(dx:e,dy:e))!,r,2)
+        picture(image.cropping(to:s.place(s.still).insetBy(dx:e,dy:e))!,r,2)
     }
     func wantKeys() {
         let d=deck

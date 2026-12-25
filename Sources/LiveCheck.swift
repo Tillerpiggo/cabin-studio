@@ -62,7 +62,7 @@ func livePhotos(_ e:Editor)throws {
             guard let s=keys.films[p.pitch]?.sheet,let all=s.image else{throw Problem("Live window: \(what), no clip on \(pitchName(p.pitch))")}
             func tile(_ i:Int)->[Double] {coarse(all.cropping(to:s.place(i).insetBy(dx:2,dy:2))!)}
             let r=R(x:p.rect.minX*scale,y:p.rect.minY*scale,width:p.rect.width*scale,height:p.rect.height*scale)
-            let seen=coarse(photo.cropping(to:r)!),own=apart(seen,tile(KeySheet.still)),mirrored=apart(seen,tile(KeySheet.still+KeySheet.across))
+            let seen=coarse(photo.cropping(to:r)!),own=apart(seen,tile(s.still)),mirrored=apart(seen,tile((KeySheet.down-1-s.still/KeySheet.across)*KeySheet.across+s.still%KeySheet.across))
             worst=max(worst,own)
             try need(own<12 && own<=mirrored+1,"\(what), \(pitchName(p.pitch)) shows another moment: \(own) from its own, \(mirrored) from the mirrored one")
         }

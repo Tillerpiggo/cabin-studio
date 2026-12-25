@@ -128,7 +128,8 @@ extension Editor {
                     box(R(x:rect.maxX-4,y:rect.minY+2,width:2,height:rect.height-4),ground,1,0.55)
                 }
             }
-            if on {outline(rect.insetBy(dx:-0.5,dy:-0.5),color,2,1,1.5)}
+            // Around a tiny note it would only smear, and thousands take long.
+            if on {if min(rect.width,rect.height)>=3.5 {outline(rect.insetBy(dx:-0.5,dy:-0.5),color,2,1,1.5)}}
             else if hover {outline(rect,white,2)}
         }
         if let (note,edge)=edges.last(where:{$0.1.contains(pointer)}),

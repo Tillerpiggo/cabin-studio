@@ -43,6 +43,7 @@ extension KeySheet {
               let image=CGImageSourceCreateImageAtIndex(source,0,nil),image.width>0,image.width%Self.across==0,image.height%Self.down==0 else{return nil}
         self.init(wide:image.width/Self.across,tall:image.height/Self.down)
         bitmap{$0.draw(image,in:R(x:0,y:0,width:image.width,height:image.height))}
+        chooseStill()
     }
     var jpeg:Data? {
         let data=NSMutableData()

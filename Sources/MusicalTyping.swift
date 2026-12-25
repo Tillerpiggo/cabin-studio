@@ -138,7 +138,11 @@ final class TypingKeys:NSView {
     }
     override func mouseMoved(with event:NSEvent){point(convert(event.locationInWindow,from:nil))}
     override func mouseExited(with event:NSEvent){over=nil}
-    func point(_ pt:P){over=hit(pt).map{$0-base}}
+    func point(_ pt:P){
+        over=hit(pt).map{$0-base}
+        // The pointer is no longer over the editor, even where this lies on top.
+        if let e=editor,e.pointer.x>=0 {let old=e.pointer;e.pointer=P(x:-1,y:-1);e.refreshHover(old)}
+    }
     private var bed:R {R(x:14,y:44,width:bounds.width-28,height:bounds.height-102)}
     func keyRect(_ offset:Int)->R {
         let b=bed,w=b.width/Double(Self.whites.count)
