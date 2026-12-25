@@ -181,6 +181,7 @@ final class KeyDeck {
     fileprivate var lane:UUID?,serial=0,stale:Double?,looked=0.0,awake=false
     fileprivate var hover:Int?,since=0.0,shown=0.0
     fileprivate var picked=(serial:-1,notes:Set<UUID>(),rows:Set<Int>())
+    fileprivate var acts=(serial:-1,lane:0,keys:[Int:Int?]())
     // How wide a name is for each point of its size.
     private var names=[String:Double]()
     func breadth(_ s:String)->Double {
@@ -197,9 +198,14 @@ extension Editor {
     // Clips are for eyes. Nothing runs where nobody can see it.
     private var watched:Bool {!perform && home==nil && (Duo.testing || window?.occlusionState.contains(.visible)==true)}
     // What a key of the selected lane does. Drum lanes do the same on every key.
+    // Every row asks with every repaint, so it is worked out once for each change.
     func keyAction(_ pitch:Int)->Int? {
-        let t=p.tracks[selected]
-        return selected<3 && t.instrument<6 ? 60:t.action(pitch)
+        let d=deck
+        if d.acts.serial != duo.serial || d.acts.lane != selected {d.acts=(duo.serial,selected,[:])}
+        if let a=d.acts.keys[pitch] {return a}
+        let t=p.tracks[selected],a=selected<3 && t.instrument<6 ? 60:t.action(pitch)
+        d.acts.keys[pitch] = .some(a)
+        return a
     }
     // The letter that plays a key from the computer's keyboard.
     func keyLetter(_ pitch:Int)->String? {
@@ -308,8 +314,10 @@ extension Editor {
         }
         return deck.picked.rows
     }
-    func markRow(_ r:R,_ color:Int) {
-        box(r,color,0,0.11);box(R(x:r.minX,y:r.minY,width:2.5,height:r.height),color,0,0.9)
+    // Filled once in the mixed color. Blending every row a second time shows when
+    // many are marked.
+    func markRow(_ r:R,_ bed:Int,_ color:Int) {
+        box(r,mix(bed,color,0.11));box(R(x:r.minX,y:r.minY,width:2.5,height:r.height),color,0,0.9)
     }
 
     // MARK: Card

@@ -217,7 +217,7 @@ final class TypingKeys:NSView {
             box(top,face,5)
             if black && !down {outline(top,0x464a58,5)}
             if pitch>127 {box(r,ground,4,0.85);continue}
-            if let cast,let action=e.keyAction(pitch),let r=screenRect(offset,cast.aspect) {
+            if let cast,let r=screenRect(offset,cast.aspect),let action=e.keyAction(pitch) {
                 box(r,0x0a0c11,4);box(r,tr.visualFX ? color:tint,4,0.16)
                 screens.append(.init(pitch:pitch,action:action,rect:r))
                 if e.printingFrame {e.printKey(action,r)}

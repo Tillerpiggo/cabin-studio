@@ -228,17 +228,17 @@ extension Editor {
             let hover=hot(region),lit=active || hover
             let split=region.maxX-min(103,keys.width*0.48),ebony=(region.maxX-split)*0.66
             let tint=tr.visualFX ? helixColors[tr.effect(key)]:c,marked=picked.contains(key)
-            box(R(x:split,y:sy,width:region.maxX-split,height:dy),lit ? c:0xcbd0d7)
+            func face(_ plain:Int)->Int {lit ? c:marked ? mix(plain,tint,0.42):plain}
+            box(R(x:split,y:sy,width:region.maxX-split,height:dy),black && !lit ? 0xcbd0d7:face(0xcbd0d7))
             if black {
-                box(R(x:split,y:sy,width:ebony,height:dy),lit ? c:0x11141a,1.4)
+                box(R(x:split,y:sy,width:ebony,height:dy),face(0x11141a),1.4)
                 box(R(x:split+ebony,y:sy+dy*0.5,width:region.maxX-split-ebony,height:0.55),ground)
             }
-            if marked && !lit {box(R(x:split,y:sy,width:black ? ebony:region.maxX-split,height:dy),tint,black ? 1.4:0,0.42)}
             if [0,5].contains(key%12) {box(R(x:split,y:sy+dy-0.55,width:region.maxX-split,height:0.55),ground)}
             if key%12==0 {box(R(x:region.minX,y:sy+dy-0.7,width:split-region.minX,height:0.7),border)}
             if lit {box(R(x:region.minX,y:sy,width:split-region.minX,height:dy),c,0,0.24)}
             else if marked {box(R(x:region.minX,y:sy,width:split-region.minX,height:dy),tint,0,0.17)}
-            if let cast,let action=keyAction(key),let r=keyScreen(R(x:split,y:sy,width:region.maxX-split,height:dy),ebony-22,cast.aspect) {
+            if let cast,let r=keyScreen(R(x:split,y:sy,width:region.maxX-split,height:dy),ebony-22,cast.aspect),let action=keyAction(key) {
                 box(r,0x0a0c11,2);box(r,tint,2,0.16)
                 screens.append(.init(pitch:key,action:action,rect:r))
                 if printingFrame {printKey(action,r)}
@@ -256,9 +256,9 @@ extension Editor {
                     text(label,region.minX+4,region.midY,10,soft,.medium,0,true)
                 }
             }
-            box(R(x:x,y:sy,width:grid.width,height:dy),black ? 0x1e2027:0x2b2e36)
-            if root {box(R(x:x,y:sy,width:grid.width,height:dy),c,0,0.10)}
-            if marked {markRow(R(x:x,y:sy,width:grid.width,height:dy),tint)}
+            let row=R(x:x,y:sy,width:grid.width,height:dy),bed=black ? 0x1e2027:0x2b2e36
+            if marked {markRow(row,bed,tint)}else{box(row,bed)}
+            if root {box(row,c,0,0.10)}
             if key%12==0 {box(R(x:x,y:sy+dy-1,width:grid.width,height:1),dim,0,0.32)}
             zone(region,"Play "+pitchName(key)+" · Hold to keep it going · Scroll vertically for more pitches"){pt,first in
                 self.strikeKey(first ? key:self.pianoKey(P(x:region.midX,y:pt.y))?.pitch ?? key,first)
