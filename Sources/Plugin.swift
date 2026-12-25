@@ -42,12 +42,28 @@ class Desk:NSView,Board {
     }
     override func mouseDown(with e:NSEvent) {
         read(e);clicks=e.clickCount
+        // Picking and dragging are the editor's, so it needs the same keys.
+        desk.shift=shift;desk.option=option;desk.commandHeld=e.modifierFlags.contains(.command);desk.clicks=clicks
+        desk.beginGesture()
         drag=zones.last{$0.rect.contains(pointer)}
+        let event=NSApp.currentEvent
         drag?.action(pointer,true);needsDisplay=true
+        if NSApp.currentEvent !== event {drag=nil;desk.endGesture()}
     }
-    override func mouseDragged(with e:NSEvent) {read(e);drag?.action(pointer,false);needsDisplay=true}
+    override func mouseDragged(with e:NSEvent) {
+        // Escape in the middle of a drag ends it.
+        if desk.direct.before==nil {drag=nil}
+        read(e);desk.option=option;drag?.action(pointer,false);desk.showBadge();needsDisplay=true
+    }
     override func mouseUp(with e:NSEvent) {
-        read(e);drag=nil;desk.release("plugin");finishSlot(pointer);needsDisplay=true
+        read(e);drag=nil;desk.release("plugin")
+        if desk.haul != nil {desk.finishHaul()}else{finishSlot(pointer)}
+        desk.endGesture();needsDisplay=true
+    }
+    override func flagsChanged(with e:NSEvent) {
+        option=e.modifierFlags.contains(.option)
+        if desk.haul != nil || desk.direct.level != nil,drag != nil {desk.option=option;drag?.action(pointer,false);desk.showBadge();needsDisplay=true}
+        else{super.flagsChanged(with:e)}
     }
     override func rightMouseDown(with e:NSEvent) {
         read(e)
@@ -62,6 +78,11 @@ class Desk:NSView,Board {
         paint()
         if printing {for m in meterSpots {drawLevel(m.rect,desk.level(m.track))}}
     }
+    // On screen a desk is painted like the panes of the editor (Paint.swift).
+    private let surfaces=PaneSurfaces()
+    override var wantsUpdateLayer:Bool {desk.rasterUI}
+    override func updateLayer() {layer?.contents=surfaces.paint(bounds,Double(window?.backingScaleFactor ?? 2)){draw(bounds)}}
+    override func viewDidChangeBackingProperties() {super.viewDidChangeBackingProperties();needsDisplay=true}
     func tick() {
         let spots=meterSpots.map{(rect:$0.rect,level:desk.level($0.track))}
         meters.update(layer,spots){r in self.layer?.isGeometryFlipped==true ? r:self.convertToLayer(r)}
@@ -179,7 +200,11 @@ extension Editor {
         if !CommandLine.arguments.contains("--screens") {panel.orderFront(nil)}
         redraw()
     }
-    func pluginClosed(_ id:UUID) {plugins[id]=nil;redraw()}
+    func pluginClosed(_ id:UUID) {
+        plugins[id]=nil
+        if case .level(id,_,_)=picked {unpick()}
+        redraw()
+    }
     func refreshPlugins() {
         for (id,panel) in plugins {
             if lane(id)==nil {panel.close()}else{panel.view.refresh()}
@@ -253,7 +278,7 @@ final class PluginView:Desk {
         guard !busy,moving || shown != revision || lastBeat != desk.pos,let scene else{return}
         busy=true;shown=revision;lastBeat=desk.pos
         let s=desk.liveScene(scene),t=desk.pos,parts=desk.liveParts(),pads=desk.flashes()
-        let ages=desk.live.map{(desk.now-$0)*desk.p.tempo/60}
+        let ages=desk.live.map{(desk.now-$0)*desk.beatRate}
         Self.worker.async { [weak self] in
             let image=s.render(t,size:240,live:ages,midi:parts,pads:pads)
             DispatchQueue.main.async {
@@ -268,6 +293,7 @@ final class PluginView:Desk {
     override func mouseDown(with e:NSEvent) {
         if desk.selected != row {desk.selectLane(row)}
         super.mouseDown(with:e)
+        if track.fx==clonesFX && pointer.y>=Self.rigTop {holdLevel()}
     }
     func change(_ action:(inout Track)->Void) {
         let r=row
@@ -335,6 +361,19 @@ final class PluginView:Desk {
                 row(y+27,"Tint",motionTints,"",Int(t.setting("tint")),["Every copy keeps the picture's colors","Colors turn a little from copy to copy","The copies share out the whole spectrum"]){j in self.change{$0.set("tint",j==0 ? nil:Double(j))}}
             }else if t.fx==muteFX {
                 row(y+27,"Sound",["Keeps playing","Goes silent"],"",t.setting("sound")>0 ? 1:0,["Only the picture leaves","The instrument's notes go quiet by the same amount"]){j in self.change{$0.set("sound",j==0 ? nil:1)}}
+            }else if t.fx==placeFX {
+                // What is past the border, and how long the moves take.
+                let edge=clamp(Int(t.setting("edges")),0,2),pace=clamp(Int(t.setting("pace")),0,placePaces.count-1),step=(w-58)/2
+                text("Moves",x,y+38,10.5,dim,.semibold)
+                for (i,o) in [("edges",placeEdges,edge,"Edges · ","What is past the border. Over Repeat and Mirror, Left, Right, Up and Down keep going while held"),
+                              ("pace",placePaces.map(\.0),pace,"Pace · ","How long one turn, bounce, swing or screen takes")].enumerated() {
+                    let b=R(x:x+58+step*Double(i),y:y+27,width:step-4,height:22)
+                    chip(b,o.3+o.1[o.2]+"  ⌄",o.4,false,c){
+                        self.desk.popUp(o.1.enumerated().map{j,name in (name,j==o.2,{self.change{$0.set(o.0,j==0 ? nil:Double(j))}})},nil,self,P(x:b.minX,y:b.maxY))
+                    }
+                }
+            }else if t.fx==colorFX {
+                row(y+27,"From",colorSources,"",clamp(Int(t.setting("from")),0,colorSources.count-1),["Dark parts take the dark end, bright parts the bright end","Colors go outward from the middle","Colors go from left to right","Each color of the picture gets one of its own"]){j in self.change{$0.set("from",j==0 ? nil:Double(j))}}
             }else if t.fx==clonesFX {
                 let v=clamp(Int(t.setting("view")),0,3)
                 row(y+27,"View",cloneViews,"",v,["Rocks from side to side","Goes all the way round","Straight on, without a tilt","From the middle of the structure"]){j in self.change{$0.set("view",j==0 ? nil:Double(j))}}
@@ -418,8 +457,10 @@ final class PluginView:Desk {
         guard desk.lane(id) != nil else{return}
         let e=desk,r=row,t=track,c=tones[t.color],w=bounds.width,on = !t.mute
         box(bounds,panelFill)
-        let g=CGGradient(colorsSpace:rgbSpace,colors:[rgb(c,0.17),rgb(c,0)] as CFArray,locations:[0,1])!
-        NSGraphicsContext.current!.cgContext.drawLinearGradient(g,start:.zero,end:P(x:0,y:84),options:[])
+        art(R(x:0,y:0,width:w,height:84),[84,c]){ctx,r in
+            let g=CGGradient(colorsSpace:rgbSpace,colors:[rgb(c,0.17),rgb(c,0)] as CFArray,locations:[0,1])!
+            ctx.drawLinearGradient(g,start:r.origin,end:P(x:r.minX,y:r.maxY),options:[])
+        }
         // Header: power, name, presets, A/B.
         let power=R(x:14,y:9,width:32,height:28)
         box(power,on ? c:button,7,on ? 0.24:1);if hot(power) {box(power,white,7,0.07)}
@@ -502,7 +543,7 @@ final class PluginView:Desk {
                 if first {e.selectLane(self.row);e.press(self.row,key,self.shift ? 0.46:1,"plugin")}
             }
         }
-        if t.fx==clonesFX {rigDeck(384)}
+        if t.fx==clonesFX {rigDeck(Self.rigTop)}
         text(hint.isEmpty ? (e.learning != nil ? "Move a control on your MIDI device to link it":"The keys on the pads play whichever device is selected"):hint,14,bounds.height-14,10.5,dim,.medium,0,false,w-28)
     }
 }

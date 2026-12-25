@@ -522,6 +522,61 @@ or later. Older versions do not understand linked loops. MIDI and movie
 exports include every repetition. Pasting or deleting a bar within a loop
 writes out its repeated notes so unrelated bars retain their music.
 
+DELETE, MOVE AND COPY ANYTHING
+
+The same few moves work on tracks, stacks, effects, regions, notes, drum hits,
+markers, automation points, the loop area and the levels of Clones:
+
+Click         Select it. Delete acts on the last thing you clicked
+Delete        Remove it
+Drag          Move it
+Option-drag   Leave it where it is and move a copy
+⌘D            Repeat it right after the original
+
+A plus next to the pointer means that you are making a copy. Press or let go
+of Option during a drag to switch between the two. Esc calls the drag off, and
+one ⌘Z takes back any of these. Shift-click or ⌘-click selects several tracks,
+effects, regions or notes.
+
+Drag a track by its name: between two rows to move it, onto a folder to put it
+in that stack, or onto another track to group the two. Drag an effect to
+another track to move it there, in the track list or in the panel on the right.
+Deleting a stack deletes its tracks. Copying the loop area copies its music on
+every track, in place of what was there.
+
+Kick, Snare and Hi-hat can go too. + Track → Drum Tracks brings them back,
+without notes. To take the backing audio out of the song, click its name and
+press Delete. The file stays where it is.
+
+DUPLICATE A TRACK IN OTHER WAYS
+
+Right-click a track. A click on Duplicate Track makes a plain copy, and resting
+on it shows the other ways. Each copy is a track of its own that you can edit.
+With several tracks selected, all of them are copied.
+
+Empty Copy      The same instrument, knobs and effects without the notes
+In Time         A canon that starts later, half or double time, or reversed
+In Pitch        An octave up or down, or mirrored
+On Other Pads   The same for instruments that are played with pads
+In Space        Copies around the original, with Clones
+In Motion       A crowd that moves in formation, with Motion
+As an Echo      Repeats that trail behind, with Echo
+
+The last three are silent and hold one pad of their effect down. Choose another
+under Drone in the effect's window, or turn it off there and play the pads.
+
+SLOW THE SONG DOWN
+
+Click 1× next to the BPM to play the whole song at half speed, and again for a
+quarter. The sound, the picture and the metronome slow down together, and the
+pitch drops like a tape. Use it to look closely, to practice or to record a
+fast part: what you play lands on the beats you hear. The tempo, your saved
+project and exports stay as they are. The Transport menu has it too.
+
+To change the music itself, choose Edit → Half Speed or Double Speed. They
+stretch the selected notes, regions or tracks from where they start. Right-click
+has them too: under Speed for notes, regions and stacks, under More for a track.
+
 EXTEND THE TIMELINE
 
 Drag the gold End marker in either ruler. Hold near the edge to keep
@@ -562,11 +617,12 @@ to load it everywhere. Point at a row and click ＋ to add a track with it.
 
 DRAG FROM THE LIBRARY
 
-Drag an instrument from the library onto the tracks to add a new track with it.
-The violet line shows where it will go: above a row at its upper edge, below it
-anywhere else. Dropping on an open folder puts the track inside. Existing
-tracks never change, and Esc cancels. Clicking an instrument still loads it.
-Drag an effect onto any track to insert it there.
+Drag an instrument from the library between two rows to add a new track there.
+A violet line shows the place. Drop it on the middle of a track to give that
+track the new instrument. A violet frame shows which one, and its notes stay.
+Dropping on a folder puts a new track inside. Clicking an instrument still
+loads it. Drag an effect onto a track to add it at the end, or onto one of
+its effects to put it right after that one. Esc cancels.
 
 QUANTIZE
 
@@ -600,7 +656,8 @@ Open File → Load Afterimage · Effects Rack for Echo, Symmetry and Invert on a
 Helix track. Click + Add effect in the panel on the right. Effects are sorted
 by what they do. Click one to add it, or rest on it and choose a preset to add
 it with those settings. The panel has the instrument at the top, its effects
-below in order, and a level fader. Drag an effect to change the order.
+below in order, and a level fader. Drag an effect to change the order or to
+move it to another track. Press Delete to remove the one you clicked.
 
 Echo       Repeats that drift, turn and shift in hue
 Invert     Flips the colors
@@ -617,6 +674,8 @@ Texture    Covers it in a pattern that follows its shapes: Hilbert's curve,
            circuits, contours, stripes, dots, scales, cells, hexes and smoke
 Mute       Takes the instrument off the stage while a note is held
 Clones     Builds copies of the instrument in 3D
+Place      Position, size and turn, and twelve moves
+Color      Twelve palettes to recolor it with
 
 Every effect has twelve actions, one for each note from C to B. Hold two notes
 to combine two actions. Light is the subtle one: try its Barely there preset.
@@ -636,6 +695,32 @@ apart from the Sound switch in Mute. Export MIDI Notes writes effect lanes as
 ordinary tracks.
 
 ⇧⌘X shows or hides the mixer, with level and pan for every track.
+
+MOVE AN INSTRUMENT    /    PLACE
+
+Add Place to a track. Across, Up, Size and Turn say where the instrument stands,
+even when no note plays. Right-click one to automate it: a curve on Across
+carries the instrument over the stage. Notes move it from there and it comes
+back when they end:
+
+ Z X C V   Left, Right, Up and Down. Hold two for a corner
+ B N       Near and Far
+ M ,       Spin and Flip make one whole turn on every note
+ . / Q     Orbit, Bounce and Sway go on while you hold them
+ W         Shake
+
+Edges chooses what is past the border: nothing, the same picture again, or its
+mirror image. With Repeat or Mirror, the first four pads scroll the picture for
+as long as you hold them, like a conveyor belt. Pace sets how long one bounce,
+swing, turn or screen takes.
+
+RECOLOR AN INSTRUMENT    /    COLOR
+
+Add Color to a track and hold a pad: Sunset, Ocean, Ember, Acid, Vapor, Forest,
+Candy, Gold, Mono, Riso, Aurora or Spectrum. Dark parts take the dark end of the
+palette and bright parts the bright end. From can also spread the palette in
+rings, from left to right, or by the colors the instrument already has. Shift
+slides the palette along and Flow keeps it moving.
 
 MAKE AN INSTRUMENT DISAPPEAR    /    MUTE
 
@@ -658,7 +743,8 @@ key, and Radial, Dimensions, Fractals and Mandala each explore one idea.
 Mix from takes a base, all pads or one structure from another preset.
 
 The lower half of the window edits one pad at a time. Pick a pad, then a shape,
-its counts, spacing, size and turn. ＋ nests another level inside. Depth
+its counts, spacing, size and turn. ＋ nests another level inside. Drag a level
+outwards or inwards, ⌥ drag it to copy it, or press Delete to remove it. Depth
 repeats the shape inside itself, which makes a fractal. Grids, sponges,
 pyramids and flakes work in one to four dimensions. Base holds levels that sit
 under every pad. View sets how the camera moves. One picture shows up to
@@ -883,9 +969,11 @@ independent. Save in 2.16 to retain folders, routing and curves.
 
 Click the chevron beside a track for height automation. Right-click a track
 name → Automation for Weight, Bounce and Travel. Draw directly in the child row,
-or Shift-drag to erase. These multiply the inspector values from zero to
-double. For Supernova the lanes control Radius, Grain, Swirl and Decay in
-that order. Auto toggles automation rows without closing the piano roll.
+or Shift-drag to erase. Drag a point to move it. ⌘-drag selects the points you
+pass, and a click on the name of a curve selects all of them. The curves
+multiply the inspector values from zero to double. For Supernova the lanes
+control Radius, Grain, Swirl and Decay in that order. Auto toggles automation
+rows without closing the piano roll.
 
 PLAY AN INDEPENDENT MIDI PART
 
@@ -989,8 +1077,8 @@ WRITE A PART
 
 • The piano roll supports every instrument lane. M mutes a lane and S
   solos it. The backing mix is a separate stereo track. If you choose
-  View → Single Bar Editor on a drum track you can paint or erase steps.
-  Erasing a step there removes all notes beginning in its sixteenth.
+  View → Single Bar Editor on a drum track you can paint steps. Click a hit
+  and press Delete to erase it, or drag it to another step.
 • Click Auto. Draw height multipliers on the selected lane, from zero at
   the bottom to double at the top. Shift erases points. The line interpolates
   across bars and holds its first and last values beyond the end points.
@@ -1046,6 +1134,7 @@ to cancel. Export needs free disk space, roughly 120 MB per minute or 240 MB for
 
 Space   Play / pause              Enter   Return to start
 Esc     Stop and rewind           L       Loop the song or loop area
+Delete  Remove what you clicked   ⌘D      Duplicate it
 ← / →   Move one step             [ / ]   Previous / next bar
 F       Fullscreen stage          ⌘/      Open this guide
 ⌘Z      Undo                      ⇧⌘Z     Redo

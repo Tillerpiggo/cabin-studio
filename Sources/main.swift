@@ -104,11 +104,13 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         add(edit,"Cut","x"){if !typed(#selector(NSText.cut(_:))) {e.cutItems()}}
         add(edit,"Copy","c"){if !typed(#selector(NSText.copy(_:))) {e.copyItems()}}
         add(edit,"Paste at Playhead","v"){if !typed(#selector(NSText.paste(_:))) {e.pasteItems()}}
-        add(edit,"Duplicate","d"){e.duplicateItems()}
+        add(edit,"Duplicate","d"){e.duplicatePicked()}
         add(edit,"Select All MIDI Notes","a"){if !typed(#selector(NSText.selectAll(_:))) {e.selectAllNotes()}}
-        add(edit,"Delete Selected Notes or Regions"){e.deleteNotes()}
+        add(edit,"Delete"){e.deletePicked()}
         add(edit,"Quantize to Grid On / Off","u"){e.quantize()}
         add(edit,"Quantize Settings…"){e.showQuantize()}
+        add(edit,"Half Speed"){e.stretchPicked(true)}
+        add(edit,"Double Speed"){e.stretchPicked(false)}
         add(edit,"Split Region at Playhead","K"){e.splitAtHead()}
         edit.addItem(.separator())
         add(edit,"Copy Bar"){e.copyBar()}
@@ -122,10 +124,11 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         add(edit,"Clear Selected Lane in Bar"){e.clearBar()}
         let lanes=group("Track")
         add(lanes,"New MIDI Track","t"){e.addPart()}
+        add(lanes,"Add Drum Tracks"){e.addDrums()}
         add(lanes,"Duplicate Track"){e.duplicateTrack(e.selected)}
         add(lanes,"Rename Track"){e.renameInline(e.selected)}
         add(lanes,"MIDI Input…"){e.settings()}
-        add(lanes,"Delete Track"){e.removePart()}
+        add(lanes,"Delete Track"){e.removeLane(e.selected)}
         add(lanes,"Group Selected Tracks","g"){e.newStack()}
         lanes.addItem(.separator())
         for (i,k) in fxKinds.enumerated() {add(lanes,"Insert "+k.name){e.addEffect(i,on:e.selected)}}
@@ -156,6 +159,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         add(view,"Metronome"){e.toggleClick()}
         add(view,"Countdown Before Recording"){e.toggleCountIn()}
         add(view,"Tap Tempo"){e.tapTempo()}
+        for (s,name) in zip(speeds,speedNames) {add(view,"Play at \(name) Speed"){e.setSpeed(s)}}
         add(view,"Add Marker at Playhead","'"){e.addMarker(e.pos)}
         add(view,"Next Marker"){e.jumpMarker(1)}
         add(view,"Previous Marker"){e.jumpMarker(-1)}
@@ -169,8 +173,9 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
     @objc func execute(_ item:NSMenuItem){commands[item.tag]()}
     // The projects screen covers the editor, so commands that edit wait for it to close.
     func validateMenuItem(_ item:NSMenuItem)->Bool {
+        if let i=speedNames.firstIndex(where:{item.title=="Play at \($0) Speed"}) {item.state=editor.speed==speeds[i] ? .on:.off}
         if item.title=="Stop Importing 3D Model" {return editor.importing != nil}
-        guard editor.home != nil else{return true}
+        guard editor.home != nil else{return item.title != "Add Drum Tracks" || editor.p.drumsMissing}
         switch item.menu?.title {
         case "Cabin Studio","Help":return true
         case "File":return ["New Project","Open…"].contains(item.title) || item.title.hasPrefix("Load ")
@@ -209,6 +214,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         trace("project loaded")
         if tracing {window.order(.below,relativeTo:0)}else{window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)}
         trace("window ordered in")
+        if tracing && args.contains("--pauses") {tracePauses()}
         DispatchQueue.main.async{trace("event loop responsive")}
         if tracing && args.contains("--play") {
             // Press play before the output opens. The playhead must start by itself.
@@ -260,11 +266,26 @@ if CommandLine.arguments.contains("--fx-check"){
 if CommandLine.arguments.contains("--fx-sheets"){
     do {try fxSheets();exit(0)}catch{print(error);exit(1)}
 }
+if CommandLine.arguments.contains("--basics-check"){
+    do {try basicsChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
+}
 if CommandLine.arguments.contains("--clone-check"){
     do {try cloneChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
 }
 if CommandLine.arguments.contains("--mute-check"){
     do {try muteChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
+}
+if CommandLine.arguments.contains("--edit-check"){
+    do {try editChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
+}
+if CommandLine.arguments.contains("--paint-check"){
+    do {try paintChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
+}
+if CommandLine.arguments.contains("--direct-check"){
+    do {try directChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
+}
+if CommandLine.arguments.contains("--copy-sheets"){
+    do {try copySheets();exit(0)}catch{print(error);exit(1)}
 }
 if CommandLine.arguments.contains("--clone-sheets"){
     do {try cloneSheets();exit(0)}catch{print(error);exit(1)}
@@ -323,7 +344,10 @@ trace("main")
 // Shader compilation dominates the first launch. Start it before AppKit.
 if !CommandLine.arguments.contains("--screens") {
     DispatchQueue.global(qos:.userInitiated).async{_=Helix.engine}
-    DispatchQueue.global(qos:.userInitiated).async{_=Galaxy.sky}
+    DispatchQueue.global(qos:.userInitiated).async{Audio.wake()}
+    // The first paint needs this. At full priority it would take the cores from
+    // AppKit, and the window would come later.
+    DispatchQueue.global(qos:.utility).async{_=Galaxy.sky}
 }
 // After a crash macOS asks whether to open the windows again. A check has nobody
 // to answer, so it does not ask then. This lasts only as long as the process.

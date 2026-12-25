@@ -19,7 +19,7 @@ enum Catalog {
         Group("Duplicate","square.on.square",[echoFX,symmetryFX,motionFX,clonesFX]),
         Group("Look","paintpalette",[lightFX,textureFX,invertFX,distortFX]),
         Group("Space","cube",[reverbFX,tunnelFX]),
-        Group("Level","speaker.wave.2",[muteFX])],fxKinds.count)
+        Group("Basics","slider.horizontal.3",[placeFX,colorFX,muteFX])],fxKinds.count)
     // Keeps what exists and puts everything without a place under More.
     static func sort(_ groups:[Group],_ count:Int)->[Group] {
         let placed=Set(groups.flatMap(\.ids)),rest=(0..<count).filter{!placed.contains($0)}
@@ -57,7 +57,9 @@ enum Catalog {
         tunnelFX:"Bends it into itself",
         textureFX:"Patterns on its shapes",
         muteFX:"Takes it off the stage",
-        clonesFX:"3D shapes out of copies"]
+        clonesFX:"3D shapes out of copies",
+        placeFX:"Position, size and moves",
+        colorFX:"Twelve palettes to wear"]
     // Something without a line here falls back to its family.
     static func about(_ i:Int)->String {visualNotes[i] ?? Staging.of(i)?.note ?? (families.indices.contains(i) ? families[i]:"Visual instrument")}
     static func about(effect i:Int)->String {effectNotes[i] ?? (fxKinds.indices.contains(i) ? fxKinds[i].family:"Effect")}
@@ -86,12 +88,14 @@ extension Editor {
         }
     }
     // A new track with this instrument, below the others.
-    func addAtEnd(_ i:Int) {addTrack(i,at:DropSpot(folder:nil,index:p.children(nil).count,line:0,depth:0))}
-    func trackAdder(_ at:P) {
+    func addAtEnd(_ i:Int) {addTrack(i,in:nil,before:nil)}
+    func trackAdder(_ at:P,_ event:NSEvent?=nil) {
+        let gone=p.tracks.prefix(3).enumerated().filter{$1.gone==true}.map{drumNames[$0.offset]}
         showMenu([MenuItem("Add a track")]+instrumentItems(models:modelItems{self.place($0,on:nil)}){self.addAtEnd($0)}+[.line,
-            MenuItem("Plain MIDI Track",art:.symbol("pianokeys"),shortcut:"⌘T"){self.addPart()},
+            MenuItem("Plain MIDI Track",art:.symbol("pianokeys"),shortcut:"⌘T"){self.addPart()}]+(gone.isEmpty ? []:[
+            MenuItem("Drum Tracks",gone.joined(separator:", "),art:.symbol("square.grid.4x3.fill")){self.addDrums()}])+[
             MenuItem("Audio or MIDI File…",art:.symbol("square.and.arrow.down"),shortcut:"⌘I"){self.open(true)},
-            MenuItem("3D Model…",art:.symbol("shippingbox"),shortcut:"⌥⌘I"){self.chooseModel()}],nil,self,at,search:true)
+            MenuItem("3D Model…",art:.symbol("shippingbox"),shortcut:"⌥⌘I"){self.chooseModel()}],event,self,at,search:true)
     }
     func effectAdder(_ r:Int,_ view:NSView,_ at:P) {
         showMenu([MenuItem("Add an effect")]+effectItems{self.addEffect($0,on:r,preset:$1)},nil,view,at,search:true)
