@@ -44,6 +44,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         add(file,"Save As…","S"){e.save(true)}
         file.addItem(.separator())
         add(file,"Add Murmur Drum Visual Track","I"){e.addHelix(murmurID)}
+        add(file,"Add Passage Visual Track"){e.addHelix(passageID)}
         add(file,"Add Masque Visual Track"){e.addHelix(masqueID)}
         add(file,"Add Rift Drum Visual Track","W"){e.addHelix(riftID)}
         add(file,"Add Loom Drum Visual Track","L"){e.addHelix(loomID)}
@@ -60,6 +61,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         file.addItem(.separator())
         for i in 0..<4 {add(file,"Load "+Project.beat(i).name){e.replace(.beat(i))}}
         add(file,"Load Murmur · A Million Particles"){e.replace(.murmurDemo())}
+        add(file,"Load Passage · Endless Tunnel"){e.replace(.passageDemo())}
         add(file,"Load Masque · Dancing Masks"){e.replace(.masqueDemo())}
         add(file,"Load Rift · Drum-Played Damage"){e.replace(.riftDemo())}
         add(file,"Load Afterimage · Effects Rack"){e.replace(.fxDemo())}
@@ -182,7 +184,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         if test && !tracing {
             do {try screens(editor);exit(0)}catch{print(error);exit(1)}
         }
-        if let initialFile {editor.load(initialFile)}else if args.contains("--rush") {editor.demo()}else if args.contains("--stacks") {editor.replace(.stackedDemo());editor.seek(10.42)}else if args.contains("--rosette"){editor.replace(.rosetteDemo())}else if args.contains("--rift"){editor.replace(.riftDemo())}else if args.contains("--masque"){editor.replace(.masqueDemo())}else if args.contains("--murmur"){editor.replace(.murmurDemo())}else if args.contains("--loom"){editor.replace(.loomDemo())}else if args.contains("--helix"){editor.replace(.helixDemo())}else{editor.replace(.latticeDemo())}
+        if let initialFile {editor.load(initialFile)}else if args.contains("--rush") {editor.demo()}else if args.contains("--stacks") {editor.replace(.stackedDemo());editor.seek(10.42)}else if args.contains("--rosette"){editor.replace(.rosetteDemo())}else if args.contains("--rift"){editor.replace(.riftDemo())}else if args.contains("--passage"){editor.replace(.passageDemo())}else if args.contains("--masque"){editor.replace(.masqueDemo())}else if args.contains("--murmur"){editor.replace(.murmurDemo())}else if args.contains("--loom"){editor.replace(.loomDemo())}else if args.contains("--helix"){editor.replace(.helixDemo())}else{editor.replace(.latticeDemo())}
         trace("project loaded")
         if tracing {window.order(.below,relativeTo:0)}else{window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)}
         trace("window ordered in")
@@ -221,6 +223,9 @@ if CommandLine.arguments.contains("--fx-sheets"){
 }
 if CommandLine.arguments.contains("--rosette-check"){
     do{try checkRosette();exit(0)}catch{print(error);exit(1)}
+}
+if CommandLine.arguments.contains("--passage-check"){
+    do{try checkPassage();exit(0)}catch{print(error);exit(1)}
 }
 if CommandLine.arguments.contains("--masque-check"){
     do{try checkMasque();exit(0)}catch{print(error);exit(1)}

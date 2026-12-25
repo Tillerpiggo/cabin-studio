@@ -10,7 +10,7 @@ Run `./build.sh` from this folder. The signed local bundle appears in
 
 Read [the guide](Resources/Guide.txt) for controls and limitations.
 
-The default session is Lattice. Pass `--helix`, `--rosette`, `--loom`, `--rift`, `--murmur` or `--masque` for the other visual demos.
+The default session is Lattice. Pass `--helix`, `--rosette`, `--loom`, `--rift`, `--murmur`, `--masque` or `--passage` for the other visual demos.
 All are procedurally generated from MIDI events. Each lane stores optional
 per-pitch overrides. Concurrent lanes of one type feed the same field.
 Helix.swift evaluates the live or scheduled envelopes and shares a Metal
@@ -63,6 +63,18 @@ does the pattern cover this point, and where in the picture does it look?
 Layers of one ink cancel by exclusive or. Uncovered pixels are copied exactly,
 and an idle lane skips the pass. Settings live in the track's `extra` values.
 Run --masque-check for the tests and --masque-sheets for contact sheets.
+
+Passage.swift plays an endless tunnel and Tunnel.swift draws it. The outline,
+the walls and the light are three separate blends of four. Each outline is a
+gauge that says how far out a point is, with a slope of one, so any blend of
+outlines or walls is still a distance that Passage.metal can sphere trace. That
+is why a morph is solid all the way through. follow() walks the notes of one
+kind in order, and each morph leaves from wherever the last had got to. Written
+notes land or start, and pads always start. The editor keeps pads that were
+played as grips, because a choice outlives the press. A loop covers a whole,
+even number of hoops, so its ends meet. Edges get two extra rays and the rest
+keep one. Run --passage-check with --logic, --looks, --smooth, --stills or
+--speed for one part. --looks writes a sheet of all 64 to build/PassageLooks.png.
 
 Press ⌘K to open Musical Typing. MusicalTyping.swift contains the floating
 panel, physical key mapping, sustain and pointer handling. It feeds the same
@@ -152,11 +164,13 @@ app="build/Cabin Studio 2.17.app/Contents/MacOS/CabinStudio"
 "$app" --loom-check --movie
 "$app" --rift-check --movie
 "$app" --murmur-check --movie
+"$app" --passage-check --movie
 "$app" --masque-check --movie
 "$app" --screens --rosette-ui
 "$app" --screens --loom-ui
 "$app" --screens --rift-ui
 "$app" --screens --murmur-ui
+"$app" --screens --passage-ui
 "$app" --screens --masque-ui
 ```
 

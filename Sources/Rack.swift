@@ -34,6 +34,7 @@ extension Track {
         switch instrument {
         case riftID:return ["How hard every hit bends the picture","How far colors come apart along a bend","How fast the picture springs back","How much of the stage a hit reaches","Blend with the untouched picture"][j]
         case murmurID:return ["Size of the swarm","Particle size","How fast the swarm turns, flows and changes shape","How far particles stray from the shape, and the length of their wakes","Brightness"][j]
+        case passageID:return ["How wide the tunnel is","How heavy the walls and light tubes are","How fast you fly · At 1 a hoop of light passes on every beat","How far the tunnel winds and sways","Brightness"][j]
         case masqueID:return ["How hard patterns jump and overshoot on each step","How fine the patterns are","How much patterns move between steps","How far a pattern carries the picture along with it","Blend with the untouched picture"][j]
         case loomID:return ["Size of the figure","Thread thickness","Number of threads in each corner","How far the edges swing in and out","Thread opacity"][j]
         case rosetteID:return ["Size of every figure","Pen width","How fast finished figures turn","How far the pens fan apart","Ink density"][j]

@@ -194,7 +194,7 @@ extension Editor {
         // catch-up frames. Each render samples the latest audio clock.
         let pressure=navigating && (clock<d.pressureUntil || d.average>0.021)
         if pressure && playing && clock-d.lastSubmit<0.029 {return}
-        let realtime=playing || navigating || !held.isEmpty || !tails.isEmpty || !padFlashes.isEmpty
+        let realtime=playing || coastSpeed>0 || navigating || !held.isEmpty || !tails.isEmpty || !padFlashes.isEmpty
         let mirrored=perform || external
         let pixels=stageRect.width*(window?.backingScaleFactor ?? 2)
         let size:Int
@@ -263,13 +263,17 @@ extension Scene {
             guard let page=loomPage(t,parts,pads),let engine=Loom.engine,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
             return engine.draw(page,nil,output:dst.texture) ? dst:nil
         }
+        if visualOnly,project.allPassage {
+            guard let view=passageView(t,parts,pads),let engine=TunnelEngine.shared,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
+            return engine.draw(view,nil,output:dst.texture) ? dst:nil
+        }
         if visualOnly,project.allMurmur {
             guard let sky=murmurSky(t,parts,pads),let engine=Murmur.engine,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
             return engine.draw(sky,nil,output:dst.texture) ? dst:nil
         }
         if visualOnly,let engine=Helix.engine {
             let a=visualData(helixID,t,parts,pads),b=visualData(latticeID,t,parts,pads)
-            guard a==nil || b==nil,!project.usesRosette,!project.usesLoom,!project.usesMurmur,let data=a ?? b,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
+            guard a==nil || b==nil,!project.usesRosette,!project.usesLoom,!project.usesMurmur,!project.usesPassage,let data=a ?? b,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
             return engine.draw(data,nil,symmetry:b != nil,output:dst.texture) ? dst:nil
         }
         if let data=water(t,ages,parts,pads),let engine=Tide.engine {

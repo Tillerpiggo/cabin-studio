@@ -104,6 +104,18 @@ extension Track {
                 return DevicePreset(name:$0.0,state:d)
             }
         }
+        if instrument==passageID {
+            // Shape, walls, light, morph length, then the knobs.
+            return [("Default",[0,0,0,3],[1,1,1,1,1]),("Infinity mirror",[1,0,0,3],[1.1,0.5,1,0,1]),("Cloister at dawn",[2,3,1,4],[1.2,1,0.5,0.3,1]),
+                    ("Twisted steel",[0,0,2,3],[1,1.5,0.8,1.5,1]),("Star temple",[3,2,3,4],[1.3,0.8,0.5,0.6,1]),("Block city",[1,1,2,2],[1.3,1,1.2,0.6,1]),
+                    ("Gold flower",[3,3,3,3],[1,1,0.7,1.2,1])].map{
+                var d=device,e=[String:Double]()
+                for (k,v) in zip(passageKinds+["morph"],$0.1) where v != (k=="morph" ? 3:0) {e[k]=Double(v)}
+                if let start=extra?["start"] {e["start"]=start}
+                d.values=$0.2;d.extra=e.isEmpty ? nil:e
+                return DevicePreset(name:$0.0,state:d)
+            }
+        }
         return [("Default",[1,1,1,1,0.88]),("Delicate",[0.72,0.5,0.7,0.85,0.8]),("Heavy",[1.3,1.75,0.85,1.1,1]),
                 ("Hyper",[1.4,0.85,1.5,1.45,1]),("Slow bloom",[1.15,1.25,0.35,1.3,0.9])].map{
             var d=device;d.values=Array($0.1.prefix(4))+[volume];return DevicePreset(name:$0.0,state:d)
@@ -174,7 +186,7 @@ extension Editor {
     // The live state a preview needs, shared by the stage and every window.
     func liveScene(_ base:Scene)->Scene {
         var s=base
-        s.audition = !playing;s.placed=placements
+        s.audition = !playing;s.placed=placements;s.touches=passageTouches;s.coast=coast
         if !playing,let start=helixLiveStart {
             let last=tails.compactMap(\.released).max() ?? now
             let end=held.isEmpty ? min(now,last+0.55):now
@@ -320,6 +332,24 @@ final class PluginView:Desk {
         }else if t.instrument==murmurID {
             row(y,"Light",murmurLights,"",t.helixMode ?? 0,["The voice color fades into its partner","The whole spectrum runs along each shape","Nearly white, with a hint of the voice color"]){j in self.change{$0.helixMode=j}}
             row(y+27,"Path",murmurPaths,"",t.murmurPathMode,["Snares lead through all eight shapes","Galaxies, planets and orbs","Strange attractors and a knot","Snares stir the galaxy but it keeps its shape"]){j in self.change{$0.murmurPath=j==0 ? nil:j}}
+        }else if t.instrument==passageID {
+            // One menu for each option, side by side.
+            func menus(_ y:Double,_ title:String,_ list:[(String,[String],Int,String,(inout Track,Int)->Void)]) {
+                text(title,x,y+11,10.5,dim,.semibold)
+                let step=(w-58)/Double(list.count)
+                for (i,o) in list.enumerated() {
+                    let b=R(x:x+58+step*Double(i),y:y,width:step-4,height:22)
+                    chip(b,o.1[o.2]+"  ⌄",o.3,false,c){
+                        self.desk.popUp(o.1.enumerated().map{j,name in (name,j==o.2,{self.change{o.4(&$0,j)}})},nil,self,P(x:b.minX,y:b.maxY))
+                    }
+                }
+            }
+            let hints=["The outline of the tunnel until a note chooses one","How the walls are built until a note chooses","Lighting and color until a note chooses"]
+            menus(y,"Look",(0..<3).map{k in
+                (passageKinds[k],Array(passageNames[4*k..<4*k+4]),t.passageBase(k),hints[k],{$0.set(passageKinds[k],$1==0 ? nil:Double($1))})
+            })
+            menus(y+27,"Morph",[("start",passageArrivals,t.passageLands ? 0:1,"When a written note changes the look: finish on it, or begin on it. Pads always begin at once",{$0.set("start",$1==0 ? nil:1)}),
+                                ("morph",passageMorphs.map(\.0),t.passageMorph,"How long a change takes",{$0.set("morph",$1==3 ? nil:Double($1))})])
         }else if t.instrument==masqueID {
             row(y,"Ink",masqueInks,"",t.octave,["The octave you play chooses the ink. Below C4: a color negative","From C4: a new palette on every beat","From C5: halftone dots on paper","From C6: black lines that swell with the light","From C7: the stage from the other side, its colors rolled"]){j in self.change{$0.set("octave",j==1 ? nil:Double(j))}}
             row(y+27,"Step",masqueSteps.map(\.0),"How often the patterns move",t.masqueChoice("step",5)){j in self.change{$0.set("step",j==0 ? nil:Double(j))}}

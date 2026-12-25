@@ -62,6 +62,7 @@ extension Scene {
         let rosette=rosettePage(time,midi,pads)
         let loom=loomPage(time,midi,pads)
         let swarm=murmurSky(time,midi,pads)
+        let passage=passageView(time,midi,pads)
         let mixed = !visualOnly
         var paths=[E](), styles=[Style](), others=[(Int,Double,Double)]()
         var parts=[(Int,Pitch,Double)]()
@@ -122,6 +123,7 @@ extension Scene {
             sky=true
             drawn(tide.draw(data,ctx,!paths.isEmpty,nova ? novaBursts(time,live,midi,pads,sky:true):[]))
         }
+        if let passage,let engine=TunnelEngine.shared {drawn(engine.draw(passage,ctx,mixed))}
         if let helix,let engine=Helix.engine {drawn(engine.draw(helix,ctx,mixed))}
         if let lattice,let engine=Helix.engine {drawn(engine.draw(lattice,ctx,mixed || helix != nil,symmetry:true))}
         let shared=renderingSolo() && !(others.isEmpty && parts.isEmpty)

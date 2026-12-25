@@ -5,8 +5,8 @@ import AudioToolbox
 import CoreMIDI
 
 func clamp<T:Comparable>(_ x:T,_ a:T,_ b:T)->T { min(b,max(a,x)) }
-let instruments = ["Confluence Rush","Sine Stack","Orrery","Clover","Starfall","Prism","Supernova","Eventide","Seismic","Helix","Lattice","Rosette","Loom","Rift","Murmur","Masque"]
-let families = ["Perspective","Waves","Orbit","Harmonics","Particles","Geometry","Metal · Particles","Metal · Water","Bass · Water","Metal · Shapes","Metal · Mirrors","Metal · Ink","Metal · Thread","Warps the stage","Metal · Swarm","Dancing masks"]
+let instruments = ["Confluence Rush","Sine Stack","Orrery","Clover","Starfall","Prism","Supernova","Eventide","Seismic","Helix","Lattice","Rosette","Loom","Rift","Murmur","Masque","Passage"]
+let families = ["Perspective","Waves","Orbit","Harmonics","Particles","Geometry","Metal · Particles","Metal · Water","Bass · Water","Metal · Shapes","Metal · Mirrors","Metal · Ink","Metal · Thread","Warps the stage","Metal · Swarm","Dancing masks","Metal · Tunnel"]
 let tones = [0x67caff,0xffa656,0x57f4c0,0xfa86b8,0xb199ff,0xffdf7a,0xe7f1ff]
 let keys = ["A","S","D"]
 struct Problem: LocalizedError {
@@ -145,6 +145,8 @@ struct Scene {
     var helixClock:Double?
     // Beats of written notes being previewed, by live event id.
     var placed=[UUID:Double]()
+    // Pads that chose a look for Passage, and how far a paused flight has gone.
+    var touches=[Touch](),coast=0.0
     var events=[[E]](), notes=[Note]()
     var spectrum=[Float](), audition=false
     // Hosts with inserts are drawn on their own, then laid over the rest.
