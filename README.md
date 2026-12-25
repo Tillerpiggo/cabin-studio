@@ -625,8 +625,9 @@ muted, windowed playback test. It exercises Seismic, Supernova and the
 mapped Rush score. The log includes the work to scroll and display a pane,
 the interval between input callbacks, and completed preview counts.
 --latency --photo photographs the window with its layers, which screenshots do
-not hold. --latency --live plays songs with the left picture on and off in turns
-and compares the frame rates, with --clips also while clips are being drawn, and
-with --giant or --file for large projects. Run
+not hold; with name=Glade at=9.4 it only opens that demo at that beat, which is
+how the picture at the top was made. --latency --live plays songs with the left
+picture on and off in turns and compares the frame rates, with --clips also
+while clips are being drawn, and with --giant or --file for large projects. Run
 --screens for the repeatable offscreen editor and export suite. Its captured
 still frames are rendered synchronously for pixel comparison.

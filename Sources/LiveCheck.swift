@@ -76,6 +76,13 @@ func livePhotos(_ e:Editor)throws {
         }
         print(what,keys.places.count,"clips, at most",String(format:"%.1f",worst),"of 255 from their tiles")
     }
+    // `name=Glade at=9.4`: just the window with this demo, for the README.
+    func option(_ key:String)->String? {CommandLine.arguments.first{$0.hasPrefix(key+"=")}.map{String($0.dropFirst(key.count+1))}}
+    if let name=option("name") {
+        guard let p=try benchProjects().first(where:{$0.name==name}) else{throw Problem("No demo is called "+name)}
+        open(p,option("at").flatMap{Double($0)} ?? 4)
+        steps([Step(wait:1.5,when:drawn){try photograph(e,"Photo"+name)}]);return
+    }
     let scale=e.window?.backingScaleFactor ?? 2
     open(.glassGarden(),5.3,4)
     steps([Step(wait:1.2,when:{e.display.showMetal && e.duo.showMetal && !e.duo.busy && !e.duo.pending}){
