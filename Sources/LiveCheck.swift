@@ -54,7 +54,15 @@ func livePhotos(_ e:Editor)throws {
     func open(_ p:Project,_ beat:Double,_ lane:Int?=nil) {
         e.saved=e.p;e.replace(p);e.until=0;if let lane {e.selectLane(lane)};e.seek(beat)
     }
-    let drawn={e.deck.store.settled && !e.deck.roll.places.isEmpty}
+    // The last clip takes a moment to fade in.
+    var calm=0
+    let drawn={()->Bool in
+        calm=e.deck.store.settled && !e.deck.roll.places.isEmpty ? calm+1:0
+        guard calm>8 else{return false}
+        calm=0;return true
+    }
+    // The real mouse may move at any time.
+    func rest(_ pitch:Double)->Bool {let k=e.keyArea;e.pointer=P(x:k.minX-40,y:k.maxY-e.pitchStep*pitch);return e.deck.store.settled && e.deck.card?.spot != nil}
     // Every still clip on the screen must be its own tile, the right way up.
     func compare(_ keys:KeyScreens,_ photo:CGImage,_ scale:Double,_ what:String)throws {
         var worst=0.0
@@ -83,9 +91,8 @@ func livePhotos(_ e:Editor)throws {
     },Step(wait:0.8,when:drawn){
         try compare(e.deck.roll,photograph(e,"PhotoStill"),scale,"Helix")
         KeyDeck.still=false
-        // Rest on a key, then on the one above it.
-        let k=e.keyArea;e.pointer=P(x:k.minX-40,y:k.maxY-e.pitchStep*3.5)
-    },Step(wait:0.8,when:{e.deck.store.settled && e.deck.card?.spot != nil}){
+    },Step(wait:0.8,when:{rest(3.5) && drawn()}){
+        // It rests on a key, then on the one above it.
         let card=e.deck.card!
         try need(card.spot?.pitch==63 && card.isVisible && card.face.title=="Twin","the card must show the key under the pointer, not \(card.face.title)")
         try photograph(card.face,"PhotoCard")

@@ -90,6 +90,25 @@ private func subjects(_ e:Editor,_ open:(Project,Double,Int?)->Void,_ need:(Bool
     try need(s.card && s.keep==[r],"Rift on its own shows the test card")
     let rest=pixels(e.soloPicture(300))
     try e.strike("z"){_ in e.held[0].started-=0.15;try need(pixels(e.soloPicture(300))==rest,"the card must rest while Rift plays")}
+    // A piece of the Exhibit that the song keeps under the floor still stands in its
+    // own picture, and in the picture of its effects. In a stack it follows the song.
+    let show=Project.exhibitDemo()
+    for r in show.tracks.indices where show.tracks[r].instrument==exhibitID {
+        let beat=stride(from:0.5,to:show.length,by:1).first{show.tracks[r].level($0)==0}!
+        open(show,beat,r)
+        func apart(_ a:CGImage,_ b:CGImage)->Double {let x=coarse(a,24,24),y=coarse(b,24,24);return zip(x,y).map{abs($0-$1)}.max()!}
+        let name=show.tracks[r].name,own=e.soloPicture(240),song=Scene(show.alone([r])).render(beat,size:240)
+        var up=show.alone([r]);up.tracks[r].curves=nil
+        let there=Scene(up).render(beat,size:240)
+        print("Exhibit",name,String(format:"%.0f from the empty stage, %.0f from a full level",apart(own,song),apart(own,there)))
+        try need(apart(own,song)>40 && apart(own,there)<apart(own,song),"\(name) is out of sight in its own picture")
+    }
+    var low=Project.helixDemo().forEditing();low.tracks[3].volume=0.8;low.tracks[3].curves=["Level":[0:1,16:0.2,32:1.2]]
+    let lifted=low.tracks[3].inSight
+    try need((0...40).map{Double($0)/4}.allSatisfy{lifted.level($0)>0.499 && lifted.level($0)>low.tracks[3].level($0)-0.001},"a lifted track must stay in sight all the time")
+    try need(zip([0.0,4,8],[0.8,0.5,0.96]).allSatisfy{abs(lifted.level($0)-$1)<0.001},"only what is too low is lifted")
+    open(low,4,3);try need(!s.same,"a track that is lifted is not the finished picture")
+    low.tracks[3].curves=["Level":[0:1,16:0.7]];open(low,4,3);try need(s.same && low.tracks[3].inSight==low.tracks[3],"a track that stays up is")
     // Whenever one picture is shown twice, drawing it alone must give the same pixels.
     var twice=0
     for p in [Project.beat(),.glassGarden(),.fxDemo(),.cloneDemo(),.helixDemo(),.latticeDemo(),.rosetteDemo(),.loomDemo(),.murmurDemo(),.passageDemo(),.solidsDemo(),.popDemo(),.hyperspace(),.masqueDemo(),.riftDemo(),.stackedDemo(),.supernova(),.eventide(),.seismic()] {

@@ -11,6 +11,7 @@ struct Subject:Equatable {
     var keep=Set<Int>()             // the lanes that draw
     var name="",note="",color=violet
     var card=false                  // nothing to restyle: Rift and Masque show their test card
+    var star:Int?                   // the lane of the instrument, when it is about a single one
     var same=false                  // the finished picture is already this one
 }
 struct SoloKey:Equatable {var serial=0,lane:UUID?,stack:UUID?}
@@ -40,10 +41,23 @@ extension Project {
     // project costs no more than its selected track.
     func featuring(_ s:Subject)->Project {
         var q=self
+        if let r=s.star {q.tracks[r]=q.tracks[r].inSight}
         for r in q.tracks.indices where s.card || !s.keep.contains(r) {
             q.tracks[r].midi?.notes=[];q.tracks[r].midi?.regions=nil;q.tracks[r].hits=[:]
         }
         return q.alone(s.keep)
+    }
+}
+
+extension Track {
+    // The instrument stays in its own picture where the song turns it down to
+    // nothing. On the Exhibit it would even wait under the floor.
+    var inSight:Track {
+        let least=0.5,points=curves?["Level"]
+        guard volume*min(1,points?.values.min() ?? 1)<least else{return self}
+        var t=self;t.volume=max(least,volume)
+        if let points {t.curves!["Level"]=points.mapValues{max(least,$0*volume)/t.volume}}
+        return t
     }
 }
 
@@ -152,11 +166,12 @@ extension Editor {
                 return s
             }
             s.keep=Set(chain(host,host==selected ? nil:selected))
+            s.star=host
             if host != selected {s.name+="  ›  "+p.tracks[selected].instrumentName}
             if !on.contains(selected) {s.note=host != selected && p.tracks[selected].mute ? "off":"muted"}
             else if tr.instrument==8 && tr.bassSource==2 {s.note=audio.clip==nil ? "drop audio":"audio in"}
         }
-        s.same=p.glow==0 && p.spin==0 && s.keep==Set(on)
+        s.same=p.glow==0 && p.spin==0 && s.keep==Set(on) && s.star.map{p.tracks[$0].inSight==p.tracks[$0]} != false
         return s
     }
 

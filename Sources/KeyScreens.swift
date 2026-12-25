@@ -99,13 +99,15 @@ final class KeyScreens {
         for f in films.values {f.clear()}
         CATransaction.commit()
     }
-    func hide() {
-        guard !glass.isHidden else{return}
+    // Says whether there was anything to hide.
+    @discardableResult func hide()->Bool {
+        guard !glass.isHidden else{return false}
         CATransaction.begin();CATransaction.setDisableActions(true)
         glass.isHidden=true;places=[]
         for f in films.values {f.clear();spare.append(f)}
         films=[:]
         CATransaction.commit()
+        return true
     }
 }
 
@@ -268,10 +270,10 @@ extension Editor {
         deck.roll.refresh(deck);deck.typing.refresh(deck);deck.card?.refresh(deck)
     }
     // Called with every new layout, so no screen outlives its keyboard.
+    // Nothing is drawn for one that is gone.
     func restKeys() {
-        let d=deck
-        if !watched || !showingNotes {d.roll.hide()}
-        if !watched || typing==nil {d.typing.hide()}
+        let d=deck,roll=(!watched || !showingNotes) && d.roll.hide(),keys=(!watched || typing==nil) && d.typing.hide()
+        if roll || keys {wantKeys()}
     }
     func tickKeys() {
         let d=deck,clock=now
