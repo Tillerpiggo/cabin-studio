@@ -118,13 +118,28 @@ func livePhotos(_ e:Editor)throws {
 
 // `--latency --live`: does the instrument view slow the finished picture? The
 // same song plays with it on and off in turns, so that other programs on the
-// graphics processor disturb both alike.
+// graphics processor disturb both alike. With `--clips` the turns are with and
+// without clips of keys to draw.
 func liveTiming(_ e:Editor)throws {
     let args=CommandLine.arguments
     var projects=[Project.helixDemo(),.glassGarden(),.cloneDemo(),.seismic(),.hyperspace(),try .song()]
     if let i=args.firstIndex(of:"--file") {projects=try args[(i+1)...].prefix{!$0.hasPrefix("-")}.map{try JSONDecoder().decode(Project.self,from:Data(contentsOf:URL(fileURLWithPath:$0)))}}
     if args.contains("--giant") {projects=[.giant()]}
-    let slice=1.2,rounds=args.contains("--giant") ? 10:6
+    let slice=1.2,rounds=args.contains("--giant") ? 10:6,clips=args.contains("--clips")
+    var turn=true,drawn=0
+    // More clips than a turn has time for. The piano is closed, or it would ask
+    // for its own.
+    func switchOver() {
+        if !clips {e.duo.on=turn;return}
+        let store=e.deck.store,lane=e.p.tracks[e.selected],keys=(0..<12).compactMap{lane.action(lane.visualFX ? lane.padKey($0):52+$0)}
+        drawn+=turn ? -store.drawn:store.drawn
+        store.forget()
+        guard turn else{return}
+        store.want((0..<60).flatMap{ i in
+            var look=e.p.keyLook(e.selected);look.lane.height=0.5+Double(i)*0.02
+            let cast=KeyCast(look);return keys.map{cast.order($0)}
+        })
+    }
     struct Tally {var gaps=[Double](),frames=0,solo=0,cost=0.0,time=0.0}
     var project = -1,round=0,began=0.0,last=0.0,seen=0,solo=0,tallies=[Tally(),Tally()]
     func line(_ t:Tally,_ name:String) {
@@ -137,15 +152,16 @@ func liveTiming(_ e:Editor)throws {
         e.stop();e.saved=e.p;e.replace(projects[project]);e.until=0
         // The busiest instrument that is not the only one.
         if let r=e.p.tracks.indices.filter({e.p.enabled($0) && !e.p.tracks[$0].isFX}).max(by:{(e.p.tracks[$0].midi?.notes.count ?? 0)<(e.p.tracks[$1].midi?.notes.count ?? 0)}) {e.selectLane(r)}
-        e.seek(e.p.length*0.3);e.play()
+        if clips {e.closeDock()}
+        drawn=0;e.seek(e.p.length*0.3);e.play()
         print(e.p.name,"·",e.solo.subject.name,e.solo.subject.same ? "(same picture)":"");fflush(stdout)
-        began=e.now+0.8;e.duo.on=true
+        began=e.now+0.8;turn=true;switchOver()
     }
     next()
     let timer=Timer(timeInterval:0.001,repeats:true){ _ in
         let t=e.now
         guard t>=began else{seen=e.display.frames;solo=e.duo.frames;last=0;return}
-        let k=e.duo.on ? 1:0
+        let k=turn ? 1:0
         if e.display.frames != seen {
             if last>0 {tallies[k].gaps.append((t-last)*1000)}
             tallies[k].frames+=e.display.frames-seen;seen=e.display.frames;last=t
@@ -153,10 +169,14 @@ func liveTiming(_ e:Editor)throws {
         guard t-began>=slice else{return}
         tallies[k].solo+=e.duo.frames-solo;tallies[k].time+=t-began;tallies[k].cost+=e.display.average*1000
         round+=1
-        if round==rounds {line(tallies[0],"off");line(tallies[1],"on ");fflush(stdout);next();return}
-        let size=e.stageRect;e.duo.on.toggle();e.invalidate()
+        if round==rounds {
+            line(tallies[0],"off");line(tallies[1],"on ")
+            if clips {print("  ",drawn+(turn ? e.deck.store.drawn:0),"clips drawn meanwhile")}
+            fflush(stdout);next();return
+        }
+        let size=e.stageRect;turn.toggle();switchOver();e.invalidate()
         precondition(e.stageRect.size==size.size)
-        began=t+0.3
+        began=t+(clips ? 0.05:0.3)
     }
     RunLoop.main.add(timer,forMode:.common)
 }

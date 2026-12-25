@@ -48,7 +48,8 @@ func clipSheets()throws {
             }
         }
         try png(c.makeImage()!,"build/clips-"+name.replacingOccurrences(of:" ",with:"-")+".png")
-        print(name,String(format:"%.1f ms a clip, worst %.1f",cost/Double(keys.count),worst));fflush(stdout)
+        let past=Archive.shared.tally()
+        print(name,String(format:"%.1f ms a clip, worst %.1f",cost/Double(keys.count),worst),past.drawn>0 ? "· \(past.drawn) echo pictures, \(past.megabytes) MB":"");fflush(stdout)
     }
 }
 

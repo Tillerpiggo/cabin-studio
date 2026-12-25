@@ -21,6 +21,8 @@ final class SoloSource {
     let subject:Subject
     private let project:Project,clip:Clip?
     private var built:Scene?
+    // The first picture also builds the scene. Its time says nothing about the next.
+    var warm=false
     init(_ p:Project,_ s:Subject,_ c:Clip?) {project=p;subject=s;clip=c}
     // The only place that turns a project into the left picture, straight into
     // `plane` or as an image. `state` is the finished picture's scene, for the
@@ -270,7 +272,8 @@ extension Editor {
                 u.busy=false
                 // A picture of another track is worse than an old one.
                 guard u.key.lane==key.lane,u.key.stack==key.stack,direct != nil || image != nil else{u.pending=true;return}
-                u.learn(size,cost)
+                if source.warm {u.learn(size,cost)}
+                source.warm=true
                 CATransaction.begin();CATransaction.setDisableActions(true)
                 self.showSolo(direct,image)
                 CATransaction.commit()

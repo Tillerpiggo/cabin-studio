@@ -163,6 +163,11 @@ final class KeyStore {
         }
         stored=left
     }
-    // Waits until everything written so far is on disk, for the tests.
+    // For the tests. Waits until everything written so far is on disk.
     func flush() {files.sync{}}
+    // For the tests. Everything has to be drawn again.
+    func forget() {
+        flush();if let folder {try? FileManager.default.removeItem(at:folder)}
+        sheets=[:];bytes=0;painter=nil;asked=[];wanted=[];absent=[];stored=nil
+    }
 }
