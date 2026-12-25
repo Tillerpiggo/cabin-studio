@@ -44,6 +44,7 @@ extension Track {
         case rosetteID:return ["Size of every figure","Pen width","How fast finished figures turn","How far the pens fan apart","Ink density"][j]
         case latticeID:return ["Effect sensitivity","Line weight","Motion speed","Spacing of mirrored centers","Visual brightness"][j]
         case helixID:return ["Effect sensitivity","Stack thickness","Spiral speed","Space between arms","Visual brightness"][j]
+        case _ where staged:return staging!.hints[j]
         case 8:return j<4 ? bassHints[j]:["Bass synth volume","MIDI sensitivity","Audio analysis sensitivity"][bassSource]
         case 7 where j<4:return ["Impact strength","Light emitted on impact","Surface chop","Impact decay"][j]
         case 6 where j<4:return ["Explosion size","Particle size and brightness","Turbulence","Ember lifetime"][j]

@@ -285,7 +285,7 @@ extension Editor {
             MenuItem("Instruments",art:.symbol("sparkles"),children:[
                 demo(6){.supernova()},demo(7){.eventide()},demo(8){.seismic()},demo(helixID){.helixDemo()},demo(latticeID){.latticeDemo()},
                 demo(rosetteID){.rosetteDemo()},demo(loomID){.loomDemo()},demo(riftID){.riftDemo()},demo(murmurID){.murmurDemo()},
-                demo(masqueID){.masqueDemo()},demo(solidsID){.solidsDemo()},demo(popID){.popDemo()},demo(passageID){.passageDemo()}]),
+                demo(masqueID){.masqueDemo()},demo(solidsID){.solidsDemo()},demo(popID){.popDemo()},demo(passageID){.passageDemo()}]+stagings.map{demo($0.id,$0.demo)}),
             MenuItem("Effects",art:.symbol("circle.hexagongrid"),children:[
                 load("Afterimage","Echo, Symmetry and Invert",helixID){.fxDemo()},
                 load("Hyperspace","Light, Motion, Tunnel and Texture",solidsID){.hyperspace()},

@@ -333,7 +333,7 @@ class Editor:NSView {
         guard !over || p.rack(stripTrack).isEmpty else{message("Move or remove the effects on \(p.tracks[stripTrack].name) before turning it into \(instruments[i])");return}
         let rows=all ? p.tracks.indices.filter{!p.tracks[$0].isFX}:[stripTrack]
         edit {q in for r in rows {q.tracks[r].instrument=i}}
-        if i==helixID || i==latticeID || i==rosetteID || i==loomID || i==murmurID || i==solidsID || i==popID || i==passageID || over {
+        if i==helixID || i==latticeID || i==rosetteID || i==loomID || i==murmurID || i==solidsID || i==popID || i==passageID || Staging.of(i) != nil || over {
             openDock(stripTrack)
             message(p.tracks[stripTrack].drumPads || over ? instruments[i]+" · Silent · Play a drum kit or the pads · Click a row label to remap":instruments[i]+" · Silent · Hold pads to combine effects · Click a row label to remap")
         }
