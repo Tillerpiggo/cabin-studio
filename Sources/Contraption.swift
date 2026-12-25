@@ -10,7 +10,7 @@ extension Staging {
         looks:["Workshop","Midnight show","Rose dream"],
         lookHints:["Lamplight on brass, and night in the windows","One cold spotlight before a velvet curtain","Dusk in pink, with rose gold"],
         dials:["Force","Light","Clockwork","Distance"],
-        hints:["How hard balls hit and how far they bounce","How much light everything gives off","How fast things move while nothing plays","How far away you stand","Brightness"],
+        hints:["How hard balls hit and how high they bounce","How much light everything gives off","How fast things move while nothing plays","How far away you stand","Brightness"],
         color:1,tail:4,ahead:2,
         presets:[("Grand opening",[1.3,1.25,1,1.05],1),("Music box",[0.7,0.9,1.4,0.7],0),("Sweet dreams",[0.8,1.2,0.6,1],2),("Full steam",[1.6,1.4,1.8,1.1],0)],
         still:17.1,set:Diorama.contraption,demo:Project.contraptionDemo)
