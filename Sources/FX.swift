@@ -164,22 +164,34 @@ struct FXTap {var back=0.0,gain=0.0,scale=1.0,angle=0.0,x=0.0,y=0.0,hue=0.0}
 private func ease(_ x:Double)->Double {let u=clamp(x,0,1);return u*u*(3-2*u)}
 
 // One effect lane with its notes in order.
-struct FXUnit {
-    var track:Track,row:Int,kind:Int,notes:[FXHit],length:Double,looping:Bool
+final class FXUnit {
+    let dials:Automation,row:Int,kind:Int,notes:[FXHit],length:Double,looping:Bool
+    private let bars:Bars
+    var track:Track {dials.track}
+    // Edits elsewhere leave an insert as it is, and with it the pictures of
+    // the past that were drawn through it.
+    private static let known=Lasting<UUID,FXUnit>()
+    static func of(_ p:Project,_ r:Int)->FXUnit {
+        guard let id=p.tracks[r].midi?.id else{return FXUnit(p,r)}
+        return known.keep(id){old in
+            old.flatMap{$0.row==r && $0.length==p.length && $0.looping==p.looping && $0.track==p.tracks[r] ? $0:nil} ?? FXUnit(p,r)
+        }
+    }
     init(_ p:Project,_ r:Int){
-        track=p.tracks[r];row=r;kind=track.fx ?? 0;length=p.length;looping=p.looping
-        let lane=track
-        notes=(lane.midi?.notes ?? []).filter{$0.start<p.length}.sorted{$0.start<$1.start}.compactMap{n in
+        let lane=p.tracks[r]
+        dials=Automation(lane);row=r;kind=lane.fx ?? 0;length=p.length;looping=p.looping
+        var list=(lane.midi?.notes ?? []).filter{$0.start<p.length}.sorted{$0.start<$1.start}.compactMap{n in
             let j=lane.effect(n.pitch)
             return j<12 ? FXHit(j:j,key:n.pitch,t:n.start,d:n.duration,v:n.velocity):nil
         }
         // A latched action holds until the next note, a hit ignores length.
         if lane.gate>0 {
-            for i in notes.indices {
-                let next=notes[(i+1)...].first{$0.t>notes[i].t+1e-6}?.t ?? (looping ? length+(notes.first?.t ?? 0):1e6)
-                notes[i].d=lane.gate==1 ? next-notes[i].t:0.25
+            for i in list.indices {
+                let next=list[(i+1)...].first{$0.t>list[i].t+1e-6}?.t ?? (p.looping ? p.length+(list.first?.t ?? 0):1e6)
+                list[i].d=lane.gate==1 ? next-list[i].t:0.25
             }
         }
+        notes=list;bars=Bars(list.map{($0.t,$0.t+$0.d+16)})
     }
     // Everything that can still be heard at beat t, plus what is about to come.
     func hits(_ t:Double,_ input:FXInput,ahead:Double=0)->[FXHit] {
@@ -189,10 +201,10 @@ struct FXUnit {
         let hands=played(t,input,false)
         if !(input.audition && !((track.midi.flatMap{input.midi[$0.id]} ?? [])+(input.pads[row] ?? [])).isEmpty) {
             for lap in looping ? [-1.0,0,1]:[0] {
-                for n in notes {
-                    let s=n.t+lap*length
-                    if s>t+ahead {break}
-                    if s+n.d+16>=t {var h=n;h.t=s;out.append(h)}
+                let x=t-lap*length
+                for i in bars.near(x-1e-6,x+ahead+1e-6) {
+                    var h=notes[i];h.t+=lap*length
+                    if h.t<=t+ahead && h.t+h.d+16>=t {out.append(h)}
                 }
             }
         }
@@ -230,21 +242,22 @@ struct FXUnit {
         a.shut=ease((age-max(h.d,travel*0.5))/max(0.05,travel*0.8+release-0.5))
         return a
     }
-    // Which beat of the host is on screen. Freeze and Stutter hold it.
-    func remap(_ hits:[FXHit],_ t:Double)->Double {
-        guard kind==echoFX,let h=hits.last(where:{(7...10).contains($0.j) && $0.t<=t && t<$0.t+$0.d}) else{return t}
+    // Which beat of the host is on screen. Freeze and Stutter hold it, and show
+    // the same few moments again and again.
+    func remap(_ hits:[FXHit],_ t:Double)->(beat:Double,again:Bool) {
+        guard kind==echoFX,let h=hits.last(where:{(7...10).contains($0.j) && $0.t<=t && t<$0.t+$0.d}) else{return (t,false)}
         let age=t-h.t
         switch h.j {
-        case 7:return h.t
-        case 8:return h.t+age.truncatingRemainder(dividingBy:track.division/2)
-        case 9:return max(0,h.t-age)
-        default:return h.t+age/2
+        case 7:return (h.t,true)
+        case 8:return (h.t+age.truncatingRemainder(dividingBy:track.division/2),true)
+        case 9:return (max(0,h.t-age),false)
+        default:return (h.t+age/2,false)
         }
     }
     func taps(_ hits:[FXHit],_ t:Double,_ limit:Int)->[FXTap] {
         if kind==reverbFX {return tail(hits,t,limit)}
         guard kind==echoFX else{return []}
-        let lane=track.animated(t),drift=lane.height*lane.value(t),turn=lane.drive*0.42,hue=lane.gap*0.11
+        let lane=dials.at(t),drift=lane.height*dials.value(t),turn=lane.drive*0.42,hue=lane.gap*0.11
         let keep=clamp(0.74*lane.width,0,0.94)
         var out=[FXTap]()
         for j in [0,1,2,3,4,5,6,11] where hits.contains(where:{$0.j==j}) {
@@ -284,7 +297,7 @@ struct FXUnit {
     // Reverb hears the last two beats, softer and later. Reverse hears the
     // picture its note is about to land on.
     func tail(_ hits:[FXHit],_ t:Double,_ limit:Int)->[FXTap] {
-        let size=track.animated(t).height,release=max(0.2,track.setting("release"))
+        let size=track.height,release=max(0.2,track.setting("release"))
         var out=[FXTap]()
         for h in hits where h.j==10 && h.t>t && h.t<=t+1.5 {
             out.append(FXTap(back:t-h.t-0.04,gain:1));break
@@ -311,7 +324,7 @@ struct FXUnit {
     }
     // The numbers one frame of the shader needs, or nil when nothing sounds.
     func uniforms(_ t:Double,_ input:FXInput,_ size:Int,_ taps:Int)->[SIMD4<Float>]? {
-        let lane=track.animated(t),release=max(0.04,track.setting("release"))
+        let lane=dials.at(t),release=max(0.04,track.setting("release"))
         let speed=clamp(lane.drive,0.15,1.5)
         let near=hits(t,input,ahead:kind==reverbFX ? 1.5:0)
         guard !near.isEmpty else{return nil}
@@ -319,7 +332,7 @@ struct FXUnit {
         let c=tones[lane.color]
         var out=[SIMD4<Float>](repeating:.zero,count:18)
         out[0]=SIMD4(Float(size),Float(clock),Float(lane.volume),Float(taps))
-        out[1]=SIMD4(Float(lane.height*lane.value(t)),Float(lane.width),Float(lane.drive),Float(lane.gap))
+        out[1]=SIMD4(Float(lane.height*dials.value(t)),Float(lane.width),Float(lane.drive),Float(lane.gap))
         out[2]=SIMD4(Float(c>>16)/255,Float((c>>8)&255)/255,Float(c&255)/255,0)
         var busy=taps>0 && kind==echoFX
         if kind==symmetryFX {
@@ -353,6 +366,12 @@ struct FXUnit {
 // One instrument alone, and the inserts it runs through.
 struct FXLayer {
     var host:Int,scene:Scene,units:[FXUnit],paper:Bool
+    // What it shows as an instrument, after its first insert, and so on.
+    var reels:[Reel]
+}
+// Hosts with inserts are drawn on their own, then laid over the rest.
+struct Stagehand {
+    var layers=[FXLayer](),rest:Scene?,paper=false
 }
 extension Project {
     // The same project with only some instruments left in it. The rest keep
@@ -370,44 +389,53 @@ extension Project {
     }
 }
 extension Scene {
-    mutating func separateLayers(){
-        let p=project
-        guard p.usesFX else{return}
-        var hosted=Set<Int>()
-        for r in p.tracks.indices where !p.tracks[r].isFX && p.tracks[r].instrument != riftID && p.tracks[r].instrument != masqueID && p.enabled(r) {
-            let lanes=p.rack(r).filter{p.enabled($0)}
-            if lanes.isEmpty {continue}
-            hosted.insert(r)
-            var scene=self
-            scene.project=p.alone([r]);scene.bare=true;scene.nightly=false;scene.notes=[]
-            for i in scene.events.indices where i != r {scene.events[i]=[]}
-            let kind=p.tracks[r].instrument
-            layers.append(FXLayer(host:r,scene:scene,units:lanes.map{FXUnit(p,$0)},paper:kind==rosetteID || kind==loomID))
+    // The lanes of effects by the row they work on, first to last in signal order.
+    var inserts:[Int:[FXUnit]] {
+        cast.once("inserts") {
+            let p=project,on=cast.heard
+            guard p.usesFX else{return [:]}
+            var rows=[UUID:[Int]]()
+            for r in p.tracks.indices where on[r] {if let id=p.tracks[r].host {rows[id,default:[]].append(r)}}
+            var out=[Int:[FXUnit]]()
+            for r in p.tracks.indices where on[r] && !p.tracks[r].isFX {
+                guard let id=p.tracks[r].midi?.id,let list=rows.removeValue(forKey:id) else{continue}
+                out[r]=list.sorted{p.order(.lane($0))<p.order(.lane($1))}.map{FXUnit.of(p,$0)}
+            }
+            return out
         }
-        if hosted.isEmpty {return}
-        var scene=self
-        scene.layers=[];scene.notes=[]
-        scene.project=p.alone(Set(p.tracks.indices.filter{!p.tracks[$0].isFX && p.enabled($0) && !hosted.contains($0)}))
-        for i in scene.events.indices where hosted.contains(i) {scene.events[i]=[]}
-        // Pure Metal pictures have no night sky behind them.
-        scene.bare=visualOnly || p.tracks.contains{$0.instrument==7 || $0.instrument==8}
-        rest=[scene]
+    }
+    var backstage:Stagehand {
+        cast.once("backstage") {
+            var made=Stagehand()
+            guard cast.only==nil else{return made}
+            let hosts=inserts.keys.sorted().filter{project.tracks[$0].instrument != riftID && project.tracks[$0].instrument != masqueID}
+            if hosts.isEmpty {return made}
+            for r in hosts {
+                var scene=self
+                scene.cast=Cast(project,only:[r]);scene.bare=true;scene.nightly=false
+                let kind=project.tracks[r].instrument,units=inserts[r]!,player=scene.cast.players as [AnyObject]
+                made.layers.append(FXLayer(host:r,scene:scene,units:units,paper:kind==rosetteID || kind==loomID,
+                                           reels:(0...units.count).map{Reel.of(player+units.prefix($0).map{$0 as AnyObject},project,spectrum)}))
+            }
+            var scene=self
+            scene.cast=Cast(project,only:Set(cast.players.map(\.row)).subtracting(hosts))
+            // Pure Metal pictures have no night sky behind them.
+            scene.bare=visualOnly || project.tracks.contains{$0.instrument==7 || $0.instrument==8}
+            made.paper=(scene.cast.playing(rosetteID)+scene.cast.playing(loomID)).contains{$0.track.volume>0}
+            made.rest=scene
+            return made
+        }
     }
     // Draws the hosts through their inserts. Returns false when no effect is
     // sounding, and then the ordinary picture is already right.
     func stackLayers(_ take:Take,_ t:Double,_ input:FXInput,_ out:MTLTexture)->Bool {
-        guard let engine=FXEngine.shared,let rest=rest.first else{return false}
-        guard layers.contains(where:{layer in layer.units.contains{$0.sounding(t,input)}}) else{return false}
-        var scene=rest
+        let stage=backstage
+        guard let engine=FXEngine.shared,var scene=stage.rest else{return false}
+        guard stage.layers.contains(where:{layer in layer.units.contains{$0.sounding(t,input)}}) else{return false}
         scene.helixClock=helixClock;scene.audition=audition;scene.placed=placed;scene.touches=touches;scene.coast=coast
         let under=take.picture(out.width)
         scene.ensemble(take,t,input,under)
-        let paper=rest.project.tracks.indices.contains{i in
-            let tr=rest.project.tracks[i]
-            return rest.project.enabled(i) && tr.volume>0 && (tr.instrument==rosetteID || tr.instrument==loomID)
-        }
-        FXFrame(engine,self,take).draw(t,input,under,paper,out)
-        take.done(under)
+        FXFrame(engine,self,stage.layers,take).draw(t,input,under,stage.paper,out)
         return true
     }
 }
@@ -415,7 +443,7 @@ extension FXUnit {
     func sounding(_ t:Double,_ input:FXInput)->Bool {
         let near=hits(t,input,ahead:kind==reverbFX ? 1.5:0)
         if near.isEmpty {return false}
-        return kind==echoFX && (remap(near,t) != t || !taps(near,t,1).isEmpty) || kind != echoFX && uniforms(t,input,0,0) != nil
+        return kind==echoFX && (remap(near,t).beat != t || !taps(near,t,1).isEmpty) || kind != echoFX && uniforms(t,input,0,0) != nil
     }
 }
 
@@ -431,7 +459,7 @@ final class FXEngine {
         let gpu=shared.device
         // Both files share the helpers above the first kernel. They compile side by side.
         let first=try String(contentsOf:url,encoding:.utf8),second=try String(contentsOf:more,encoding:.utf8)
-        let sources=[first,first.components(separatedBy:"kernel void lift")[0]+second]
+        let sources=[first,first.components(separatedBy:"kernel void shrinkLayer")[0]+second]
         var libraries=[Result<MTLLibrary,Error>?](repeating:nil,count:2)
         let door=NSLock()
         DispatchQueue.concurrentPerform(iterations:2){i in
@@ -439,7 +467,7 @@ final class FXEngine {
             door.withLock{libraries[i]=result}
         }
         let lib=try libraries[0]!.get(),vivid=try libraries[1]!.get()
-        let names=["lift","lay","finishLayers","gather","shrinkLayer","cloneSource","cloneFinish"]+fxShaders
+        let names=["lay","finishLayers","gather","shrinkLayer","cloneSource","cloneFinish"]+fxShaders
         var built=[Result<MTLComputePipelineState,Error>?](repeating:nil,count:names.count)
         let gate=NSLock()
         DispatchQueue.concurrentPerform(iterations:names.count){i in
@@ -460,22 +488,23 @@ let fxShaders=["echo","invert","reverb","distort","symmetry","light","motion","t
 // Everything one picture needs. Inserts run in order, and an echo asks the
 // chain before it for older pictures, so any order of effects is exact.
 final class FXFrame {
-    let engine:FXEngine,scene:Scene,take:Take
+    let engine:FXEngine,scene:Scene,layers:[FXLayer],take:Take
     // The host at each moment and size it was asked for, until its layer is done.
     private struct Moment:Hashable {var size:Int,time:Int}
     private var drawn=[Moment:MTLTexture]()
-    init(_ engine:FXEngine,_ scene:Scene,_ take:Take) {self.engine=engine;self.scene=scene;self.take=take}
+    init(_ engine:FXEngine,_ scene:Scene,_ layers:[FXLayer],_ take:Take) {self.engine=engine;self.scene=scene;self.layers=layers;self.take=take}
     private func run(_ name:String,_ out:MTLTexture,_ textures:[MTLTexture],_ values:[SIMD4<Float>]=[],_ taps:[SIMD4<Float>]=[]) {
         // Every slot of an array of pictures needs something bound.
         let slots=name=="echo" ? 12:name=="motion" ? 7:textures.count
         let all=[out]+textures+Array(repeating:textures[0],count:max(0,slots-textures.count))
-        take.compute(engine.pipelines[name]!,all,values){$0.rows(taps,1,self.take)}
+        take.enter("fx \(name) \(out.width)"){take.compute(engine.pipelines[name]!,all,values){$0.rows(taps,1,self.take)}}
     }
     // Lays every host, through its inserts, over the picture of all the others.
+    // That one is free again afterwards.
     func draw(_ t:Double,_ input:FXInput,_ rest:MTLTexture,_ paper:Bool,_ out:MTLTexture) {
         let n=out.width
-        var under=lift(rest,paper)
-        for layer in scene.layers {
+        var under=take.sheet(rest,paper:paper)
+        for layer in layers {
             let sheet=take.scope {
                 let top=signal(layer,layer.units.count-1,t,input,n,0),sheet=take.light(n)
                 run("lay",sheet,[under,top])
@@ -487,12 +516,6 @@ final class FXFrame {
         }
         run("finishLayers",out,[under])
         take.done(under)
-    }
-    // Light on black gets alpha 0, ink on paper 1.
-    private func lift(_ picture:MTLTexture,_ paper:Bool)->MTLTexture {
-        let out=take.light(picture.width)
-        run("lift",out,[picture],[SIMD4(paper ? 1:0,0,0,0)])
-        return out
     }
     // The instrument itself at any beat.
     private func instrument(_ layer:FXLayer,_ time:Double,_ input:FXInput,_ n:Int)->MTLTexture {
@@ -509,10 +532,32 @@ final class FXFrame {
         s.helixClock=input.clock;s.audition=scene.audition;s.placed=scene.placed;s.touches=scene.touches;s.coast=scene.coast
         let picture=take.picture(n)
         s.ensemble(take,t,input,picture)
-        let out=lift(picture,layer.paper)
-        take.done(picture);take.keep(out)
+        let out=take.sheet(picture,paper:layer.paper)
+        take.keep(out)
         drawn[key]=out
         return out
+    }
+    // The output of insert k some beats ago. Such moments lie on a grid of a
+    // sixtieth of a second, so that the next frames find most of them done.
+    // Halves are common there, and all of them have to round the same way.
+    private func past(_ layer:FXLayer,_ k:Int,_ t:Double,_ back:Double,_ input:FXInput,_ n:Int,_ depth:Int)->MTLTexture {
+        let grid=scene.project.tempo/3600,time=((t-back)/grid+0.5001).rounded(.down)*grid,then=input.past(back,t)
+        guard written(layer,k,then) else{return signal(layer,k,time,then,n,depth)}
+        // How deep it is asked for only matters to inserts that look back.
+        let deep=k>=0 && layer.units[...k].contains{$0.kind==echoFX || $0.kind==reverbFX}
+        return take.recall(Reel.Key(reel:layer.reels[k+1].id,size:n,depth:deep ? min(depth,2):0,time:time)){signal(layer,k,time,then,n,depth)}
+    }
+    // Whether the notes alone decide what a layer shows. Hands on its keys, or
+    // on anything that turns while the song stands still, make it a one-off.
+    private func written(_ layer:FXLayer,_ k:Int,_ input:FXInput)->Bool {
+        let tracks=scene.project.tracks,row=layer.host
+        guard input.clock==nil,scene.coast==0 || tracks[row].instrument != passageID,
+              row>=3 || !input.live.indices.contains(row) || input.live[row]>=10 else{return false}
+        return ([row]+layer.units.prefix(k+1).map(\.row)).allSatisfy {r in
+            guard input.pads[r]?.isEmpty != false else{return false}
+            guard let id=tracks[r].midi?.id else{return true}
+            return input.midi[id]?.isEmpty != false && !scene.touches.contains{$0.lane==id}
+        }
     }
     // The output of insert k. -1 is the instrument.
     private func signal(_ layer:FXLayer,_ k:Int,_ t:Double,_ input:FXInput,_ n:Int,_ depth:Int)->MTLTexture {
@@ -522,18 +567,16 @@ final class FXFrame {
     private func insert(_ layer:FXLayer,_ k:Int,_ t:Double,_ input:FXInput,_ n:Int,_ depth:Int)->MTLTexture {
         let unit=layer.units[k]
         let hits=unit.hits(t,input,ahead:unit.kind==reverbFX ? 1.5:0)
-        let held=unit.remap(hits,t)
+        let (held,again)=unit.remap(hits,t)
         let taps=unit.taps(hits,t,[unit.kind==reverbFX ? 5:9,3,1][min(depth,2)])
-        guard let u=unit.uniforms(t,input,n,taps.count) else{return signal(layer,k-1,held,input.past(t-held,t),n,depth)}
-        let dry=signal(layer,k-1,held,input.past(t-held,t),n,depth)
+        let dry=again ? self.past(layer,k-1,t,t-held,input,n,depth):signal(layer,k-1,held,input.past(t-held,t),n,depth)
+        guard let u=unit.uniforms(t,input,n,taps.count) else{return dry}
         func small(_ share:Int)->Int {max(64,n/share/4*4)}
-        func past(_ tap:FXTap,_ size:Int)->MTLTexture {
-            signal(layer,k-1,t-tap.back,input.past(tap.back,t),size,depth+1)
-        }
+        func past(_ back:Double,_ size:Int)->MTLTexture {self.past(layer,k-1,t,back,input,size,depth+1)}
         let out=take.light(n)
         if unit.kind==echoFX {
             let list=taps.flatMap{[SIMD4(Float($0.scale),Float($0.angle),Float($0.x),Float($0.y)),SIMD4(Float($0.gain),Float($0.hue),0,0)]}
-            let old=taps.map{past($0,small($0.scale>0.7 && $0.gain>0.4 ? 2:$0.scale<0.5 ? 4:3))}
+            let old=taps.map{past($0.back,small($0.scale>0.7 && $0.gain>0.4 ? 2:$0.scale<0.5 ? 4:3))}
             run("echo",out,[dry,dry]+old,u,list)
             return out
         }
@@ -541,7 +584,7 @@ final class FXFrame {
             let size=small(4)
             var tail=take.light(size),started=false
             for tap in taps.sorted(by:{$0.back>$1.back}) {
-                let next=past(tap,size),sum=take.light(size),blurred=take.light(size)
+                let next=past(tap.back,size),sum=take.light(size),blurred=take.light(size)
                 run("gather",sum,[tail,next],[SIMD4(Float(tap.gain*0.62),started ? 1:0,0,0)])
                 take.blur(3,sum,blurred,edge:.clamp)
                 take.done(tail,sum,next)
@@ -556,11 +599,11 @@ final class FXFrame {
         if unit.kind==motionFX {
             let stage=unit.clones(t,input)
             guard !stage.copies.isEmpty else{return dry}
-            // Copies are small, so each moment is drawn at half size or less.
-            let moments=stage.back.enumerated().map{past(FXTap(back:$0.element),small($0.offset==0 ? 1:2))}
+            // Copies are small, so each earlier moment is drawn at half size.
+            let moments=stage.back.dropFirst().map{past($0,small(2))}
             var v=u
             v[0].w=Float(stage.copies.count);v[3].x=Float(stage.formed)
-            run("motion",out,[dry]+moments,v,stage.copies.flatMap{[$0.x,$0.y,$0.w,$0.look]})
+            run("motion",out,[dry,dry]+moments,v,stage.copies.flatMap{[$0.x,$0.y,$0.w,$0.look]})
             return out
         }
         if unit.kind==lightFX || unit.kind==tunnelFX || unit.kind==textureFX {

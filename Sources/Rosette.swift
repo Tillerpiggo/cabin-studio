@@ -43,8 +43,10 @@ func strikeID(_ serial:Int)->UUID {
     return UUID(uuid:b)
 }
 
+// The dials of a lane at one moment.
+private struct Knobs {var volume:Double,width:Double,drive:Double,gap:Double}
 private struct Strike {
-    var kind:Int,age:Double,v:Double,seed:Int,phase:Double,life:Double,lane:Track,gain:Double,live=false
+    var kind:Int,age:Double,v:Double,seed:Int,phase:Double,life:Double,lane:Knobs,gain:Double,live=false
     var present:Double {
         let x=clamp((life-age)/min(1.5,life*0.4),0,1)
         return x*x*(3-2*x)
@@ -91,38 +93,51 @@ private func out(_ x:Double)->Double {1-exp(-max(0,x))}
 private func click(_ age:Double)->Double {age<=0 ? 0:1-exp(-11*age)*cos(15*age)}
 
 extension Scene {
+    // When each kind of figure is struck in the whole song.
+    private func strikeTimes(_ lanes:[Player])->[[Double]] {
+        cast.once("rosette "+lanes.map{"\($0.row)"}.joined(separator:" ")) {
+            var starts=[[Double]](repeating:[],count:12)
+            for player in lanes {
+                for n in player.notes.all where n.start<project.length {
+                    let j=player.track.effect(n.pitch)
+                    if j<12 {starts[j].append(n.start)}
+                }
+            }
+            return starts.map{$0.sorted()}
+        }
+    }
     func rosettePage(_ t:Double,_ midi:[UUID:[Pitch]],_ pads:[Int:[Pitch]])->RosettePage? {
-        var strikes=[Strike](),starts=[[Double]](repeating:[],count:12)
+        var strikes=[Strike](),lanes=[Player]()
         var first:Track?
         let lives=[12.0,7,3,2.6,4,2.6,6,6,6,16,6,5]
-        var raw=[(Int,Double,Double,Pitch,Track,Double)](),live=[(Int,Double,Pitch,Track,Double)]()
-        for (r,source) in project.tracks.enumerated() where source.instrument==rosetteID && project.enabled(r) && source.volume>0 {
-            let lane=source.animated(t)
+        var raw=[(Int,Double,Double,Pitch,Knobs,Double)](),live=[(Int,Double,Pitch,Knobs,Double)]()
+        for player in cast.playing(rosetteID) where player.track.volume>0 {
+            let lane=player.at(t)
             first=first ?? lane
-            let strength=lane.height*lane.value(t)
+            let strength=lane.height*player.value(t)
             guard strength>0.001 else{continue}
+            lanes.append(player)
+            let knobs=Knobs(volume:lane.volume,width:lane.width,drive:lane.drive,gap:lane.gap)
             let playing=lane.midi.flatMap{midi[$0.id]} ?? []
-            let notes=lane.midi?.notes ?? (r<3 ? lane.drumNotes(r):[])
-            for n in notes where n.start<project.length {
+            for n in player.notes.near(t,back:16,lap:lap) where n.start<project.length {
                 let j=lane.effect(n.pitch)
                 guard j<12 else{continue}
-                starts[j].append(n.start)
                 if playing.contains(where:{$0.id==n.id}) {continue}
                 var age=t-n.start
                 if age<0 && project.looping {age+=project.length}
                 while age>=0 && age<16 {
-                    raw.append((j,age,n.velocity,n,lane,strength))
+                    raw.append((j,age,n.velocity,n,knobs,strength))
                     if !project.looping {break}
                     age+=project.length
                 }
             }
-            for n in playing+(pads[r] ?? []) {
+            for n in playing+(pads[player.row] ?? []) {
                 let j=lane.effect(n.pitch)
-                if j<12 {live.append((j,max(0,t-n.start),n,lane,strength))}
+                if j<12 {live.append((j,max(0,t-n.start),n,knobs,strength))}
             }
         }
         guard let first else{return nil}
-        for j in 0..<12 {starts[j].sort()}
+        let starts=strikeTimes(lanes)
         // Order within the song chooses the gear, so neighbors always differ.
         func rank(_ j:Int,_ start:Double)->Int {
             var lo=0,hi=starts[j].count
@@ -476,7 +491,7 @@ func rosetteUI(_ e:Editor,_ capture:(String)throws->Void)throws {
         MIDIReceivedEventList(source,&list)
     }
     e.saved=e.p;e.replace(Project(name:"Untitled"));e.addHelix(rosetteID)
-    precondition(e.low==35 && e.keyArea.height/e.pitchExtent>=9)
+    precondition(e.low==36 && e.pitchStep>=16)
     pump(1.5){false}
     var serials=Set<Int>()
     for key in rosetteKeys {

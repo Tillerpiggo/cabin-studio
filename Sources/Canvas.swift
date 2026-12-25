@@ -49,39 +49,40 @@ extension Scene {
         engine.encode(take,masque,masque.bare ? nil:{self.gather(take,time,input,$0)},out)
     }
     private func gather(_ take:Take,_ time:Double,_ input:FXInput,_ out:MTLTexture) {
-        if layers.isEmpty || !stackLayers(take,time,input,out) {ensemble(take,time,input,out)}
+        if !stackLayers(take,time,input,out) {ensemble(take,time,input,out)}
     }
     // Every instrument, before inserts, Rift and the master effects.
     func ensemble(_ take:Take,_ time:Double,_ input:FXInput,_ out:MTLTexture) {
         let p=project,live=input.live,midi=input.midi,pads=input.pads
+        func on(_ id:Int)->Bool {!cast.playing(id).isEmpty}
         // Each step paints over the picture so far, or starts one. Steps that
         // are `inPlace` add to it where it is.
-        var steps=[(inPlace:Bool,draw:(MTLTexture?,MTLTexture)->Void)]()
-        func add(_ draw:@escaping(MTLTexture?,MTLTexture)->Void) {steps.append((false,draw))}
-        var paths=[E](),styles=[Style](),voices=[Int:[Voice]]()
-        for (r,source) in p.tracks.enumerated() {
-            let tr=source.animated(time)
+        var steps=[(name:String,inPlace:Bool,draw:(MTLTexture?,MTLTexture)->Void)]()
+        func add(_ name:String,_ draw:@escaping(MTLTexture?,MTLTexture)->Void) {steps.append((name,false,draw))}
+        var paths=[E](),voices=[Int:[Voice]]()
+        var styles=[Style](repeating:Style(drive:0,gap:0,red:0,green:0,blue:0),count:p.tracks.count)
+        for player in cast.players where player.track.instrument<6 {
+            let r=player.row,tr=player.at(time),tall=tr.height*player.value(time)
             let c=tones[tr.color]
-            styles.append(Style(drive:Float(tr.drive),gap:Float(tr.gap),red:Float(c>>16),green:Float((c>>8)&255),blue:Float(c&255)))
-            if tr.instrument>=6 {continue}
+            styles[r]=Style(drive:Float(tr.drive),gap:Float(tr.gap),red:Float(c>>16),green:Float((c>>8)&255),blue:Float(c&255))
             if r>=3,let m=tr.midi {
-                guard p.enabled(r),tr.volume>0 else {continue}
+                guard tr.volume>0 else {continue}
                 let played=midi[m.id] ?? []
                 func add(_ note:Pitch,_ offset:Double){
                     let age=time-note.start-offset
                     if tr.instrument==0 {
                         guard age >= -4 && age<=note.duration+0.22 else{return}
                         let height=Double(note.pitch)*2.8+38
-                        let v=tr.height*tr.value(time)*height*(0.5+note.velocity*0.6)
+                        let v=tall*height*(0.5+note.velocity*0.6)
                         let w=tr.width*tr.volume*(0.28+note.velocity*0.6)
                         paths.append(E(r:Int32(r),t:Float(note.start+offset),d:Float(max(0.1,note.duration)),peak:Float(v),w:Float(w)))
                     }else if age>=0 && age<note.duration+0.16 {
                         let amount=tr.volume*note.velocity*min(1,(note.duration+0.16-age)/0.16),pitch=Double(note.pitch)
-                        voices[tr.instrument,default:[]].append(tr.voice(r,time,min(1,age/note.duration),0.34+0.58*amount,
+                        voices[tr.instrument,default:[]].append(tr.voice(r,time,tall,min(1,age/note.duration),0.34+0.58*amount,
                                                                          turn:pitch*tau/31,size:0.45+pitch/122,strength:amount))
                     }
                 }
-                for note in m.notes where !played.contains(where:{$0.id==note.id}) {
+                for note in player.notes.near(time,back:0.22,ahead:tr.instrument==0 ? 4:0,lap:lap) where !played.contains(where:{$0.id==note.id}) {
                     add(note,0)
                     if p.looping {
                         if note.end+0.22>p.length {add(note,-p.length)}
@@ -92,24 +93,23 @@ extension Scene {
                 continue
             }
             var row=nearby(r,time)
-            if live[r]<1.5 && p.enabled(r) {
+            if live[r]<1.5 {
                 let t=Float(time-live[r])
                 row.removeAll{$0.t<=t && $0.t+$0.d>t || ($0.t>=t && $0.t<t+1.5)}
                 row.append(E(r:Int32(r),t:t,d:1.5,peak:Float([236,305,160][r]),w:1.2))
             }
             if tr.instrument==0 {
-                let scale=Float(tr.height*tr.value(time))
+                let scale=Float(tall)
                 for var e in row {
                     e.peak*=scale;e.w*=Float(tr.width);paths.append(e)
                 }
             } else if let e=row.last(where:{$0.t<=Float(time) && $0.t+$0.d>Float(time)}) {
-                voices[tr.instrument,default:[]].append(tr.voice(r,time,Double((Float(time)-e.t)/e.d),Double(e.w)))
+                voices[tr.instrument,default:[]].append(tr.voice(r,time,tall,Double((Float(time)-e.t)/e.d),Double(e.w)))
             } else if let e=row.first(where:{$0.t>Float(time)}) {
-                voices[tr.instrument,default:[]].append(tr.voice(r,time,1-min(1,(Double(e.t)-time)/4),Double(e.w)))
+                voices[tr.instrument,default:[]].append(tr.voice(r,time,tall,1-min(1,(Double(e.t)-time)/4),Double(e.w)))
             }
         }
-        let mixed = !visualOnly,wet=p.tracks.contains{$0.instrument==7 || $0.instrument==8}
-        let stars=p.tracks.contains{$0.instrument==6},lake=wet ? water(time,live,midi,pads):nil
+        let mixed = !visualOnly,stars=on(6),lake=on(7) || on(8) ? water(time,live,midi,pads):nil
         let helix=visualData(helixID,time,midi,pads),lattice=visualData(latticeID,time,midi,pads)
         let passage=passageView(time,midi,pads),swarm=murmurSky(time,midi,pads)
         let solids=shapeStage(solidsID,time,midi,pads),pop=shapeStage(popID,time,midi,pads)
@@ -118,41 +118,42 @@ extension Scene {
         // when they are drawn alone for an effect.
         let empty=helix==nil && lattice==nil && passage==nil && swarm==nil && solids==nil && pop==nil && rosette==nil && loom==nil
         if (lake==nil || !paths.isEmpty) && (mixed || empty),let engine=Stage.engine {
-            if bare && paths.isEmpty {steps.append((false,{take.clear($1)}))}
+            if bare && paths.isEmpty {add("clear"){take.clear($1)}}
             else{
                 let flying=arcs(paths,Float(time),styles,p.score),night=nightly
-                add{engine.rush(take,flying,night:night,$1)}
+                add("rush"){engine.rush(take,flying,night:night,$1)}
             }
         }
         if let lake,let engine=Tide.engine {
             let bursts=stars ? novaBursts(time,live,midi,pads,sky:true):[]
-            add{engine.encode(take,lake,bursts,$0,$1)}
+            add("water"){engine.encode(take,lake,bursts,$0,$1)}
         }
-        if let passage,let engine=TunnelEngine.shared {add{engine.encode(take,passage,$0,$1)}}
-        if let helix,let engine=Helix.engine {add{engine.encode(take,helix,symmetry:false,$0,$1)}}
-        if let lattice,let engine=Helix.engine {add{engine.encode(take,lattice,symmetry:true,$0,$1)}}
-        if !voices.isEmpty,let engine=Stage.engine {steps.append((true,{engine.lines(take,voices,fresh:$0==nil,$1)}))}
+        if let passage,let engine=TunnelEngine.shared {add("passage"){engine.encode(take,passage,$0,$1)}}
+        if let helix,let engine=Helix.engine {add("helix"){engine.encode(take,helix,symmetry:false,$0,$1)}}
+        if let lattice,let engine=Helix.engine {add("lattice"){engine.encode(take,lattice,symmetry:true,$0,$1)}}
+        if !voices.isEmpty,let engine=Stage.engine {steps.append(("lines",true,{engine.lines(take,voices,fresh:$0==nil,$1)}))}
         if stars && lake==nil,let engine=Nova.engine {
             let bursts=novaBursts(time,live,midi,pads)
-            if !bursts.isEmpty {add{engine.encode(take,bursts,$0 ?? take.blank,$1)}}
+            if !bursts.isEmpty {add("nova"){engine.encode(take,bursts,$0 ?? take.blank,$1)}}
         }
-        if let swarm,let engine=Murmur.engine {add{engine.encode(take,swarm,$0,$1)}}
+        if let swarm,let engine=Murmur.engine {add("murmur"){engine.encode(take,swarm,$0,$1)}}
         for (stage,flat) in [(solids,false),(pop,true)] {
             // Nothing sounds: the picture under it is already finished.
-            if let stage,let engine=Solids.engine,stage.count>0 || steps.isEmpty {add{engine.encode(take,stage,pop:flat,$0,$1)}}
+            if let stage,let engine=Solids.engine,stage.count>0 || steps.isEmpty {add(flat ? "pop":"solids"){engine.encode(take,stage,pop:flat,$0,$1)}}
         }
         // Paper goes under the finished light-on-black picture, never over it.
-        if let rosette,let engine=Rosette.engine {add{engine.encode(take,rosette,$0,$1)}}
-        if let loom,let engine=Loom.engine {add{engine.encode(take,loom,$0,$1)}}
+        if let rosette,let engine=Rosette.engine {add("rosette"){engine.encode(take,rosette,$0,$1)}}
+        if let loom,let engine=Loom.engine {add("loom"){engine.encode(take,loom,$0,$1)}}
 
         guard !steps.isEmpty else{take.clear(out);return}
         // From the last step that needs a sheet of its own, all share `out`.
         let last=steps.lastIndex{!$0.inPlace} ?? 0
         var base:MTLTexture?
         for (i,step) in steps.enumerated() {
-            if step.inPlace,let base {step.draw(base,base);continue}
-            let next=i>=last ? out:take.picture(out.width)
-            step.draw(base,next)
+            let next=step.inPlace && base != nil ? base!:i>=last ? out:take.picture(out.width)
+            take.enter("\(step.name) \(out.width)"){step.draw(base,next)}
+            take.drew(out.width*out.height)
+            if base===next {continue}
             if let base {take.done(base)}
             base=next
         }

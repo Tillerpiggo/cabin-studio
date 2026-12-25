@@ -182,8 +182,8 @@ extension Pose {
 extension FXUnit {
     // Every copy on stage, far to near, and how far back in time each slot looks.
     func clones(_ t:Double,_ input:FXInput)->(copies:[CloneData],back:[Double],formed:Double) {
-        let lane=track.animated(t),near=hits(t,input),release=max(0.04,track.setting("release")),clock=(input.clock ?? t)*max(0,lane.drive)
-        let reach=lane.height*lane.value(t),tint=Int(track.setting("tint"))
+        let lane=dials.at(t),near=hits(t,input),release=max(0.04,track.setting("release")),clock=(input.clock ?? t)*max(0,lane.drive)
+        let reach=lane.height*dials.value(t),tint=Int(track.setting("tint"))
         var poses=[(Pose,Double)](),formed=0.0
         let live=(0..<12).compactMap{j->(Int,Double,Double)? in
             let level=level(near,j,t,0.22,release)

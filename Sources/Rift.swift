@@ -54,26 +54,18 @@ let riftMemory=32.0
 extension Scene {
     func riftFrame(_ t:Double,_ midi:[UUID:[Pitch]],_ pads:[Int:[Pitch]])->RiftFrame? {
         var first:Track?,mix=0.0
-        var written=[RiftHit](),live=[RiftHit]()
-        for (r,source) in project.tracks.enumerated() where source.instrument==riftID && project.enabled(r) && source.volume>0 {
-            let lane=source.animated(t),force=lane.height*lane.value(t)
+        var lanes=[(player:Player,force:Double,playing:[Pitch])](),live=[RiftHit]()
+        // The place of a note in the song picks its details, so an edit
+        // elsewhere never changes them.
+        func seed(_ beat:Double)->Int {Int((beat*96).rounded())}
+        for player in cast.playing(riftID) where player.track.volume>0 {
+            let lane=player.at(t),force=lane.height*player.value(t)
             first=first ?? lane;mix=max(mix,lane.volume)
             guard force>0.001 else{continue}
             let playing=lane.midi.flatMap{midi[$0.id]} ?? []
-            // The place of a note in the song picks its details, so an edit
-            // elsewhere never changes them.
-            func seed(_ beat:Double)->Int {Int((beat*96).rounded())}
-            var known=Set<UUID>()
-            for n in lane.midi?.notes ?? (r<3 ? lane.drumNotes(r):[]) where n.start<project.length {
-                let j=lane.effect(n.pitch)
-                guard j<12 else{continue}
-                var length=n.duration
-                // A drum being recorded is on the timeline already, but not yet
-                // as long as it will be.
-                if let own=playing.first(where:{$0.id==n.id}) {known.insert(n.id);length=own.duration}
-                written.append(RiftHit(start:n.start,kind:j,v:min(1.6,n.velocity*force),length:length,seed:seed(n.start)))
-            }
-            for n in playing+(pads[r] ?? []) where !known.contains(n.id) {
+            lanes.append((player,force,playing))
+            for n in playing+(pads[player.row] ?? []) {
+                if playing.contains(where:{$0.id==n.id}),let i=player.notes.place(n.id),player.notes.all[i].start<project.length,lane.effect(player.notes.all[i].pitch)<12 {continue}
                 let j=lane.effect(n.pitch),b=n.id.uuid
                 if j<12 {
                     live.append(RiftHit(start:min(t,n.start),kind:j,v:min(1.6,n.velocity*force),length:n.duration,
@@ -82,8 +74,24 @@ extension Scene {
             }
         }
         guard let lane=first else{return nil}
-        written.sort{$0.start<$1.start};live.sort{$0.start<$1.start}
+        live.sort{$0.start<$1.start}
         let length=project.length,looping=project.looping
+        // The notes of the arrangement, in order: those that can be heard at a
+        // moment, or all of them.
+        func score(_ x:Double?)->[RiftHit] {
+            var out=[RiftHit]()
+            for (player,force,playing) in lanes {
+                for n in x.map({player.notes.near($0,back:8,lap:lap,holding:playing)}) ?? player.notes.all where n.start<project.length {
+                    let j=player.track.effect(n.pitch)
+                    guard j<12 else{continue}
+                    // A drum being recorded is on the timeline already, but not
+                    // yet as long as it will be.
+                    let own=playing.first{$0.id==n.id}
+                    out.append(RiftHit(start:n.start,kind:j,v:min(1.6,n.velocity*force),length:own?.duration ?? n.duration,seed:seed(n.start)))
+                }
+            }
+            return out.sorted{$0.start<$1.start}
+        }
         func wrap(_ x:Double)->Double {looping ? x-floor(x/length)*length:max(0,x)}
         let speed=0.35+0.65*lane.drive
 
@@ -91,7 +99,7 @@ extension Scene {
         func sounding(_ x:Double)->[RiftHit] {
             let y=looping ? wrap(x):x
             var out=[RiftHit]()
-            for var h in written {
+            for var h in score(y) {
                 var age=y-h.start
                 if age<0 {guard looping else{continue};age+=length}
                 while age<8+h.length {
@@ -105,7 +113,7 @@ extension Scene {
         }
 
         // What earlier hits have done for good, up to the last crash.
-        let gains=[0.34,0.34,0,0.4,0.12,0.3,0.36,0.3,0,0,0,0.36]
+        let gains=[0.34,0.34,0,0.4,0.12,0.3,0.36,0.3,0,0,0,0.36],written=lane.riftBuilds ? score(nil):[]
         func damage(_ x:Double)->(level:[Double],hits:[RiftHit]) {
             let y=looping ? wrap(x):x
             func past(_ lap:Int)->[RiftHit] {
@@ -263,7 +271,7 @@ extension Scene {
         let now=state(t,t)
         frame.uniforms=now.u;frame.clock=now.clock
         // Other lanes that draw. Without any, a test card stands in.
-        frame.bare = !project.tracks.indices.contains{project.tracks[$0].instrument != riftID && instruments.indices.contains(project.tracks[$0].instrument) && project.enabled($0) && project.tracks[$0].volume>0}
+        frame.bare = !cast.players.contains{$0.track.instrument != riftID && $0.track.volume>0}
         frame.busy=now.busy && mix>0
         if let c=sounding(t).last(where:{$0.kind==9}) {
             // Panes hang in the air for as long as the crash is held.

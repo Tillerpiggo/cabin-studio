@@ -110,7 +110,7 @@ extension Editor {
             icon("folder.badge.plus",x+434,y,"Group tracks · ⌘G",soft,button,24){self.newStack()}
         }
         if timelineWidth>850 {
-            icon("arrow.right.to.line.compact",x+522,y,"Follow playhead when zoomed",follow ? violet:dim,follow ? 0x302c46:button,26){
+            icon("arrow.right.to.line.compact",x+522,y,"Follow playhead when zoomed",follow ? white:dim,follow ? starlit:button,26){
                 self.follow.toggle();if self.follow {self.revealPlayhead(following:true)}
             }
         }
@@ -124,9 +124,9 @@ extension Editor {
     }
     func addTrackButton(_ y:Double){
         let r=R(x:side-70,y:y-13,width:62,height:26)
-        box(r,violet,6,hot(r) ? 1:0.9)
-        text("＋ Track",r.midX,r.midY,11.5,ground,.bold,0.5)
-        tap(r,"Add a track · Change its instrument any time · ⌘T"){self.addPart()}
+        glow(r,6,.lit)
+        text("＋ Track",r.midX,r.midY,11.5,white,.bold,0.5)
+        tap(r,"Add a track · Pick an instrument, a plain MIDI track or a file"){self.trackAdder(P(x:r.minX,y:r.maxY))}
     }
     func drawArrangement(){
         let left=timelineX,w=timelineWidth, y=bottom+44

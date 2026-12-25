@@ -79,20 +79,23 @@ private func weave(_ sides:Int,_ count:Int)->[Thread] {
 
 extension Scene {
     func loomPage(_ t:Double,_ midi:[UUID:[Pitch]],_ pads:[Int:[Pitch]])->LoomPage? {
-        var first:Track?,gain=0.0
+        var first:Track?,gain=0.0,tall=1.0
         var kit=[LoomHit](),live=[LoomHit]()
-        for (r,source) in project.tracks.enumerated() where source.instrument==loomID && project.enabled(r) && source.volume>0 {
-            let lane=source.animated(t)
-            first=first ?? lane
+        let lanes=cast.playing(loomID).filter{$0.track.volume>0}
+        func hits(_ player:Player,_ notes:[Pitch])->[LoomHit] {
+            notes.compactMap{n in
+                let j=n.start<project.length ? player.track.effect(n.pitch):12
+                return j<12 ? LoomHit(t:n.start,kind:j,v:n.velocity,seed:0,length:n.duration):nil
+            }
+        }
+        for player in lanes {
+            let lane=player.at(t)
+            if first==nil {first=lane;tall=player.value(t)}
             gain=max(gain,lane.volume)
             let playing=lane.midi.flatMap{midi[$0.id]} ?? []
-            for n in lane.midi?.notes ?? (r<3 ? lane.drumNotes(r):[]) where n.start<project.length {
-                let j=lane.effect(n.pitch)
-                if j<12 {kit.append(LoomHit(t:n.start,kind:j,v:n.velocity,seed:0,length:n.duration))}
-            }
+            kit+=hits(player,player.notes.near(t,back:7,lap:lap))
             // A note being recorded is already on the timeline.
-            let written=playing.isEmpty ? []:Set((lane.midi?.notes ?? []).map(\.id))
-            for n in playing+(pads[r] ?? []) where !written.contains(n.id) {
+            for n in playing+(pads[player.row] ?? []) where player.notes.place(n.id)==nil {
                 let j=lane.effect(n.pitch),b=n.id.uuid
                 if j<12 {live.append(LoomHit(t:min(t,n.start),kind:j,v:n.velocity,seed:Int(b.14)*256+Int(b.15),length:n.duration,beat:placed[n.id]))}
             }
@@ -136,16 +139,18 @@ extension Scene {
         }
 
         // Scheduled hits, in order, with the neighbors a loop brings round.
-        var score=together(kit),kicks=0
         let step=Double(lane.loomTurnSteps)
-        var turned=0.0
-        for i in score.indices {
-            if !posing && score[i].kind==0 {score[i].seed=kicks;kicks+=1}
-            turned+=step;score[i].turn=turned
+        let (score,turned)=cast.once("loom") {
+            var score=together(lanes.flatMap{hits($0,$0.notes.all)}),kicks=0,turned=0.0
+            for i in score.indices {
+                if !posing && score[i].kind==0 {score[i].seed=kicks;kicks+=1}
+                turned+=step;score[i].turn=turned
+            }
+            // Half a sector per hit. An odd total gains one more half on the last
+            // hit, so the figure at the loop point covers itself exactly.
+            if project.looping,let last=score.indices.last,Int(turned)%2 != 0 {turned+=1;score[last].turn=turned}
+            return (score,turned)
         }
-        // Half a sector per hit. An odd total gains one more half on the last
-        // hit, so the figure at the loop point covers itself exactly.
-        if project.looping,let last=score.indices.last,Int(turned)%2 != 0 {turned+=1;score[last].turn=turned}
         let count=score.count
         func hit(_ i:Int)->LoomHit? {
             guard count>0 else{return nil}
@@ -249,7 +254,7 @@ extension Scene {
             }
         }
 
-        let height=min(1.7,lane.height*lane.value(t)),count2=clamp(Int((16*lane.drive).rounded()),3,24)
+        let height=min(1.7,lane.height*tall),count2=clamp(Int((16*lane.drive).rounded()),3,24)
         guard height>0.001 else{return LoomPage()}
         let scale=0.88*height,sideKeys=[3,4,8]
         var shapes=[(6,1.0)]
@@ -524,7 +529,7 @@ func loomUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     // Live playback must match export.
     try liveMatchesExport(e.scene,5.4)
     e.saved=e.p;e.replace(Project(name:"Untitled"));e.addHelix(loomID)
-    precondition(e.low==35)
+    precondition(e.low==36 && e.pitchStep>=16)
     e.arm();e.press(3,36,1,"a");e.release("a");e.press(3,38,0.8,"b");e.release("b");e.stop()
     precondition(e.p.tracks[3].midi!.notes.map(\.pitch)==[36,38] && e.scene.synthNotes([]).isEmpty)
     e.saved=e.p;e.replace(demo)

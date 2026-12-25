@@ -12,6 +12,7 @@ func songURL() throws->URL {
     return url
 }
 func tests() throws{
+    try paceCheck()
     let song=try songURL()
     let p=try Project.song()
     let scene=Scene(p)
@@ -92,6 +93,8 @@ func screens(_ e:Editor)throws {
     e.audio.wait()
     e.audio.engine.mainMixerNode.outputVolume=0
     if CommandLine.arguments.contains("--stage-ui") {try stageUI(e,capture);return}
+    Galaxy.pressed=false
+    if CommandLine.arguments.contains("--menu-ui") {try menuUI(e,capture);return}
     if CommandLine.arguments.contains("--record-ui") {try recordUI(e,capture);return}
     if CommandLine.arguments.contains("--quantize-ui") {try quantizeUI(e,capture);return}
     if CommandLine.arguments.contains("--rack-ui") {try rackUI(e,capture);return}
@@ -1694,9 +1697,10 @@ func gridTests(_ e:Editor,_ capture:(String)throws->Void)throws {
     command("3");for _ in 0..<9 {command("2")};precondition(e.noteGrid.title=="1/4")
     for _ in 0..<9 {command("1")};precondition(e.noteGrid.title=="1/64")
     precondition(!e.dirty && e.history.isEmpty)
-    let menu=e.gridMenu(),items=menu.items.filter{!$0.isSeparatorItem}
-    precondition(items.count==10 && items.filter{$0.state == .on}.map(\.title)==["1/64"])
-    menu.performActionForItem(at:menu.items.firstIndex{$0.title.hasPrefix("1/8T")}!);precondition(e.noteGrid.title=="1/8T")
+    press("MIDI grid · Notes snap")
+    let items=e.activeMenu!.items.filter{!$0.isLine}
+    precondition(items.count==10 && items.filter(\.on).map(\.title)==["1/64"])
+    precondition(e.pick("1/8 Triplet") && e.activeMenu==nil && e.noteGrid.title=="1/8T")
     let empty=e.p
     for grid in NoteGrid.choices {
         e.setGrid(grid);refresh()

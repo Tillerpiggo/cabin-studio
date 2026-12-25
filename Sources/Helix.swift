@@ -19,12 +19,12 @@ extension Scene {
     func visualData(_ id:Int,_ t:Double,_ midi:[UUID:[Pitch]],_ pads:[Int:[Pitch]])->[SIMD4<Float>]? {
         var fx=[Double](repeating:0,count:12)
         var total=0.0,scale=0.0,width=0.0,speed=0.0,space=0.0,hue=0.0,gain=0.0
-        for (r,source) in project.tracks.enumerated() where source.instrument==id && project.enabled(r) && source.volume>0 {
-            let lane=source.animated(t)
+        for player in cast.playing(id) where player.track.volume>0 {
+            let lane=player.at(t)
             if lane.helixMode==1 {fx[2]=1}
             if lane.helixMode==2 {fx[id==helixID ? 7:4]=1}
             let weight=lane.volume
-            let strength=lane.height*lane.value(t)
+            let strength=lane.height*player.value(t)
             total+=weight;gain=max(gain,weight)
             scale+=strength*weight;width+=lane.width*weight
             speed+=lane.drive*weight;space+=lane.gap*weight
@@ -45,13 +45,14 @@ extension Scene {
                 fx[j]=max(fx[j],clamp(env*n.velocity*strength,0,1))
             }
             let live=lane.midi.flatMap{midi[$0.id]} ?? []
-            let notes=lane.midi?.notes ?? (r<3 ? lane.drumNotes(r):[])
-            for n in notes where !(audition && !live.isEmpty) && !live.contains(where:{$0.id==n.id}) {
-                hit(n,t-n.start)
-                if project.looping && n.end+1.3>=project.length {hit(n,t+project.length-n.start)}
+            if !(audition && !live.isEmpty) {
+                for n in player.notes.near(t,back:1.3,lap:lap) where !live.contains(where:{$0.id==n.id}) {
+                    hit(n,t-n.start)
+                    if project.looping && n.end+1.3>=project.length {hit(n,t+project.length-n.start)}
+                }
             }
             for n in live {hit(n,max(0,t-n.start))}
-            for n in pads[r] ?? [] {hit(n,t-n.start)}
+            for n in pads[player.row] ?? [] {hit(n,t-n.start)}
         }
         guard total>0 else{return nil}
         let clock=(helixClock ?? t)*speed/total
@@ -64,9 +65,8 @@ extension Scene {
         data.append(b)
         return data
     }
-    var visualOnly:Bool {
-        project.tracks.contains{$0.visualFX && !$0.isFX} && project.tracks.indices.allSatisfy{project.tracks[$0].visualFX || !project.enabled($0)}
-    }
+    // Nothing on stage but instruments that paint the whole frame.
+    var visualOnly:Bool {cast.visualOnly}
 }
 
 final class Helix {

@@ -122,7 +122,7 @@ struct KeyScene {
         event=Pitch(id:strikeID(1),pitch:action,start:0,duration:0.25,velocity:0.95)
         frame=KeyFrame(look,action,large:large);hold=look.lane.instrument<6 ? 1.6:1.05
         // The night sky would only get brighter along with thin lines.
-        if frame.light>1 {scene.nightly=false;for i in scene.rest.indices {scene.rest[i].nightly=false}}
+        if frame.light>1 {scene.nightly=false}
     }
     // What the host of an effect plays. Echo and Reverb need something that comes
     // and goes, the rest something that stays.
