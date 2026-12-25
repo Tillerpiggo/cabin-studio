@@ -1,0 +1,88 @@
+import AppKit
+import Metal
+import QuartzCore
+
+// `--latency --photo`: the real window with its real run loop, photographed as the
+// screen shows it, layers and all. The screenshots of `--screens` only hold what
+// the panes draw. `later` moves the clock of every animation.
+func photograph(_ view:NSView,_ name:String,later:Double=0)throws {
+    guard let root=view.layer,let parent=root.superlayer,let gpu=MTLCreateSystemDefaultDevice(),let queue=gpu.makeCommandQueue() else{throw Problem("No layers to photograph")}
+    let scale=view.window?.backingScaleFactor ?? 2,w=Int(view.bounds.width*scale),h=Int(view.bounds.height*scale)
+    let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.bgra8Unorm,width:w,height:h,mipmapped:false)
+    d.usage=[.renderTarget,.shaderRead];d.storageMode = .shared
+    guard let film=gpu.makeTexture(descriptor:d) else{throw Problem("No texture for the photograph")}
+    let camera=CARenderer(mtlTexture:film,options:[kCARendererColorSpace:rgbSpace,kCARendererMetalCommandQueue:queue])
+    let index=parent.sublayers?.firstIndex{$0===root} ?? 0,place=(root.anchorPoint,root.position),holder=CALayer()
+    CATransaction.begin();CATransaction.setDisableActions(true)
+    holder.frame=R(x:0,y:0,width:w,height:h)
+    root.removeFromSuperlayer();holder.addSublayer(root)
+    root.anchorPoint = .zero;root.position = .zero;root.transform=CATransform3DMakeScale(scale,scale,1)
+    camera.layer=holder;camera.bounds=holder.bounds
+    CATransaction.commit();CATransaction.flush()
+    camera.beginFrame(atTime:CACurrentMediaTime()+later,timeStamp:nil);camera.addUpdate(camera.bounds);camera.render();camera.endFrame()
+    if let done=queue.makeCommandBuffer() {done.commit();done.waitUntilCompleted()}
+    CATransaction.begin();CATransaction.setDisableActions(true)
+    camera.layer=nil
+    root.removeFromSuperlayer();root.transform=CATransform3DIdentity;(root.anchorPoint,root.position)=place
+    parent.insertSublayer(root,at:UInt32(index))
+    CATransaction.commit();CATransaction.flush()
+    let ctx=CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,space:rgbSpace,bitmapInfo:flags)!
+    // Core Animation counts rows from the bottom.
+    for y in 0..<h {film.getBytes(ctx.data!+(h-1-y)*w*4,bytesPerRow:w*4,from:MTLRegionMake2D(0,y,w,1),mipmapLevel:0)}
+    try png(ctx.makeImage()!,"build/\(name).png")
+}
+func livePhotos(_ e:Editor)throws {
+    e.replace(.helixDemo());e.until=0;e.seek(8.7);e.play()
+    DispatchQueue.main.asyncAfter(deadline:.now()+1.5){
+        do {
+            print("frames",e.display.frames,"direct",e.display.directFrames,"solo",e.duo.frames,"twin",e.duo.showMetal,"visible",e.window!.isVisible)
+            try photograph(e,"PhotoHelix")
+            exit(0)
+        }catch{print(error);exit(1)}
+    }
+}
+
+// `--latency --live`: does the instrument view slow the finished picture? The
+// same song plays with it on and off in turns, so that other programs on the
+// graphics processor disturb both alike.
+func liveTiming(_ e:Editor)throws {
+    let args=CommandLine.arguments
+    var projects=[Project.helixDemo(),.glassGarden(),.cloneDemo(),.seismic(),.hyperspace(),try .song()]
+    if let i=args.firstIndex(of:"--file") {projects=try args[(i+1)...].prefix{!$0.hasPrefix("-")}.map{try JSONDecoder().decode(Project.self,from:Data(contentsOf:URL(fileURLWithPath:$0)))}}
+    if args.contains("--giant") {projects=[.giant()]}
+    let slice=1.2,rounds=args.contains("--giant") ? 10:6
+    struct Tally {var gaps=[Double](),frames=0,solo=0,cost=0.0,time=0.0}
+    var project = -1,round=0,began=0.0,last=0.0,seen=0,solo=0,tallies=[Tally(),Tally()]
+    func line(_ t:Tally,_ name:String) {
+        let g=t.gaps.sorted(),n=max(1,g.count)
+        print(String(format:"  %@  %5.1f fps  gap median %5.1f  p95 %5.1f  max %5.1f ms  render %5.2f ms   left %5.1f fps",name,Double(t.frames)/t.time,g.isEmpty ? 0:g[n/2],g.isEmpty ? 0:g[min(n-1,n*95/100)],g.last ?? 0,t.cost/Double(rounds/2),Double(t.solo)/t.time))
+    }
+    func next() {
+        project+=1;round=0;tallies=[Tally(),Tally()]
+        guard project<projects.count else{e.stop();exit(0)}
+        e.stop();e.saved=e.p;e.replace(projects[project]);e.until=0
+        // The busiest instrument that is not the only one.
+        if let r=e.p.tracks.indices.filter({e.p.enabled($0) && !e.p.tracks[$0].isFX}).max(by:{(e.p.tracks[$0].midi?.notes.count ?? 0)<(e.p.tracks[$1].midi?.notes.count ?? 0)}) {e.selectLane(r)}
+        e.seek(e.p.length*0.3);e.play()
+        print(e.p.name,"·",e.solo.subject.name,e.solo.subject.same ? "(same picture)":"");fflush(stdout)
+        began=e.now+0.8;e.duo.on=true
+    }
+    next()
+    let timer=Timer(timeInterval:0.001,repeats:true){ _ in
+        let t=e.now
+        guard t>=began else{seen=e.display.frames;solo=e.duo.frames;last=0;return}
+        let k=e.duo.on ? 1:0
+        if e.display.frames != seen {
+            if last>0 {tallies[k].gaps.append((t-last)*1000)}
+            tallies[k].frames+=e.display.frames-seen;seen=e.display.frames;last=t
+        }
+        guard t-began>=slice else{return}
+        tallies[k].solo+=e.duo.frames-solo;tallies[k].time+=t-began;tallies[k].cost+=e.display.average*1000
+        round+=1
+        if round==rounds {line(tallies[0],"off");line(tallies[1],"on ");fflush(stdout);next();return}
+        let size=e.stageRect;e.duo.on.toggle();e.invalidate()
+        precondition(e.stageRect.size==size.size)
+        began=t+0.3
+    }
+    RunLoop.main.add(timer,forMode:.common)
+}
