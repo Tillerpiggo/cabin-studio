@@ -126,7 +126,10 @@ func livePhotos(_ e:Editor)throws {
 // without clips of keys to draw.
 func liveTiming(_ e:Editor)throws {
     let args=CommandLine.arguments
-    var projects=[Project.helixDemo(),.glassGarden(),.cloneDemo(),.seismic(),.hyperspace(),try .song()]
+    // Two heavy instruments at once, one of them made of models.
+    var party=Project.helixDemo().forEditing(),garden=Project.gladeDemo().tracks.first{$0.instrument==gladeID}!
+    garden.parent=nil;party.version=5;party.name="Helix in the garden";party.tracks.append(garden)
+    var projects=[Project.helixDemo(),.glassGarden(),.cloneDemo(),.seismic(),.hyperspace(),try .song(),party]
     if let i=args.firstIndex(of:"--file") {projects=try args[(i+1)...].prefix{!$0.hasPrefix("-")}.map{try JSONDecoder().decode(Project.self,from:Data(contentsOf:URL(fileURLWithPath:$0)))}}
     if args.contains("--giant") {projects=[.giant()]}
     let slice=1.2,rounds=args.contains("--giant") ? 10:6,clips=args.contains("--clips")
