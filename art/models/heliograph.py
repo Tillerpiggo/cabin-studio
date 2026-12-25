@@ -126,8 +126,9 @@ def bulb():
 def mirror():
     """Turns around the x axis. The middle of its face is the origin, and it looks to the front."""
     r = np.linspace(0, 1, 9)
-    dish = lambda r: 0.012 * (r / 0.452) ** 2
-    face = [(0, 0)] + [(0.452 * x, dish(0.452 * x)) for x in r[1:]] + [(0.452, -0.010), (0, -0.010)]
+    # Hollow enough that what it mirrors changes from side to side.
+    dish = lambda r: 0.034 * (r / 0.452) ** 2 - 0.014
+    face = [(0, dish(0))] + [(0.452 * x, dish(0.452 * x)) for x in r[1:]] + [(0.452, -0.017), (0, -0.017)]
     parts = [plug(face, 72, 3, color=1, glow=0.05)]
     rim = [(0.446, -0.044), (0.474, -0.044), (0.482, -0.036), (0.482, 0.018), (0.476, 0.024), (0.468, 0.026), (0.456, 0.016), (0.450, 0.010), (0.446, 0.0)]
     parts.append(turned(rim, 128, 0, color=STEEL, glow=0))

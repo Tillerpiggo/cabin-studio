@@ -122,11 +122,11 @@ private struct Rig {
     // Where every pearl is and was, the light that falls on it with its glow, and its own.
     var at=[V3](),was=[V3](),struck=[V3](repeating:.zero,count:Shapes.count),lit=[V3](repeating:.zero,count:Shapes.count),own=[Float](repeating:0,count:Shapes.count)
     // The mirrors: where they hang, which way they look, and the light on them.
-    var places=[V3](),normal=[V3](),faces=[V3](),flip=[Float](repeating:0,count:mirrors),spots=[Float](repeating:0,count:mirrors)
+    var places=[V3](),normal=[V3](),faces=[V3](),flip=[Float](repeating:0,count:mirrors),spots=[Float](repeating:0,count:mirrors),rims=V3.zero
     var courses=[Course]()
     // The projectors: what they look at and how bright they are.
     var looks=stands.map{_ in hub},firing=[Float](repeating:0,count:stands.count)
-    var cups=[Float](repeating:0,count:24),lamps=[Float](repeating:0,count:24),gem:Float=0,fires:Float=0
+    var cups=[Float](repeating:0,count:24),lamps=[Float](repeating:0,count:24),heart=V3.zero,fires:Float=0
     struct Course {let note:Played,from:Int,stops:[Int]}
 
     init(_ c:Cue) {
@@ -211,7 +211,7 @@ private struct Rig {
         s.beam(hub-V3(0,0.5,0),V3(0,0,0),0.008,0.008,l.rest*(0.12*k*core),fade:0.5);s.spark(V3(0,0.03,0),0.40,l.rest*(0.06*k))
         for k in 0..<40 {
             let a=(Float(k)+0.5)*Float(tau)/40
-            s.spark(V3(cos(a)*29.4,2.9,sin(a)*29.4),0.16*l.soft*l.soft,l.rest*(0.55*air))
+            s.spark(V3(cos(a)*29.4,2.9,sin(a)*29.4),0.16*l.soft*l.soft,l.rest*(0.55*l.soft*l.soft*air))
         }
         var room=Prop(at:.zero);room.glow=V4(l.rest*0.75,1);room.tint=V4(l.rest*0.6+0.15,1)
         s.add("heliohall",[room],shadow:false)
@@ -233,15 +233,15 @@ private struct Rig {
                 let x=(r-2.2-t*7.6)/1.7
                 p.y+=1.7*reach*n.v*exp(-x*x)*exp(-t*0.25)-0.45*reach*n.v*exp(-(x+1.9)*(x+1.9)*0.8)*exp(-t*0.4)
             case 5,6,7:
-                // They leave early and arrive on the note.
-                let late=Double(min(12,r))*0.011,x=Float((age-late+0.5)/0.5)
+                // They leave early, those in the middle first, and the last of them arrives on the note.
+                let late=Double(min(12,r))*0.011,x=Float((age-late+0.5)/0.368)
                 if x<=0 {continue}
                 let come=x>=1 ? 1:x*x*x,go=1-smooth(0,1,Float((after-late*2)/2.2))
                 p=blend(p,place(n.pad,i,t),come*go)
             case 8:
                 let luck=V3(n.luck(i,1),n.luck(i,2),n.luck(i,3))-0.5
                 if age<0 {p=blend(p,hub,0.10*smooth(-0.35,0,Float(age)));continue}
-                let out=(1-exp(-t*20))*(1+0.10*min(t,8))*(1-smooth(0,1,Float(after/2.6)))
+                let out=(1-0.45*exp(-t*18))*(1+0.10*min(t,8))*(1-smooth(0,1,Float(after/2.6)))
                 p+=simd_normalize(p-hub+V3(0,0.2,0)+luck*1.4)*(out*3.0*reach*n.v*(0.55+0.9*n.luck(i,4)));p.y=max(0.3,p.y)
             default:break
             }
@@ -272,12 +272,13 @@ private struct Rig {
     mutating func drawPearls() {
         var cores=[Prop](),bulbs=[Prop]()
         for i in at.indices {
-            let p=at[i],beam=simd_reduce_max(struck[i]),alone=1-smooth(0.01,0.09,beam),mine=own[i]*alone,shine=max(beam,mine)
+            let p=at[i],beam=simd_reduce_max(struck[i]),alone=1-smooth(0,0.035,beam),mine=own[i]*alone,shine=max(beam,mine)
             // Without a note there is a point of light in the glass, which breathes.
             let calm=(0.6+0.4*sin(c.turn(16)+Float(i)*golden))*alone,glow=struck[i]+l.pearl*mine,halo=lit[i]+l.halo*mine
             // Each turns slowly on its line, so that hoops glint one after another.
             let turn=spin(Float(i)*golden+c.turn(32)*(i%2==0 ? 1:-1))
-            var q=Prop(at:p,size:ball*2,turn:turn);q.glow=V4(glow*2.6+l.rest*(0.05*calm),1);cores.append(q)
+            let hue=blend(pure,struck[i]/max(1e-4,beam),1-alone)
+            var q=Prop(at:p,size:ball*2,turn:turn,tint:V4(hue,1));q.glow=V4(glow*2.6+l.rest*(0.05*calm),1);cores.append(q)
             q.glow=V4(halo*0.75+l.rest*(0.030*alone),1);q.run.w=1;bulbs.append(q)
             s.spark(p+simd_normalize(s.eye-p)*ball*0.4,0.026,l.pearl*(0.9*calm)+glow*2)
             if shine>0.004 {s.spark(p,ball*0.75,blend(halo,glow,0.35)*0.85);s.spark(p,0.42*l.soft,halo*(0.10/l.soft));if shine>0.3 {s.spark(p,1.1*l.soft,halo*(0.012/l.soft))}}
@@ -327,7 +328,7 @@ private struct Rig {
     mutating func drawMirrors() {
         s.add("heliomirror",(0..<mirrors).map{k in
             var q=Prop(at:places[k],size:mirrorSize,turn:turned(k))
-            q.glow=V4(l.rest*(0.16*max(0,1-6*spots[k]))+l.beam*1.5*spots[k],1);return q
+            q.glow=V4(l.rest*(0.16*max(0,1-6*max(spots[k],rims.x)))+l.beam*1.5*spots[k]+rims,1);return q
         })
         s.add("helioyoke",(0..<mirrors).map{Prop(at:places[$0],size:mirrorSize,turn:fork($0))})
         for k in 0..<mirrors {
@@ -386,8 +387,8 @@ private struct Rig {
             strike(pick,l.beam,l.air,1.5*left)
             // Its light falls on those around it.
             for i in at.indices where i != pick {
-                let d=simd_length_squared(at[i]-to)
-                if d<20 {strike(i,l.beam,l.air,0.55*left/(0.6+d))}
+                let k=0.60*left/(0.6+simd_length_squared(at[i]-to))-0.055
+                if k>0 {strike(i,l.beam,l.air,k)}
             }
             s.spark(to,0.60*l.soft,l.air*0.40*left);s.spark(to,0.30,l.beam*(1.6*n.v*power*exp(-Float(n.age)*5)),.star)
             s.lamps.append(Lamp(at:to+simd_normalize(s.eye-to)*0.25,reach:5.5,color:l.beam*2.2*left,size:0.18))
@@ -428,13 +429,13 @@ private struct Rig {
         for n in c.strikes where n.pad==2 {
             let on=n.age<0 ? 0:n.v*power*(1-smooth(0,1,Float(n.after/0.4))),t=Float(max(0,n.age)),from=Int(n.luck(1)*3.99),many=22,a0=pivot(from)
             let mid=simd_normalize(hub+V3(0,0.6,0)-a0),flat=simd_normalize(simd_cross(mid,V3(0,1,0))),up=simd_cross(flat,mid),level=n.luck(2)<0.6,u=level ? flat:up,v=level ? up:flat
-            let open=(0.30+0.70*(1-exp(-t*4)))*0.62*wide,sweep=0.34*sin(t*0.8+(n.luck(3)<0.5 ? 0:Float.pi)),look=simd_normalize(mid+v*sweep)
+            let open=(1-0.40*exp(-t*4))*0.62*wide,sweep=0.34*sin(t*0.8+(n.luck(3)<0.5 ? 0:Float.pi)),look=simd_normalize(mid+v*sweep)
             aim(from,a0+look*8,n,on)
             if on<=0 {continue}
             let a=a0+look*0.28*headSize
             for i in 0..<many {
                 let x=(Float(i)/Float(many-1)*2-1)*open,way=simd_normalize(look*cos(x)+u*sin(x)),hit=meet(a,way,24)
-                ray(a,a+way*(hit?.far ?? 24),on*0.55,step:1.6,thin:0.8,halo:0.6,fade:0.05)
+                ray(a,a+way*(hit?.far ?? 24),on*(0.62+0.4*exp(-t*6)),step:1.6,thin:0.8,halo:0.7,fade:0.045)
                 if let hit {strike(hit.pearl,l.beam,l.air,1.1*on)}
             }
         }
@@ -477,7 +478,7 @@ private struct Rig {
                     if let hit {strike(hit.pearl,l.beam,l.air,1.1*kept)}
                 }
             }
-            gem=max(gem,on*0.8*exp(-t*1.2))
+            heart=max(heart,l.beam*(on*0.8*exp(-t*1.2)))
         }
     }
 
@@ -486,14 +487,18 @@ private struct Rig {
     mutating func chase() {
         for n in c.of(10) {
             let first=Int(n.luck(1)*23.99),way=n.luck(2)<0.5 ? 1:-1,t=Float(n.age),on=n.v*power,rounds=Int(min(t,Float(n.long))/0.0625)
-            for j in max(0,rounds-40)...max(0,rounds) {
-                let since=t-Float(j)*0.0625,k=((first+way*j)%24+24)%24
-                if since<0 {continue}
-                lamps[k]=max(lamps[k],on*1.6*exp(-since*3.2))
-                // A length of light falls down from it.
-                let top=above(k),ground:Float=0.02,head=top.y-0.25-since*9,tail=min(top.y-0.25,head+2.6)
-                if tail>ground {ray(V3(top.x,tail,top.z),V3(top.x,max(ground,head),top.z),on*0.9*exp(-since*0.8),halo:0.8)}
-                if head<ground,head>ground-4 {s.spark(V3(top.x,0.03,top.z),0.22,l.beam*(0.9*on*exp((head-ground)*0.9)))}
+            // The whole ring answers for a moment, then two lights run round it, across from each other.
+            for k in 0..<24 {lamps[k]=max(lamps[k],on*0.7*exp(-t*6))}
+            for j in max(0,rounds-30)...max(0,rounds) {
+                for side in [0,12] {
+                    let since=t-Float(j)*0.0625,k=((first+side+way*j)%24+24)%24
+                    if since<0 {continue}
+                    lamps[k]=max(lamps[k],on*1.6*exp(-since*3.2))
+                    // A length of light falls down from it.
+                    let top=above(k),ground:Float=0.02,head=top.y-0.55-since*9,tail=min(top.y-0.25,head+2.6)
+                    if tail>ground {ray(V3(top.x,tail,top.z),V3(top.x,max(ground,head),top.z),on*0.9*exp(-since*0.8),halo:0.8)}
+                    if head<ground,head>ground-4 {s.spark(V3(top.x,0.03,top.z),0.22,l.beam*(0.9*on*exp((head-ground)*0.9)))}
+                }
             }
         }
         s.add("heliolamp",(0..<24).map{k in var q=Prop(at:above(k),size:1.5,turn:spin(-Float(k)*Float(tau)/24));q.glow=V4(l.rest*0.02+l.beam*3*lamps[k],1);return q})
@@ -508,10 +513,10 @@ private struct Rig {
         for n in c.of(11) {
             let on=n.v*power*(1-smooth(0,1,Float(n.after/0.9))),t=Float(n.age)
             if on<=0 {continue}
-            gem=max(gem,on*1.5);fires=max(fires,on)
+            heart=max(heart,pure*(on*1.5));fires=max(fires,on)
             // White light falls in from above, and every facet lets out a blade of colors, which come apart.
             for (r,k) in [(Float(0.016),Float(9)),(0.09,1.0),(0.5,0.05)] {s.beam(V3(0,26,0),hub+V3(0,0.5,0),r,r,pure*(k*on*(r>0.05 ? mist:core)),fade:-0.6)}
-            for k in 0..<mirrors {spots[k]=max(spots[k],0.22*on)}
+            rims=max(rims,pure*(0.35*on))
             let split=0.12+0.88*(1-exp(-t*2.6)),many=30
             for j in 0..<many {
                 let y=0.93-1.86*(Float(j)+0.5)/Float(many),yaw=Float(j)*golden+t*0.14,flat=sqrt(1-y*y),way=V3(cos(yaw)*flat,y,sin(yaw)*flat)
@@ -529,7 +534,8 @@ private struct Rig {
             let front=hub+simd_normalize(s.eye-hub)*0.56
             s.spark(front,0.13,pure*4*on);s.spark(front,0.42,pure*0.35*on)
         }
-        var stone=Prop(at:hub,size:1.0,turn:spin(c.turn(32)));stone.glow=V4(l.rest*0.06+l.beam*gem,fires)
+        let lit=simd_reduce_max(heart),k=smooth(0,0.10,lit)
+        var stone=Prop(at:hub,size:1.0,turn:spin(c.turn(32)),tint:V4(blend(pure,heart/max(1e-4,lit),k),1));stone.glow=V4(l.rest*(0.06*(1-k))+heart,fires)
         s.add("heliogem",[stone],shadow:false)
         let outer=spin(c.turn(48)),middle=outer*spin(0.35+c.turn(40),V3(1,0,0)),inner=middle*spin(Float.pi/2)*spin(0.9+c.turn(28),V3(1,0,0)),upright=spin(Float.pi/2,V3(1,0,0))
         s.add("helioring",[Prop(at:hub,size:1.12,turn:outer*spin(Float.pi/2,V3(0,0,1))*upright),Prop(at:hub,size:0.97,turn:middle*upright),Prop(at:hub,size:0.82,turn:inner*upright)])
