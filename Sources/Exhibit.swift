@@ -13,7 +13,7 @@ extension Staging {
         dials:["Size","Force","Turning","Spread"],
         hints:["How large the model is","How hard notes act on it","How fast it turns on its own · At 0 it stands still","Room between copies and pieces","Brightness"],
         color:0,front:true,tail:3,
-        presets:[("Display case",[0.9,0.8,0.5,1],0),("Moonlit",[1,1,0.6,1.1],1),("Night club",[1,1.3,1.6,1.1],2),("Monument",[1.35,1.1,0.25,1.2],1)],
+        presets:[("Display case",[0.9,0.8,0.5,1],0),("Moonlit",[1,1,0.6,1.1],1),("Night club",[1,1.3,1.5,1.1],2),("Monument",[1.35,1.1,0.25,1.2],1)],
         still:29.2,set:Diorama.exhibit,demo:Project.exhibitDemo)
 }
 extension Track {

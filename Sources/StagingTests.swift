@@ -22,6 +22,8 @@ func checkStaged()throws {
         // Most of this looks at one track, at full level.
         var demo=whole;demo.tracks.removeAll{$0.instrument==s.id && $0.midi?.id != id};demo.tracks[r].curves=nil
         try check(s.pads.count==13 && Set(s.pads).count==13 && s.dials.count==4 && s.hints.count==5 && s.looks.count==s.lookHints.count && (2...5).contains(s.looks.count),"names its pads, looks and dials")
+        // A preset the dials cannot reach would look like someone's own setting.
+        try check(s.presets.allSatisfy{zip($0.dials,knobLimits).allSatisfy{$0>=0 && $0<=$1} && s.looks.indices.contains($0.look)},"has presets that its dials can reach")
         try check(Scene(demo).visualOnly && Scene(demo).notes.isEmpty && Scene(demo).synthNotes([]).isEmpty,"is silent")
         try check(try JSONDecoder().decode(Project.self,from:JSONEncoder().encode(demo))==demo,"saves and loads")
         var empty=demo;empty.tracks[r].midi?.regions=nil;empty.tracks[r].midi?.notes=[]
