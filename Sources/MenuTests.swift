@@ -449,6 +449,13 @@ extension MenuHand {
             click(try find("Set BPM",e.zones),e);try show("MenuTempo","Metronome")
             click(try find("Choose a pattern",e.zones),e);try show("MenuDemos","Instruments")
             click(try find("MIDI grid · Notes snap",e.zones),e);try show("MenuGrid","1/8 Triplet")
+            rightClick(P(x:e.keyArea.maxX-40,y:e.keyArea.midY),e);try show("MenuBlank","Grid")
+            e.lengthMenu(P(x:60,y:e.bottom+70));try show("MenuLength","Add 4 Bars")
+            e.toggleControls(host);e.redraw();paint(e)
+            if let i=e.strips.firstIndex(where:{$0.track==host && $0.parameter != nil}) {
+                rightClick(P(x:90,y:e.laneStart+(Double(i-e.trackTop)-e.trackFraction+0.5)*e.arrangementRow),e);try show("MenuCurve")
+            }
+            e.toggleControls(host);e.redraw();paint(e)
             let n=e.p.tracks[host].midi!.notes.first{$0.pitch==64}!
             rightClick(P(x:e.keyArea.minX+(n.start+n.duration/2-e.rollStart)*e.rollScale,y:e.keyArea.maxY-(Double(n.pitch)+0.5-e.keyOffset)*e.pitchStep),e);try show("MenuNote","Move")
             e.edit{$0.markers=[Marker(beat:8,name:"Verse"),Marker(beat:16,name:"Chorus")]};paint(e)
