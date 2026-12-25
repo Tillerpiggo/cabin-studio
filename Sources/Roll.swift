@@ -6,7 +6,8 @@ extension Editor {
         if p.tracks.count==3 {return 3}
         return min(p.tracks.count,max(3,Int((height-bottom-129)/32)))
     }
-    var pitchCount:Int {clamp(Int((height-bottom-129)/12),8,18)}
+    // The keys of a visual track need rows with room for a clip.
+    var pitchCount:Int {clamp(p.tracks[selected].visualFX ? Int((height-bottom-133)/16.4):Int((height-bottom-129)/12),8,18)}
     func rollBounds()->R {
         R(x:side+10,y:bottom+102,width:width-side-34,height:floor((height-bottom-129)/Double(laneCount))*Double(laneCount)-4)
     }

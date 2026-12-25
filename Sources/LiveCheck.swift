@@ -5,7 +5,7 @@ import QuartzCore
 // `--latency --photo`: the real window with its real run loop, photographed as the
 // screen shows it, layers and all. The screenshots of `--screens` only hold what
 // the panes draw. `later` moves the clock of every animation.
-func photograph(_ view:NSView,_ name:String,later:Double=0)throws {
+@discardableResult func photograph(_ view:NSView,_ name:String,later:Double=0)throws->CGImage {
     guard let root=view.layer,let parent=root.superlayer,let gpu=MTLCreateSystemDefaultDevice(),let queue=gpu.makeCommandQueue() else{throw Problem("No layers to photograph")}
     let scale=view.window?.backingScaleFactor ?? 2,w=Int(view.bounds.width*scale),h=Int(view.bounds.height*scale)
     let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.bgra8Unorm,width:w,height:h,mipmapped:false)
@@ -29,31 +29,99 @@ func photograph(_ view:NSView,_ name:String,later:Double=0)throws {
     let ctx=CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,space:rgbSpace,bitmapInfo:flags)!
     // Core Animation counts rows from the bottom.
     for y in 0..<h {film.getBytes(ctx.data!+(h-1-y)*w*4,bytesPerRow:w*4,from:MTLRegionMake2D(0,y,w,1),mipmapLevel:0)}
-    try png(ctx.makeImage()!,"build/\(name).png")
+    let photo=ctx.makeImage()!
+    try png(photo,"build/\(name).png")
+    return photo
 }
 // Runs one step after the other in the real run loop, each some seconds after the
-// one before, and ends the program.
-private func steps(_ list:[(wait:Double,body:()throws->Void)]) {
+// one before and once `when` holds, and ends the program.
+private struct Step {var wait=0.2,when:()->Bool={true};let body:()throws->Void}
+private func steps(_ list:[Step],_ patience:Double=40) {
     guard let first=list.first else{exit(0)}
     DispatchQueue.main.asyncAfter(deadline:.now()+first.wait){
+        if !first.when() {
+            if patience<0 {print("Live window: step \(list.count) from the end never got ready");exit(1)}
+            var again=first;again.wait=0.05
+            steps([again]+list.dropFirst(),patience-0.05);return
+        }
         do{try first.body()}catch{print(error);exit(1)}
         steps(Array(list.dropFirst()))
     }
 }
+// A picture as a few coarse numbers, to compare two of different sizes.
+private func coarse(_ i:CGImage,_ w:Int=12,_ h:Int=8)->[Double] {
+    var out=[UInt8](repeating:0,count:w*h*4)
+    let c=CGContext(data:&out,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,space:rgbSpace,bitmapInfo:flags)!
+    c.interpolationQuality = .high;c.draw(i,in:R(x:0,y:0,width:w,height:h))
+    return out.enumerated().filter{$0.offset%4<3}.map{Double($0.element)}
+}
+private func apart(_ a:[Double],_ b:[Double])->Double {zip(a,b).reduce(0){$0+abs($1.0-$1.1)}/Double(a.count)}
 func livePhotos(_ e:Editor)throws {
     func need(_ ok:Bool,_ what:String)throws {if !ok {throw Problem("Live window: "+what)}}
     func bytes(_ i:CGImage)->Data {i.dataProvider!.data! as Data}
-    e.replace(.glassGarden());e.until=0;e.selectLane(4);e.seek(5.3)
-    steps([(1.2,{
+    func open(_ p:Project,_ beat:Double,_ lane:Int?=nil) {
+        e.saved=e.p;e.replace(p);e.until=0;if let lane {e.selectLane(lane)};e.seek(beat)
+    }
+    let drawn={e.deck.store.settled && !e.deck.roll.places.isEmpty}
+    // Every still clip on the screen must be its own tile, the right way up.
+    func compare(_ keys:KeyScreens,_ photo:CGImage,_ scale:Double,_ what:String)throws {
+        var worst=0.0
+        for p in keys.places {
+            guard let s=keys.films[p.pitch]?.sheet,let all=s.image else{throw Problem("Live window: \(what), no clip on \(pitchName(p.pitch))")}
+            func tile(_ i:Int)->[Double] {coarse(all.cropping(to:s.place(i).insetBy(dx:2,dy:2))!)}
+            let r=R(x:p.rect.minX*scale,y:p.rect.minY*scale,width:p.rect.width*scale,height:p.rect.height*scale)
+            let seen=coarse(photo.cropping(to:r)!),own=apart(seen,tile(KeySheet.still)),mirrored=apart(seen,tile(KeySheet.still+KeySheet.across))
+            worst=max(worst,own)
+            try need(own<12 && own<=mirrored+1,"\(what), \(pitchName(p.pitch)) shows another moment: \(own) from its own, \(mirrored) from the mirrored one")
+        }
+        print(what,keys.places.count,"clips, at most",String(format:"%.1f",worst),"of 255 from their tiles")
+    }
+    let scale=e.window?.backingScaleFactor ?? 2
+    open(.glassGarden(),5.3,4)
+    steps([Step(wait:1.2,when:{e.display.showMetal && e.duo.showMetal && !e.duo.busy && !e.duo.pending}){
         try need(e.display.showMetal && e.duo.showMetal,"both pictures must stay on the graphics processor")
         guard let left=e.duo.photo else{throw Problem("Live window: no left picture")}
         try need(bytes(left)==bytes(e.soloPicture(left.width)),"the left picture must be the track alone")
-        e.saved=e.p;e.replace(.helixDemo());e.until=0;e.seek(8.7);e.play()
-    }),(1.5,{
+        open(.helixDemo(),8.7);e.play()
+    },Step(wait:1.5){
         print("frames",e.display.frames,"direct",e.display.directFrames,"left",e.duo.frames)
         try need(e.duo.showMetal && e.solo.subject.same,"one instrument is drawn once and shown twice")
         try photograph(e,"PhotoHelix")
-    })])
+        e.stop();KeyDeck.still=true
+    },Step(wait:0.8,when:drawn){
+        try compare(e.deck.roll,photograph(e,"PhotoStill"),scale,"Helix")
+        KeyDeck.still=false
+        // Rest on a key, then on the one above it.
+        let k=e.keyArea;e.pointer=P(x:k.minX-40,y:k.maxY-e.pitchStep*3.5)
+    },Step(wait:0.8,when:{e.deck.store.settled && e.deck.card?.spot != nil}){
+        let card=e.deck.card!
+        try need(card.spot?.pitch==63 && card.isVisible && card.face.title=="Twin","the card must show the key under the pointer, not \(card.face.title)")
+        try photograph(card.face,"PhotoCard")
+        e.pointer.y-=e.pitchStep
+    },Step(wait:0.15){
+        try need(e.deck.card?.spot?.pitch==64,"the next card must follow at once")
+        e.pointer=P(x:-1,y:-1)
+    },Step(wait:0.15){
+        try need(e.deck.card?.spot==nil && e.deck.card?.isVisible==false,"the card must go with the pointer")
+        var r=0;e.edit{r=$0.insertEffect(tunnelFX,on:3)}
+        e.selectLane(r);e.fitPitches();e.toggleTyping()
+    },Step(wait:0.5,when:{drawn() && e.typing != nil}){
+        try photograph(e,"PhotoEffect");try photograph(e.typing!,"PhotoTyping")
+        e.toggleTyping();open(.rosetteDemo(),4.2);e.showDetail(3)
+    },Step(wait:0.5,when:drawn){
+        try photograph(e,"PhotoBar")
+        KeyDeck.still=true
+    },Step(wait:0.8){
+        try compare(e.deck.roll,photograph(e,"PhotoBarStill"),scale,"One bar of Rosette")
+        KeyDeck.still=false
+        // Nothing is left running where nobody can see it.
+        e.togglePerformance()
+    },Step(wait:0.3){
+        try need(e.deck.roll.glass.isHidden && e.deck.roll.films.isEmpty,"performance mode must let go of the clips")
+        e.togglePerformance()
+    },Step(wait:0.3){
+        try need(!e.deck.roll.films.isEmpty,"the clips must come back")
+    }])
 }
 
 // `--latency --live`: does the instrument view slow the finished picture? The

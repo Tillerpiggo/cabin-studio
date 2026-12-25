@@ -130,7 +130,8 @@ final class KeyCard:NSPanel {
             o.x=clamp(o.x,screen.minX+4,screen.maxX-frame.width-4);o.y=clamp(o.y,screen.minY+4,screen.maxY-frame.height-4)
         }
         setFrameOrigin(o)
-        guard !Duo.testing,parent !== s.window else{return}
+        // The window of a screenshot is never on the screen.
+        guard s.window.isVisible,parent !== s.window else{return}
         parent?.removeChildWindow(self);s.window.addChildWindow(self,ordered:.above)
     }
     func refresh(_ deck:KeyDeck) {
