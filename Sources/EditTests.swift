@@ -179,6 +179,8 @@ private func checkCurves(_ d:inout Dice)throws {
 }
 func editChecks()throws {
     var d=Dice(11)
+    // The editor refuses to open a project that is not valid.
+    for p in [Project.giant(),.giant(tracks:128,notes:1563),.giant(tracks:4,notes:50000,effects:2)] {try p.validate()}
     try projectFileChecks()
     try checkLookups(&d)
     try checkCurves(&d)
