@@ -12,7 +12,7 @@ extension Staging {
         hints:["How far pearls fly and how wide their shapes are","How bright beams and pearls shine","How fast everything moves by itself","How thick the air is · At 0 beams only show where they land","Brightness"],
         color:6,tail:4,ahead:0.5,
         presets:[("Cathedral",[1.25,0.9,0.5,1.2],0),("Street lamps",[1,1.1,0.6,1.5],1),("Red wire",[1,1.2,1,0.8],2),("Vacuum",[1.1,1.1,0.8,0.15],0)],
-        still:9.4,set:Diorama.heliograph,demo:Project.heliographDemo)
+        still:18.3,set:Diorama.heliograph,demo:Project.heliographDemo)
 }
 
 // Where everything stands. The models are made to the same measures.
@@ -131,7 +131,7 @@ private struct Rig {
 
     init(_ c:Cue) {
         self.c=c;l=Light.of(c.look,c.tone);power=c.weight;reach=c.size;wide=0.72+0.28*c.size
-        core=min(1.15,pow(max(0,c.spread),0.6));mist=max(0,c.spread)
+        core=min(1.15,pow(max(0,c.spread),0.6));mist=max(0,c.spread)+1.6*max(0,c.spread-1)
     }
 
     // MARK: Light in the air
@@ -201,7 +201,7 @@ private struct Rig {
                  Card(way:V3(-0.30,1,-0.25),up:V3(0,0,1),half:SIMD2(0.14,0.45),color:l.above*0.8,soft:0.06),Card(way:V3(0.70,1,0.30),up:V3(0,0,1),half:SIMD2(0.05,0.35),color:l.above*0.6,soft:0.04),
                  Card(-1,0.35,0.35,0.06,0.70,l.edge*0.7),Card(1,0.30,0.15,0.04,0.70,l.edge*0.5)]
         s.floor=0;s.ground=l.haze*0.25;s.groundRough=l.rough;s.mirror=l.mirror;s.discreet=1;s.edge=90
-        s.bloom=1;s.vignette=0.35;s.grain=0.22;s.exposure=1;s.corners=0.6
+        s.bloom=1;s.vignette=0.35;s.grain=0.05;s.exposure=1;s.corners=0.6
         // The haze glows a little far behind the stage.
         let air=0.3+0.7*mist
         s.spark(V3(0,3.5,-27),17,l.rest*l.glow*air);s.spark(V3(0,1.5,-24),8,l.rest*l.glow*air)
@@ -223,6 +223,8 @@ private struct Rig {
     func stand(_ i:Int,_ back:Double,_ moving:[Played],_ swell:(Float,Float))->V3 {
         let h=Shapes.home[i],r=Shapes.far[i]
         var p=h
+        // The dome is flat with little reach, and deep with much.
+        p.y=6.3-(6.3-h.y)*(0.6+0.4*reach)
         p.y+=0.22*sin(swell.0-r*0.62)+0.10*sin(swell.1+h.x*0.6)
         for n in moving {
             let age=n.age-back,after=max(0,age-n.long),t=Float(max(0,age))
@@ -295,7 +297,7 @@ private struct Rig {
     mutating func hang() {
         places=(0..<mirrors).map{k in
             let a=Float(k)*Float(tau)/Float(mirrors)
-            return V3(cos(a)*ringWide,(k==3 ? 9.4:k%2==0 ? 2.7:5.85)+0.10*sin(c.turn(32)+Float(k)*2.1),sin(a)*ringWide)
+            return V3(cos(a)*ringWide,(k==3 ? 9.4:k==9 ? 7.05:k%2==0 ? 2.7:5.85)+0.10*sin(c.turn(32)+Float(k)*2.1),sin(a)*ringWide)
         }
         courses=c.strikes.filter{$0.pad==1 && $0.after<0.7}.map{n in
             let first=Int(n.luck(1)*11.99),step=n.luck(2)<0.5 ? 5:7,stops=(0..<12).map{(first+$0*step)%12}
@@ -526,7 +528,7 @@ private struct Rig {
                 for i in 0..<9 {
                     let u=Float(i)/8,a=(u-0.4)*0.085*split,w=way*cos(a)+up*sin(a),lands=w.y<0 && hub.y / -w.y<15
                     let long=min(hit?.far ?? 15,lands ? hub.y / -w.y:15),hue=spectrum(u)
-                    cone(hub+w*0.42,hub+w*long,0.016,0.016+0.0050*long,hue*(1.9*bright*smoke(hub+w*3)*mist),fade:0.09*long,pieces:4)
+                    cone(hub+w*0.42,hub+w*long,0.016,0.016+0.0080*long,hue*(1.7*bright*smoke(hub+w*3)*mist),fade:0.08*long,pieces:4)
                     if lands,hit==nil {s.spark(hub+w*long+V3(0,0.02,0),0.13,hue*(1.4*bright*exp(-long*0.10)))}
                 }
             }

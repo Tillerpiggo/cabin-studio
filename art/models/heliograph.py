@@ -410,7 +410,7 @@ def hall():
         parts.append(block(0.10, 0.30, 0.05, 0.01, 1, color=1, glow=1).move(29.75, 0, 0.62 + 2.1).turn(a))
     for r, z, w, h in ((30.4, 9.0, 0.5, 0.45), (30.3, 16.2, 0.45, 0.40), (6.0, 33.0, 0.7, 0.8)):
         parts.append(turned([(r - w, z - h), (r + w, z - h), (r + w, z + h), (r - w, z + h)], count * 3, 0, color=stone * 0.8, glow=0))
-    # Seven steps, with a lamp in every third bay.
+    # Seven steps. In front of each rib a row of small lamps leads down to the stage.
     steps = [(20.6, 0)]
     for k in range(7):
         steps += [(20.6 + 1.35 * k, 0.36 * (k + 1)), (20.6 + 1.35 * (k + 1), 0.36 * (k + 1))]
@@ -418,7 +418,7 @@ def hall():
     parts.append(turned(steps, count * 4, 0, color=stone * 0.55, glow=0))
     for k in range(7):
         for j in range(count):
-            a = j * TAU / count
+            a = (j + 0.5) * TAU / count
             parts.append(block(0.03, 0.13, 0.055, 0.006, 1, color=1, glow=0.8).move(20.6 + 1.35 * k - 0.012, 0, 0.36 * k + 0.24).turn(a))
     # A rail on the first gallery.
     for z in (9.95, 10.3):
