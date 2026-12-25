@@ -7,7 +7,9 @@ from kit import *
 W = light
 STEEL, DARK, BRASS = W(0xb9c3d1), W(0x1a1e26), W(0xd9b67c)
 # The places Sources/Heliograph.swift knows: the overhead ring, the cage and the edge of the stage.
-RING, CAGE, EDGE = 5.4, 3.55, 8.2
+RING, CAGE, EDGE = 5.4, 3.55, 11.0
+# The rings that the pearls hang in at rest. The floor shows them.
+PEARLS = (2.2, 4.1, 6.0, 7.9, 9.8)
 
 
 # ---------------------------------------------------------------- machined parts
@@ -111,10 +113,14 @@ def pearl():
     hoop_ = [(0.497, -w), (0.497 + t, -w), (0.501 + t, 0.004 - w), (0.501 + t, w - 0.004), (0.497 + t, w), (0.497, w)]
     parts.append(turned(hoop_, 112, 1, color=STEEL, glow=0.16).turn(math.pi / 2, "x"))
     parts.append(plug([(0, 0.500), (0.038, 0.500), (0.044, 0.506), (0.044, 0.524), (0.036, 0.530), (0.024, 0.534), (0.024, 0.556), (0.018, 0.562), (0.010, 0.566), (0.010, 0.60), (0, 0.60)], 24, 1, color=BRASS, glow=0.05))
-    parts.append(ball(0.5, 4, 2, color=W(0xf4f8ff), glow=0.05))
-    mats = [paint("Core", closed=True, rough=0.4, skin=0xffffff, thin=1), paint("Hoop", closed=True, metal=1, rough=0.20), paint("Glass", closed=True, rough=0.03, glass=True, alpha=0.75)]
-    place("Pearl", join(parts), mats, sharp=32)
+    place("Pearl", join(parts), [paint("Core", closed=True, rough=0.4, skin=0xffffff, thin=1), paint("Hoop", closed=True, metal=1, rough=0.20)], sharp=32)
     return {"title": "Pearl"}
+
+
+def bulb():
+    """The glass around a pearl. It is a model of its own, so that light can draw its outline alone."""
+    place("Bulb", ball(0.5, 4, 0, color=W(0xf4f8ff), glow=1), [paint("Glass", closed=True, rough=0.03, glass=True, alpha=0.75)])
+    return {"title": "Bulb"}
 
 
 def mirror():
@@ -357,8 +363,8 @@ def dial():
         c.along = np.linalg.norm(c.points[:, :2], axis=1) / EDGE
         return c
     polar = lambda r, a: (r * math.cos(a), r * math.sin(a))
-    for r0, r1, tone in ((0.62, 0.66, BRASS), (0.70, 0.71, STEEL), (1.60, 1.612, STEEL), (CAGE - 0.17, CAGE - 0.155, STEEL), (CAGE + 0.155, CAGE + 0.17, STEEL), (RING - 0.02, RING + 0.02, BRASS), (RING + 0.10, RING + 0.11, STEEL),
-                         (7.02, 7.03, STEEL), (7.44, 7.48, STEEL)):
+    for r0, r1, tone in ((0.62, 0.66, BRASS), (0.70, 0.71, STEEL), (CAGE - 0.17, CAGE - 0.155, STEEL), (CAGE + 0.155, CAGE + 0.17, STEEL), (RING - 0.02, RING + 0.02, BRASS), (RING + 0.10, RING + 0.11, STEEL),
+                         (7.02, 7.03, STEEL), (7.44, 7.48, STEEL)) + tuple((r - 0.009, r + 0.009, STEEL) for r in PEARLS):
         parts.append(flat(r0, r1, tone=tone))
     # A scale around the edge, longer marks where the mirrors hang.
     for k in range(360):
@@ -419,4 +425,4 @@ def hall():
     return {"title": "Great Hall"}
 
 
-models = {"helio" + f.__name__: f for f in (pearl, mirror, yoke, head, base, truss, lamp, cup, gem, ring, dial, hall)}
+models = {"helio" + f.__name__: f for f in (pearl, bulb, mirror, yoke, head, base, truss, lamp, cup, gem, ring, dial, hall)}
