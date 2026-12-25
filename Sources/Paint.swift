@@ -46,8 +46,8 @@ final class Stamp {
         data=calloc(max(1,w*h),dense ? 4:1)
     }
     deinit {free(data)}
-    static func colors(_ data:UnsafeMutableRawPointer?,_ w:Int,_ h:Int)->CGContext? {
-        CGContext(data:data,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,space:rgbSpace,bitmapInfo:flags)
+    static func colors(_ data:UnsafeMutableRawPointer?,_ w:Int,_ h:Int,_ stride:Int?=nil)->CGContext? {
+        CGContext(data:data,width:w,height:h,bitsPerComponent:8,bytesPerRow:stride ?? w*4,space:rgbSpace,bitmapInfo:flags)
     }
 }
 // The bitmaps one thread draws its stamps in. Making a bitmap takes a lock

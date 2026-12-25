@@ -107,7 +107,42 @@ private func shapes(_ d:inout Dice,_ rounds:Int,_ kinds:[Int])->Apart {
     }
     return apart
 }
+// `--paint-check --pictures` writes the painted window, the mixer and a device
+// window to build/Painted-*.png, to look at.
+private func paintPictures()throws {
+    _=NSApplication.shared
+    for size in [NSSize(width:1400,height:880),NSSize(width:1024,height:704)] {
+        let window=NSWindow(contentRect:R(origin:.zero,size:size),styleMask:[.titled],backing:.buffered,defer:false)
+        window.colorSpace = .sRGB
+        let e=Editor(frame:R(origin:.zero,size:size))
+        window.contentView=e;e.wantsLayer=true;e.setup(false)
+        e.replace(.giant(tracks:14,bars:24,notes:160,effects:5))
+        func shot(_ name:String,_ area:R,_ paint:()->Void)throws {
+            let all=Stamp.colors(nil,Int(area.width*2),Int(area.height*2))!
+            PaneSurfaces.check={s,rect,scale,_ in
+                IOSurfaceLock(s,.readOnly,nil);defer{IOSurfaceUnlock(s,.readOnly,nil)}
+                let image=Stamp.colors(IOSurfaceGetBaseAddress(s),IOSurfaceGetWidth(s),IOSurfaceGetHeight(s),IOSurfaceGetBytesPerRow(s))!.makeImage()!
+                all.draw(image,in:R(x:rect.minX*2,y:(area.height-rect.maxY)*2,width:rect.width*2,height:rect.height*2))
+            }
+            defer{PaneSurfaces.check=nil}
+            paint();try png(all.makeImage()!,"build/Painted-\(name)-\(Int(size.width)).png")
+        }
+        let r=e.p.tracks.indices.first{$0>=3 && !e.p.tracks[$0].isFX}!
+        func whole(){e.display.panels=4;e.updateLayer()}
+        try shot("tracks",e.bounds,whole)
+        e.openDock(r);e.rollLength=16;e.constrainWindow();e.redraw()
+        e.selection=Set(e.p.tracks[r].midi!.notes.prefix(9).map(\.id));e.noteFocus=true
+        // Once whole and then pane by pane, over what the surfaces show.
+        whole()
+        try shot("piano",e.bounds){e.display.panels=Pane.top.bits|Pane.dividers.bits|Pane.footer.bits;e.updateLayer()}
+        let mixer=MixerPanel(e),device=PluginPanel(e,e.p.tracks[r].midi!.id)
+        try shot("mixer",mixer.board.bounds){mixer.board.updateLayer()}
+        try shot("device",device.view.bounds){device.view.updateLayer()}
+    }
+    print("Wrote build/Painted-*.png")
+}
 func paintChecks()throws {
+    if CommandLine.arguments.contains("--pictures") {return try paintPictures()}
     var d=Dice(31),failed=[String]()
     let names=["boxes","rounded boxes","outlines","header panels","arcs","curves","text","symbols","gradients","notes"]
     for (k,name) in names.enumerated() {
