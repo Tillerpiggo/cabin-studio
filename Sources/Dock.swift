@@ -195,7 +195,7 @@ extension Editor {
         let tight=x-12-Self.gridControlWidth<154
         if !(kitOff && tight) {text("PIANO ROLL",16,y+47,10,dim,.bold,0,true)}
         if timelineWidth>950 {
-            icon("arrow.right.to.line.compact",width-458,y+21,"Follow playhead in Piano",rollFollow ? violet:dim,button,22){
+            icon("arrow.right.to.line.compact",width-458,y+21,"Follow playhead in Piano",rollFollow ? white:dim,rollFollow ? starlit:button,22){
                 self.rollFollow.toggle();if self.rollFollow {self.revealPlayhead(following:true)}
             }
         }
@@ -251,7 +251,7 @@ extension Editor {
                     text((tr.instrument==masqueID ? tr.effectLabel(key):tr.effectNames[j])+" ⌄",label.minX+7,label.midY,min(11,dy-0.5),color,.semibold,0,false,label.width-7)
                 }
                 tap(label,"Assign "+pitchName(key)+" to an effect · Click the piano key to audition"){
-                    self.effectMenu(key).popUp(positioning:nil,at:P(x:label.maxX,y:label.midY),in:self)
+                    self.showMenu(self.effectRows(key),nil,self,P(x:label.maxX,y:label.minY-3))
                 }
             }
         }

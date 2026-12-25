@@ -188,6 +188,7 @@ extension Editor {
         d.metal.isHidden=hidden || !d.showMetal
         CATransaction.commit()
         updateCursors()
+        if tracksOnly || perform,shelves.field != nil {DispatchQueue.main.async{[weak self] in self?.endSearch()}}
     }
     func requestPreview(){
         let d=display

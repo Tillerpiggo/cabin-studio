@@ -343,66 +343,8 @@ extension Editor {
         let pt=convert(event.locationInWindow,from:nil)
         guard !perform else{return}
         if pt.y<bottom,!tracksOnly {menuZones.last{$0.rect.contains(pt)}?.open(event);return}
-        if rulerMenu(event,pt) {return}
-        guard let index=rowAt(pt) else{return}
-        let strip=strips[index], n=strip.node
-        let menu=NSMenu();stackActions=[]
-        func entry(_ name:String,_ action:@escaping Action) {
-            let item=menu.addItem(withTitle:name,action:#selector(stackCommand(_:)),keyEquivalent:"")
-            item.target=self;item.tag=stackActions.count;stackActions.append(action)
-        }
-        if let r=strip.track {
-            let group=regionKeys
-            selectLane(r)
-            let t=viewStart+(pt.x-timelineX)/beatScale
-            if pt.x>=timelineX,strip.parameter==nil,let c=regionAt(r,t) {
-                if group.count>1 && group.contains(RegionKey(r,c)) {
-                    regionKeys=group
-                    quantizeEntries(entry,pt)
-                    entry("Delete \(group.count) Regions"){self.removeRegions()}
-                }else{
-                    selectRegion(r,c)
-                    entry("Split Region Here"){self.splitRegion(r,c,t)}
-                    quantizeEntries(entry,pt)
-                    if c.repeats {
-                        entry("Remove Loops"){self.stopLoop(r,c)}
-                        entry("Make Repeats Independent"){self.separateRepeats(r,c)}
-                    }
-                    entry("Delete Region"){self.removeRegions()}
-                }
-                menu.addItem(.separator())
-            }
-            if pt.x>=timelineX,strip.parameter==nil,t<p.length,regionAt(r,t)==nil {
-                entry("Create MIDI Region Here"){self.newRegion(r,t)}
-            }
-            entry("Open in Piano Roll"){self.openDock(r)}
-            entry("Open \(p.tracks[r].instrumentName) Window"){self.openPlugin(r)}
-            if !p.tracks[r].isFX {for j in fxKinds.indices {entry("Insert \(fxKinds[j].name)"){self.addEffect(j,on:r)}}}
-            entry("Rename"){self.renameInline(r)}
-            entry("Rename & MIDI Input…"){self.settings()}
-            entry(p.tracks[r].isFX ? "Duplicate Effect":"Duplicate Track"){self.duplicateTrack(r)}
-            entry("Group Selected Tracks"){self.newStack()}
-            menu.addItem(.separator())
-            for key in parameters {
-                entry("Show \(p.tracks[r].parameterTitle(key)) Automation"){self.showAutomation(r,key)}
-            }
-            if let key=strip.parameter {
-                entry("Clear \(p.tracks[r].parameterTitle(key)) Automation"){
-                    self.edit{q in if key=="Height" {q.tracks[r].envelope=[:]}else{q.tracks[r].curves?[key]=nil}}
-                }
-            }
-            if r>=3 {entry(p.tracks[r].isFX ? "Remove Effect":"Delete MIDI Track"){self.removePart()}}
-        }else if let id=strip.group {
-            entry("Rename Stack…"){self.renameStack(id)}
-            entry("Ungroup Stack"){self.edit{$0.dissolve(id)}}
-        }
-        if let id=p.parent(n),strip.track.map({!p.tracks[$0].isFX}) ?? true {
-            entry("Move Out of Stack"){self.edit{q in let outer=q.group(id)?.parent;q.place(n,in:outer)}}
-        }
-        NSMenu.popUpContextMenu(menu,with:event,for:self)
-        stackActions=[]
+        if !rulerMenu(event,pt),!noteMenu(event,pt) {rowMenu(event,pt)}
     }
-    @objc func stackCommand(_ item:NSMenuItem){stackActions[item.tag]()}
 }
 
 extension Project {
