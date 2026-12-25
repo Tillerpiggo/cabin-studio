@@ -162,12 +162,9 @@ extension Track {
 
 func arc(_ c:P,_ radius:Double,_ from:Double,_ to:Double,_ color:Int,_ line:Double,_ alpha:Double=1) {
     guard abs(to-from)>0.001 else{return}
-    let ctx=NSGraphicsContext.current!.cgContext
-    ctx.saveGState()
-    ctx.setLineCap(.round);ctx.setLineWidth(line);ctx.setStrokeColor(rgb(color,alpha))
-    let a=(135+270*min(from,to)) * .pi/180,b=(135+270*max(from,to)) * .pi/180
-    ctx.addArc(center:c,radius:radius,startAngle:a,endAngle:b,clockwise:false)
-    ctx.strokePath();ctx.restoreGState()
+    let a=(135+270*min(from,to)) * .pi/180,b=(135+270*max(from,to)) * .pi/180,path=CGMutablePath()
+    path.addArc(center:c,radius:radius,startAngle:a,endAngle:b,clockwise:false)
+    trace(path,color,alpha,line:line,cap:.round)
 }
 extension Board {
     func press(_ r:R,_ help:String,_ action:@escaping Action) {
@@ -192,16 +189,15 @@ extension Board {
             box(R(x:q.x-3,y:q.y-3,width:6,height:6),white,3)
         }
         let face=radius-line*1.35
-        let ctx=NSGraphicsContext.current!.cgContext
-        let g=CGGradient(colorsSpace:rgbSpace,colors:[rgb(over ? 0x555a6c:0x464a59),rgb(0x23262f)] as CFArray,locations:[0,1])!
-        ctx.saveGState()
-        ctx.addEllipse(in:R(x:c.x-face,y:c.y-face,width:face*2,height:face*2));ctx.clip()
-        ctx.drawLinearGradient(g,start:P(x:c.x,y:c.y-face),end:P(x:c.x,y:c.y+face),options:[])
-        ctx.restoreGState()
-        let a=(135+270*u) * .pi/180
-        ctx.saveGState();ctx.setLineCap(.round);ctx.setLineWidth(max(1.6,radius*0.10));ctx.setStrokeColor(rgb(white))
-        ctx.move(to:P(x:c.x+face*0.42*cos(a),y:c.y+face*0.42*sin(a)))
-        ctx.addLine(to:P(x:c.x+face*0.86*cos(a),y:c.y+face*0.86*sin(a)));ctx.strokePath();ctx.restoreGState()
+        art(R(x:c.x-face,y:c.y-face,width:face*2,height:face*2),[1,over ? 1:0]) {ctx,r in
+            let g=CGGradient(colorsSpace:rgbSpace,colors:[rgb(over ? 0x555a6c:0x464a59),rgb(0x23262f)] as CFArray,locations:[0,1])!
+            ctx.addEllipse(in:r);ctx.clip()
+            ctx.drawLinearGradient(g,start:P(x:r.midX,y:r.minY),end:P(x:r.midX,y:r.maxY),options:[])
+        }
+        let a=(135+270*u) * .pi/180,needle=CGMutablePath()
+        needle.move(to:P(x:c.x+face*0.42*cos(a),y:c.y+face*0.42*sin(a)))
+        needle.addLine(to:P(x:c.x+face*0.86*cos(a),y:c.y+face*0.86*sin(a)))
+        trace(needle,white,line:max(1.6,radius*0.10),cap:.round)
         if e.learning==k {outline(area,tones[5],6,0.9,1.5)}
         else if (e.p.links ?? []).contains(where:{$0.knob==k}) {box(R(x:c.x+radius,y:c.y-radius,width:4,height:4),tones[5],2)}
         let y=c.y+radius+size*0.55+3

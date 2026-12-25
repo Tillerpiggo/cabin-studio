@@ -267,25 +267,6 @@ extension Scene {
 }
 
 
-// Avoid re-converting a large CGImage to the display profile on every
-// scroll. The render server retains its own reference to the surface.
-// Never write to the layer's current surface or a surface still in use.
-final class PaneSurfaces {
-    private var pool=[IOSurface]()
-    private var current:IOSurface?
-    func acquire(_ w:Int,_ h:Int)->IOSurface? {
-        if let s=pool.first,IOSurfaceGetWidth(s) != w || IOSurfaceGetHeight(s) != h {pool.removeAll()}
-        if let ready=pool.first(where:{$0 !== current && !IOSurfaceIsInUse($0)}) {
-            current=ready;return ready
-        }
-        let options:[CFString:Any]=[kIOSurfaceWidth:w,kIOSurfaceHeight:h,kIOSurfaceBytesPerElement:4,kIOSurfacePixelFormat:kCVPixelFormatType_32BGRA]
-        guard let s=IOSurfaceCreate(options as CFDictionary) else{return nil}
-        if let profile=rgbSpace.copyPropertyList() {IOSurfaceSetValue(s,kIOSurfaceColorSpace,profile)}
-        if pool.count<3 {pool.append(s)}
-        current=s;return s
-    }
-}
-
 // macOS can replay an AppKit display list into a full-window, floating-point
 // backing store after draw returns. Explicit opaque BGRA pane surfaces keep
 // that deferred cost out of the input loop, even on wide-gamut Retina screens.
@@ -308,29 +289,11 @@ extension Editor {
             let moving=fast && (target===d.upperGrid || target===d.lowerGrid)
             let scale=moving ? 1.0:d.backing
             if moving {d.refine |= target===d.lowerGrid ? 2:1}
-            let w=Int(ceil(rect.width*scale)),h=Int(ceil(rect.height*scale))
-            guard w>0,h>0 else{return}
             let pool=target===parent ? d.wholePool:target===d.lowerGrid ? d.pianoPool:target===d.topGrid ? d.topPool:target===d.footGrid ? d.footPool:d.tracksPool
-            var surface=pool.acquire(w,h)
-            if let s=surface,IOSurfaceLock(s,[],nil) != 0 {surface=nil}
-            let bytes=surface.map(IOSurfaceGetBytesPerRow) ?? ((w*4+63) & ~63)
-            guard let ctx=CGContext(data:surface.map(IOSurfaceGetBaseAddress),width:w,height:h,bitsPerComponent:8,bytesPerRow:bytes,space:rgbSpace,bitmapInfo:flags) else{
-                if let s=surface {IOSurfaceUnlock(s,[],nil)}
-                return
-            }
-            ctx.translateBy(x:0,y:CGFloat(h))
-            ctx.scaleBy(x:scale,y:-scale)
-            ctx.translateBy(x:-rect.minX,y:-rect.minY)
-            NSGraphicsContext.saveGraphicsState()
-            NSGraphicsContext.current=NSGraphicsContext(cgContext:ctx,flipped:true)
-            drawEditor(rect)
-            NSGraphicsContext.restoreGraphicsState()
+            guard let shown=pool.paint(rect,scale,{drawEditor(rect)}) else{return}
             if target !== parent {target.frame=convertToLayer(rect);target.isHidden=false}
             target.contentsScale=scale
-            if let s=surface {
-                ctx.flush();IOSurfaceUnlock(s,[],nil)
-                target.contents=s
-            }else{target.contents=ctx.makeImage()}
+            target.contents=shown
         }
         if panels==0 || panels&4 != 0 || d.lastBounds != bounds || d.backing != scale || !arranging || perform || upperZones==0 {
             d.lastBounds=bounds;d.backing=scale;d.refine=0

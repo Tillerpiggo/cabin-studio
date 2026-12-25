@@ -12,7 +12,10 @@ import AppKit
 private func worked()->Double {Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID))/1e6}
 final class Stopwatch {
     var rows=[(name:String,wall:[Double],work:[Double])]()
+    // Tells a test which event is next.
+    var begin:((String)->Void)?
     func lap(_ name:String,_ body:()->Void) {
+        begin?(name)
         let a=benchClock(),b=worked()
         autoreleasepool(invoking:body)
         let work=worked()-b,wall=1000*(benchClock()-a)

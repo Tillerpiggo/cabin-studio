@@ -36,8 +36,9 @@ struct Dye {
  Dye(unsigned int c){uint32_t four[4]={c,c,c,c};memcpy(&color,four,16);alpha=c>>24;}
 };
 struct Page {
- const Sheet &s;
- uint8_t *at(int x,int y)const{return s.pixels+size_t(y)*s.stride+x*4;}
+ uint8_t *pixels;
+ int stride;
+ uint8_t *at(int x,int y)const{return pixels+size_t(y)*stride+x*4;}
  // n pixels that all have the same coverage m.
  void run(int x,int y,int n,int m,const Dye &c)const{
    if(n<=0||m<=0)return;
@@ -124,52 +125,40 @@ struct Scratch {
 struct Painter {
  Page page;
  Cut job;
- CGContextRef ctx=nullptr;
  Scratch scratch;
- CGContextRef context(){
-   if(!ctx){
-     const Sheet &s=page.s;
-     ctx=CGBitmapContextCreate(s.pixels,s.width,s.height,8,s.stride,(CGColorSpaceRef)s.space,kCGImageAlphaPremultipliedFirst|kCGBitmapByteOrder32Little);
-     CGContextClipToRect(ctx,CGRectMake(job.x0,s.height-job.y1,job.x1-job.x0,job.y1-job.y0));
-   }
-   return ctx;
- }
  // The pixels a clip covers wholly. The ones it cuts through are done apart.
  static Cut inside(const Cut &e){return {(e.x0+255)>>8,(e.y0+255)>>8,e.x1>>8,e.y1>>8};}
- // Along a soft clip edge a pixel takes the shape's coverage times the clip's.
- template<class F>void rim(const Cut &clip,Cut area,const Dye &c,F cover2){
+ // Calls `paint` for each pixel a soft clip cuts through, with its share.
+ template<class F>void rim(const Cut &clip,Cut area,F paint){
    Cut in=inside(clip),p=meet(meet(job,area),{clip.x0>>8,clip.y0>>8,(clip.x1+255)>>8,(clip.y1+255)>>8});
    for(int y=p.y0;y<p.y1;y++)for(int x=p.x0;x<p.x1;x++){
      if(x>=in.x0&&x<in.x1&&y>=in.y0&&y<in.y1){x=in.x1-1;continue;}
-     int k=cover(clip.x0,clip.x1,x)*cover(clip.y0,clip.y1,y)/255;
-     page.run(x,y,1,cover2(x,y)*k/255,c);
+     paint(x,y,cover(clip.x0,clip.x1,x)*cover(clip.y0,clip.y1,y)/255);
    }
  }
  void box(const Cut &clip,bool soft,Cut e,const Dye &c){
    page.box(meet(job,inside(clip)),e,c);
-   if(soft)rim(clip,{e.x0>>8,e.y0>>8,(e.x1+255)>>8,(e.y1+255)>>8},c,[&](int x,int y){return cover(e.x0,e.x1,x)*cover(e.y0,e.y1,y)/255;});
+   if(soft)rim(clip,{e.x0>>8,e.y0>>8,(e.x1+255)>>8,(e.y1+255)>>8},[&](int x,int y,int k){page.run(x,y,1,cover(e.x0,e.x1,x)*cover(e.y0,e.y1,y)/255*k/255,c);});
  }
  void shape(const Cut &clip,bool soft,const Step &q,const Dye &c){
    page.shape(meet(job,inside(clip)),q,c);
    if(!soft)return;
    int wide=q.area.x1-q.area.x0-q.w,high=q.area.y1-q.area.y0-q.h;
-   rim(clip,q.area,c,[&](int x,int y){
+   rim(clip,q.area,[&](int x,int y,int k){
      int i=x-q.area.x0,j=y-q.area.y0;
      if(i>q.midX)i=max(q.midX,i-wide);
      if(j>q.midY)j=max(q.midY,j-high);
-     return int(((const uint8_t*)q.data)[size_t(j)*q.w+i]);
+     page.run(x,y,1,((const uint8_t*)q.data)[size_t(j)*q.w+i]*k/255,c);
    });
  }
- void picture(const Step &q,const Crop &clip){
-   CGContextRef g=context();
-   CGContextSaveGState(g);
-   CGContextConcatCTM(g,CGAffineTransformMake(q.sx,0,0,-q.sy,q.tx,page.s.height-q.ty));
-   if(clip.cuts)CGContextClipToRect(g,CGRectMake(clip.x,clip.y,clip.w,clip.h));
-   CGContextTranslateCTM(g,q.x,q.y+q.high);CGContextScaleCTM(g,1,-1);
-   CGContextSetInterpolationQuality(g,(CGInterpolationQuality)q.w);
-   if(q.h)CGContextSetBlendMode(g,kCGBlendModeCopy);
-   CGContextDrawImage(g,CGRectMake(0,0,q.wide,q.high),(CGImageRef)q.data);
-   CGContextRestoreGState(g);
+ void decal(const Crop &clip,const Step &q){
+   page.decal(meet(job,inside(clip.edge)),q);
+   if(clip.soft)rim(clip.edge,q.area,[&](int x,int y,int k){
+     const uint8_t *s=(const uint8_t*)q.data+(size_t(y-q.area.y0)*q.w+(x-q.area.x0))*4;
+     uint8_t *d=page.at(x,y);
+     int keep=255-near255(s[3]*k);
+     for(int j=0;j<4;j++)d[j]=uint8_t(near255(s[j]*k)+near255(d[j]*keep));
+   });
  }
  // Every note of a lane that shows, in the order of the list.
  void notes(const Step &q,const Crop &clip){
@@ -177,7 +166,7 @@ struct Painter {
    Cut part=meet(job,q.area);
    if(empty(part))return;
    // The beats this job can show, with room for the least width of a note.
-   double pad=(n.least+2)/n.scale,x0=(part.x0-q.tx)/q.sx,x1=(part.x1-q.tx)/q.sx;
+   double pad=(n.least+2)/n.scale,x0=(part.x0-q.tx)/q.scale,x1=(part.x1-q.tx)/q.scale;
    double from=max(n.from,n.start+(x0-n.dx)/n.scale-pad),to=min(n.to,n.start+(x1-n.dx)/n.scale+pad);
    for(int b=0,first=0;first<n.count;b++,first+=64){
      if(n.first[b]>=n.to||n.last[b]<=n.from||n.first[b]>to||n.last[b]<from)continue;
@@ -186,23 +175,23 @@ struct Painter {
        if(!(t<n.to&&e>n.from)||t>to||e<from)continue;
        double x=(t-n.start)*n.scale+n.dx,w=max(n.least,n.length[i]*n.scale-n.gap);
        double y=n.middle+double(n.sum-2*n.pitch[i])*n.unit/2-n.rise;
-       double left=q.sx*x+q.tx,right=q.sx*(x+w)+q.tx,top=q.sy*y+q.ty,foot=q.sy*(y+n.high)+q.ty;
+       double left=q.scale*x+q.tx,right=q.scale*(x+w)+q.tx,top=q.scale*y+q.ty,foot=q.scale*(y+n.high)+q.ty;
        if(foot<part.y0||top>part.y1||right<part.x0||left>part.x1)continue;
-       Dye c(n.marked&&n.marked[i]?n.mark:n.dyes?n.dyes[n.shade[i]]:n.dye);
+       Dye c(n.marked&&n.marked[i]?n.mark:n.dyes?n.dyes[i]:n.dye);
        if(min(w,n.high)<2.2||n.corner==0){
          box(clip.edge,clip.soft,edges(left,top,right,foot),c);
          continue;
        }
        Step m=q;
        m.area={int(floor(left)),int(floor(top)),int(ceil(right)),int(ceil(foot))};
-       int wide=m.area.x1-m.area.x0,high=m.area.y1-m.area.y0,reach=int(ceil(n.corner*q.sx))+3,cut=max(0,wide-2*reach-2);
+       int wide=m.area.x1-m.area.x0,high=m.area.y1-m.area.y0,reach=int(ceil(n.corner*q.scale))+3,cut=max(0,wide-2*reach-2);
        m.w=wide-cut;m.h=high;m.midX=cut?reach:0;m.midY=0;
        scratch.size(m.w,high);
        m.w=scratch.w;
        // The bitmap can be wider than the note. Only the columns in use count.
        CGContextSaveGState(scratch.ctx);
-       CGContextConcatCTM(scratch.ctx,CGAffineTransformMake(q.sx,0,0,-q.sy,q.tx-m.area.x0,scratch.h-(q.ty-m.area.y0)));
-       double corner=min(n.corner,min(w*.5,n.high*.5)),less=cut/q.sx;
+       CGContextConcatCTM(scratch.ctx,CGAffineTransformMake(q.scale,0,0,-q.scale,q.tx-m.area.x0,scratch.h-(q.ty-m.area.y0)));
+       double corner=min(n.corner,min(w*.5,n.high*.5)),less=cut/q.scale;
        CGPathRef path=CGPathCreateWithRoundedRect(CGRectMake(x,y,w-less,n.high),corner,corner,nullptr);
        CGContextAddPath(scratch.ctx,path);CGContextFillPath(scratch.ctx);CGPathRelease(path);
        CGContextRestoreGState(scratch.ctx);
@@ -221,17 +210,16 @@ struct Painter {
        else{page.run(x,y,1,r[column(x)],c);x++;}
      }
    }
-   if(clip.soft)rim(clip.edge,m.area,c,[&](int x,int y){return int(scratch.bytes[size_t(y-m.area.y0)*m.w+column(x)]);});
+   if(clip.soft)rim(clip.edge,m.area,[&](int x,int y,int k){page.run(x,y,1,scratch.bytes[size_t(y-m.area.y0)*m.w+column(x)]*k/255,c);});
  }
- ~Painter(){if(ctx)CGContextRelease(ctx);}
 };
 }
 // Core Graphics rounds edges to 1/256 of a pixel, halves up from the bottom left.
 Cut edges(double left,double top,double right,double bottom){
  return {int(floor(left*256+.5)),int(ceil(top*256-.5)),int(floor(right*256+.5)),int(ceil(bottom*256-.5))};
 }
-void brush(const Sheet *sheet,const Step *steps,int first,int count,const Crop *crops,Cut job){
- Painter p{{*sheet},job};
+void brush(unsigned char *pixels,int stride,const Step *steps,int first,int count,const Crop *crops,Cut job){
+ Painter p{{pixels,stride},job};
  for(int i=first;i<count;i++){
    const Step &q=steps[i];
    if(empty(meet(job,q.area)))continue;
@@ -239,8 +227,7 @@ void brush(const Sheet *sheet,const Step *steps,int first,int count,const Crop *
    switch(q.kind){
      case stepBox:p.box(clip.edge,clip.soft,q.box,Dye(q.dye));break;
      case stepShape:p.shape(clip.edge,clip.soft,q,Dye(q.dye));break;
-     case stepDecal:p.page.decal(meet(job,Painter::inside(clip.edge)),q);break;
-     case stepPicture:p.picture(q,clip);break;
+     case stepDecal:p.decal(clip,q);break;
      case stepNotes:p.notes(q,clip);break;
    }
  }

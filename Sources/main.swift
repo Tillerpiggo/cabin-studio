@@ -245,6 +245,9 @@ if CommandLine.arguments.contains("--mute-check"){
 if CommandLine.arguments.contains("--edit-check"){
     do {try editChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
 }
+if CommandLine.arguments.contains("--paint-check"){
+    do {try paintChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
+}
 if CommandLine.arguments.contains("--clone-sheets"){
     do {try cloneSheets();exit(0)}catch{print(error);exit(1)}
 }

@@ -151,11 +151,11 @@ private func checkKept(_ d:inout Dice)throws {
             }
             // Columns against the notes themselves.
             for r in p.tracks.indices {
-                guard let part=p.tracks[r].midi,let table=e.index.table(r) else{continue}
-                let notes=part.performedNotes(),from=d.part()*p.length,to=from+d.part()*8
+                guard let notes=e.scene.project.tracks[r].midi?.notes else{continue}
+                let table=e.index.table(r,notes),from=d.part()*p.length,to=from+d.part()*8
                 var seen=[Int]()
                 table.each(from:from,to:to){seen.append($0)}
-                try must(seen.sorted()==notes.indices.filter{notes[$0].start<=to && notes[$0].end>from},"notes in a range, "+at)
+                try must(seen==notes.indices.filter{notes[$0].start<to && notes[$0].end>from},"notes in a range, "+at)
                 try must(table.count==notes.count && (notes.isEmpty || table.low==notes.map(\.pitch).min() && table.high==notes.map(\.pitch).max()),"pitches, "+at)
             }
         }

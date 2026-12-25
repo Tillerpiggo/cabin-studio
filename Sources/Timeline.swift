@@ -167,7 +167,7 @@ extension Editor {
             if i==0 {path.move(to:P(x:x,y:y))}else{path.line(to:P(x:x,y:y))}
             if tr.envelope[i+base] != nil {box(R(x:x-4,y:y-4,width:8,height:8),c,4)}
         }
-        ink(c).setStroke();path.lineWidth=2;path.stroke()
+        trace(path.cgPath,c,line:2,flat:0.6)
         text("2×",a.minX+6,a.minY+11,10,dim)
         text("0×",a.minX+6,a.maxY-11,10,dim)
         zone(a,"Click or drag to draw height keyframes  ·  Shift to erase"){pt,first in

@@ -109,46 +109,6 @@ extension Part {
         return rest.phrases(limit)
     }
 }
-// The notes of one lane as flat columns, in the order they are drawn.
-final class NoteTable {
-    let start:[Double],end:[Double],velocity:[Double],pitch:[Int32]
-    var low=60,high=60
-    // Where the list stands in time order, and the latest end in each run of 64.
-    private(set) var order:[Int32]?,reach=[Double]()
-    var count:Int {start.count}
-    init(_ notes:[Pitch]) {
-        start=notes.map(\.start);end=notes.map(\.end);velocity=notes.map(\.velocity);pitch=notes.map{Int32($0.pitch)}
-        if let a=pitch.min(),let b=pitch.max() {low=Int(a);high=Int(b)}
-        var sorted=true
-        for i in 1..<max(1,count) where start[i]<start[i-1] {sorted=false;break}
-        if !sorted {let start=start;order=(0..<Int32(count)).sorted{start[Int($0)]<start[Int($1)]}}
-        for a in stride(from:0,to:count,by:64) {
-            var most = -Double.infinity
-            for k in a..<min(a+64,count) {most=max(most,end[at(k)])}
-            reach.append(most)
-        }
-    }
-    @inline(__always) func at(_ k:Int)->Int {order.map{Int($0[k])} ?? k}
-    // How many notes start before `t`, or at it.
-    func before(_ t:Double,_ including:Bool)->Int {
-        var a=0,b=count
-        while a<b {
-            let m=(a+b)/2,s=start[at(m)]
-            if s<t || including && s==t {a=m+1}else{b=m}
-        }
-        return a
-    }
-    // Every note that starts by `to` and ends after `from`, in time order.
-    func each(from:Double,to:Double,_ body:(Int)->Void) {
-        let stop=before(to,true)
-        for b in 0..<(stop+63)/64 where reach[b]>from {
-            for k in b*64..<min(stop,b*64+64) {
-                let i=at(k)
-                if end[i]>from {body(i)}
-            }
-        }
-    }
-}
 
 // What the editor works out about the open project and keeps between edits.
 // One edit touches one lane, so everything here is kept lane by lane and only
@@ -212,11 +172,11 @@ final class EditIndex {
         lanes[r].played=notes
         return notes
     }
-    // The same notes as columns, for drawing and for the meters.
-    func table(_ r:Int)->NoteTable? {
-        guard lanes.indices.contains(r),let part=lanes[r].part else{return nil}
-        if let t=lanes[r].table {return t}
-        let t=NoteTable(played(r,part))
+    // The notes of a lane as columns, for drawing and for the meters.
+    func table(_ r:Int,_ notes:[Pitch])->NoteTable {
+        guard lanes.indices.contains(r) else{return NoteTable(notes)}
+        if let t=lanes[r].table,t.holds(notes) {return t}
+        let t=NoteTable(notes)
         lanes[r].table=t
         return t
     }
@@ -250,6 +210,19 @@ final class EditIndex {
         spots.removeAll(keepingCapacity:true)
         for i in notes.indices where chosen.contains(notes[i].id) {spots[notes[i].id]=i}
         return spots.count==chosen.count ? nil:Set(spots.keys)
+    }
+    private var marked:(chosen:Set<UUID>,table:UInt64,marks:NoteMarks)?
+    // The selected notes of a lane, for the timeline. Repeats have the ids of
+    // the notes they repeat, so then every note counts.
+    func marks(_ r:Int,_ table:NoteTable,_ chosen:Set<UUID>)->NoteMarks? {
+        if chosen.isEmpty {return nil}
+        if let marked,marked.table==table.serial,marked.chosen==chosen {return marked.marks}
+        var at=[Int]()
+        if lanes.indices.contains(r),let part=lanes[r].part,table.holds(part.notes),left(of:chosen,in:r)==nil {at=chosen.compactMap{spots[$0]}}
+        else{table.notes.withUnsafeBufferPointer{n in for i in n.indices where chosen.contains(n[i].id) {at.append(i)}}}
+        let marks=NoteMarks(table.count,at,dye(white))
+        marked=(chosen,table.serial,marks)
+        return marks
     }
     private var takes=(chosen:Set<UUID>(),found:[(stamp:Int,at:[Int])]())
     // Where the notes of a set are in a lane. It is asked on every tick while

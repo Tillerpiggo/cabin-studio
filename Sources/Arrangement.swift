@@ -136,7 +136,7 @@ extension Editor {
         let scrollOffset=Double(trackTop)+trackFraction
         let layout=[w,height,dockY,bottom,top,start,span,scrollOffset,row,Double(laneCount),Double(selected),activeRegion?.start ?? -1]
         let ctx=NSGraphicsContext.current!.cgContext
-        if (now<navigationUntil && layout != cacheLayout) || endPreview != nil || noteDrag != nil || trackBox != nil {
+        if Sketch.live != nil || (now<navigationUntil && layout != cacheLayout) || endPreview != nil || noteDrag != nil || trackBox != nil {
             ctx.saveGState()
             ctx.translateBy(x:left,y:y)
             ctx.clip(to:R(x:0,y:0,width:w,height:base-y))
@@ -324,6 +324,11 @@ extension Editor {
                 for (k,r) in members.enumerated() {
                     let tr=scene.project.tracks[r],c=tones[tr.color]
                     let lineY=topY+Double(k)*step,alpha=p.enabled(r) ? 0.76:0.19
+                    if let m=tr.midi,let sketch=Sketch.live,sketch.takes(ctx) {
+                        let high=max(1,step*0.78)
+                        sketch.notes(index.table(r,m.notes),NoteLook(from:viewStart.nextDown,to:end,start:viewStart,scale:scale,least:1.3,middle:lineY+high/2,unit:0,high:high,corner:1),NoteDyes(dye(c,alpha)),nil)
+                        continue
+                    }
                     func segment(_ t:Double,_ d:Double){
                         if t>=end || t+d<viewStart{return}
                         box(R(x:x(t),y:lineY,width:max(1.3,d*scale),height:max(1,step*0.78)),c,1,alpha)
@@ -349,7 +354,7 @@ extension Editor {
                     }
                 }
                 path.line(to:point(end,tr.value(end,name)))
-                ink(c,0.94*gain).setStroke();path.lineWidth=1.7;path.stroke()
+                trace(path.cgPath,c,0.94*gain,line:1.7,flat:0.6)
                 continue
             }
             if let m=tr.midi {
@@ -358,7 +363,7 @@ extension Editor {
                     let rect=R(x:x(clip.start)+0.6,y:lane.minY,width:max(1,clip.length*scale-1.4),height:lane.height)
                     drawPhrase(r,clip,rect)
                 }
-                let lo=m.notes.map(\.pitch).min() ?? 60,hi=m.notes.map(\.pitch).max() ?? 60
+                let table=index.table(r,m.notes),lo=table.low,hi=table.high
                 let band=regionBand(lane.height)
                 // Subtle beat divisions keep dense passages legible during a move.
                 if scale>=9 {
@@ -375,12 +380,15 @@ extension Editor {
                 let unit=min(6,room/Double(hi-lo+1))
                 let center=lane.midY+band/2
                 let thickness=min(4,max(2,unit*0.80))
-                for e in m.notes where e.start<end && e.end>viewStart {
+                if let sketch=Sketch.live,sketch.takes(ctx) {
+                    let look=NoteLook(from:viewStart,to:end,start:viewStart,scale:scale,dx:1.2,gap:1.45,least:max(1.8,min(7,scale*0.21)),middle:center,unit:unit,high:thickness,corner:0.7)
+                    sketch.notes(table,look,table.dyes(mix(c,ground,0.84)),r==selected ? index.marks(r,table,selection):nil)
+                }else{for e in m.notes where e.start<end && e.end>viewStart {
                     let y=center+Double(hi+lo-2*e.pitch)*unit/2
                     let rect=R(x:x(e.start)+1.2,y:y-thickness/2,width:max(1.8,min(7,scale*0.21),e.duration*scale-1.45),height:thickness)
                     let highlight=r==selected && selection.contains(e.id)
                     box(rect,highlight ? white:mix(c,ground,0.84),0.7,highlight ? 1:0.68+0.32*e.velocity)
-                }
+                }}
             } else {
                 for (k,hit) in tr.hits {
                     let beat=Double(k)/4
@@ -399,7 +407,7 @@ extension Editor {
                     if t>=viewStart && t<end {path.line(to:point(t,tr.envelope[k]!))}
                 }
                 path.line(to:point(end,tr.value(end)))
-                ink(white,0.85*gain).setStroke();path.lineWidth=1.2;path.stroke()
+                trace(path.cgPath,white,0.85*gain,line:1.2,flat:0.6)
             }
         }
     }
