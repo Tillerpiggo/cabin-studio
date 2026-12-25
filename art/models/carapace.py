@@ -405,8 +405,8 @@ def sweep(profile, path, material=0, close=True, **k):
     return c
 
 
-def crystal(base, tip, r, sides=6, edge=0.13, shoulder=0.72, seed=0, material=(0, 1), color=1.0, foot=0.7, lean=0.25):
-    """A crystal with dark faces, whose edges are lines of light."""
+def crystal(base, tip, r, sides=6, edge=0.13, shoulder=0.72, seed=0, material=(0, 1), color=1.0, foot=0.7, lean=0.25, heart=0.0):
+    """A crystal with dark faces, whose edges are lines of light. `heart` is light that shows through its foot."""
     luck = np.random.default_rng(1000 + seed)
     base, tip = np.asarray(base, float), np.asarray(tip, float)
     d = tip - base
@@ -437,7 +437,7 @@ def crystal(base, tip, r, sides=6, edge=0.13, shoulder=0.72, seed=0, material=(0
             thin.append((x, y, y + m, x + m))
             wide.append((y, z, z + m, y + m))
     along = np.repeat([h for h, _, _ in levels], m)
-    body = Clay(p, wide, material[0], color=color, along=along)
+    body = Clay(p, wide, material[0], color=color, along=along, glow=heart * np.repeat([1.0, 0.55, 0.0, 0.04], m))
     light_ = Clay(p.copy(), thin, material[1], color=1.0, glow=mix(0.55, 1.0, along), along=along)
     return body + light_
 
@@ -641,13 +641,13 @@ def roadhoop():
 
 
 def roadspikes():
-    """A thicket of dark crystal. Its foot is at the origin and it leans to the right."""
+    """A thicket of dark crystal that grows from one root below the road. It leans to the right."""
     luck = np.random.default_rng(12)
     parts = []
     for k, (x, y, lean, away, tall, r) in enumerate([(0.10, 0.00, 0.34, 0.02, 1.75, 0.135), (-0.06, 0.20, 0.10, 0.30, 1.18, 0.105), (0.05, -0.22, 0.16, -0.34, 1.05, 0.100), (0.30, 0.14, 0.78, 0.22, 1.25, 0.100), (0.28, -0.14, 0.86, -0.26, 1.00, 0.092),
                                                      (-0.14, -0.04, -0.12, -0.06, 0.72, 0.080), (0.16, 0.34, 0.42, 0.62, 0.70, 0.070), (0.12, -0.36, 0.36, -0.70, 0.62, 0.066), (0.42, 0.00, 1.15, 0.02, 0.72, 0.070), (-0.10, 0.36, -0.10, 0.60, 0.42, 0.050), (-0.08, -0.34, -0.06, -0.55, 0.40, 0.048)]):
         way = unit(np.array([lean, away, 1.0]))
-        parts.append(crystal((x, y, -0.18), np.array([x, y, -0.18]) + way * (tall + 0.18), r, 6 if k % 3 else 5, 0.11, luck.uniform(0.58, 0.76), k, (0, 1), np.array([0.020, 0.020, 0.032]) * luck.uniform(0.7, 1.5)))
+        parts.append(crystal((x * 0.35, y * 0.35, -1.0), np.array([x, y, -0.18]) + way * (tall + 0.18), r, 6 if k % 3 else 5, 0.13, luck.uniform(0.58, 0.76), k, (0, 1), np.array([0.020, 0.020, 0.032]) * luck.uniform(0.7, 1.5), heart=0.30))
     place("Spikes", join(parts), [paint("Dark crystal", rough=0.07, coat=1), paint("Edges", rough=0.6, base=0x050505, corners=False, glow=0xc08cff, strength=1.2, played=1)], sharp=25)
     return {"title": "Spikes"}
 
