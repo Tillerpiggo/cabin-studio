@@ -124,7 +124,7 @@ extension Scene {
     func voices(_ r:Int,_ ignore:Set<UUID>)->[BassNote] {
         let tr=project.tracks[r],patch=Int32(tr.patch),pan=Float(tr.pan ?? 0),limit=project.length
         guard patch>=0 else{return []}
-        let ramp=tr.curves?["Level"].map(Ramp.init)
+        let ramp=tr.curves?["Level"].map(Slope.init)
         var out=[BassNote](),sorted=true,last = -Double.infinity
         func add(_ pitch:Int,_ t:Double,_ d:Double,_ v:Double){
             guard t<limit else{return}

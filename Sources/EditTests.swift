@@ -168,7 +168,7 @@ private func checkCurves(_ d:inout Dice)throws {
     for _ in 0..<300 {
         var t=Track(name:"",color:0)
         t.envelope=Dictionary((0..<d.roll(12)).map{_ in (d.roll(200),d.part()*2)}){a,_ in a}
-        let ramp=Ramp(t.envelope)
+        let ramp=Slope(t.envelope)
         for _ in 0..<40 {
             let x=d.chance(50) ? Double(d.roll(220))/4:d.part()*55
             try must(ramp.value(x)==t.value(x),"a curve at beat \(x)")

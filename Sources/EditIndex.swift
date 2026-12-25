@@ -57,7 +57,7 @@ private let keyHertz=(0..<128).map{Float(hertz($0))}
 func tuned(_ key:Int)->Float {keyHertz.indices.contains(key) ? keyHertz[key]:Float(hertz(key))}
 // An automation curve in order. `Track.value` gets the same numbers by going
 // through every point each time.
-struct Ramp {
+struct Slope {
     private var keys=[Double](),values=[Double]()
     init(_ points:[Int:Double]) {
         // `value` looks no further back than -1.

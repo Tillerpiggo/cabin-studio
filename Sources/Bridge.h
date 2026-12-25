@@ -26,6 +26,29 @@ void eachBand(int count,void (^body)(size_t));
 void shrink4(const unsigned char *src,int stride,int n,unsigned char *dst,int dstStride);
 void addGlow4(unsigned char *dst,int stride,int n,const unsigned char *small,int smallStride,double amount);
 void spinStage(const unsigned char *src,int stride,unsigned char *dst,int dstStride,int n,double angle,double zoom);
+// Painting the window, in Brush.cpp. A sketch is a list of steps, and `brush`
+// puts the ones that touch `job` into pixels. Rows count from the top.
+typedef struct {int x0,y0,x1,y1;} Cut;
+typedef struct {unsigned char *pixels; int width,height,stride; const void *space;} Sheet;
+// A clip in 1/256 of a pixel. It is soft when an edge runs through pixels, and
+// `cuts` when a picture has to be clipped to it, in the points of that step.
+typedef struct {Cut edge; bool soft,cuts; double x,y,w,h;} Crop;
+enum {stepBox,stepShape,stepDecal,stepPicture,stepNotes};
+typedef struct {
+  int kind,crop; Cut area; unsigned int dye;
+  Cut box;                        // a box: its edges in 1/256 of a pixel
+  const void *data; int w,h,midX,midY;  // a mask: its size, and the column and row that repeat
+  double sx,sy,tx,ty;             // points to pixels
+  double x,y,wide,high;           // a picture
+} Step;
+// One lane of notes as columns, and where its beats and pitches are.
+typedef struct {
+  int count; const double *begin,*length,*end,*first,*last; const int *pitch;
+  const unsigned short *shade; const unsigned int *dyes; const unsigned char *marked;
+  unsigned int dye,mark; double from,to,start,scale,dx,gap,least,middle,unit,rise,high,corner; int sum;
+} NoteRow;
+Cut edges(double left,double top,double right,double bottom);
+void brush(const Sheet *sheet,const Step *steps,int first,int count,const Crop *crops,Cut job);
 void *newMixer(void);
 void freeMixer(void *p);
 void updateMix(void *p,const Note *notes,int count,double bpm,double length,bool loop,float backing,float kit);
