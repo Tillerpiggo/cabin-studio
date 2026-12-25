@@ -514,48 +514,82 @@ def roadpad():
         for y in (-0.10, 0.10):
             parts.append(strip(np.array([(side * 0.66, y), (side * 1.05, y)]), 0.012, 1, 0.004, color=1, glow=0.5))
             parts[-1].along[:] = 1.0
-        parts.append(block(0.15, 0.24, 0.13, 0.022, 0, STEEL).move(side * SIDE, 0, 0.045))
-        parts.append(crystal((side * SIDE, 0, 0.15), (side * SIDE, 0, 0.46), 0.052, 4, 0.22, 0.45, 3, (0, 1), STEEL * 0.4, 1.0, 0.0))
-    place("Seal", join(parts), [paint("Black glass", rough=0.12, coat=0.6), paint("Light", rough=0.6, base=0x050505, corners=False, glow=0x7fe8ff, strength=1.6, played=1)], sharp=30)
+        parts.append(block(0.15, 0.24, 0.13, 0.022, 2, STEEL * 0.6).move(side * SIDE, 0, 0.045))
+        parts.append(crystal((side * SIDE, 0, 0.15), (side * SIDE, 0, 0.50), 0.050, 4, 0.26, 0.45, 3, (2, 1), STEEL * 0.35, 1.0, 0.0))
+    place("Seal", join(parts), [paint("Black glass", rough=0.12, coat=0.6), paint("Light", rough=0.6, base=0x050505, corners=False, glow=0x7fe8ff, strength=1.6, played=1), paint("Steel", metal=1, rough=0.2)], sharp=30)
     return {"title": "Seal"}
 
 
-def roadbar():
-    """A bar of dark bricks with light between them, made to be smashed."""
-    luck = np.random.default_rng(5)
-    STEEL = np.array([0.62, 0.64, 0.72])
-    parts = []
-    count, low, high = 13, 0.16, 0.66
-    x = np.linspace(-1.02, 1.02, count + 1)
-    x[1:-1] += luck.uniform(-0.030, 0.030, count - 1)
-    for i in range(count):
-        a, b = x[i] + 0.007, x[i + 1] - 0.007
-        cut = mix(low, high, 0.5 + luck.uniform(-0.12, 0.12))
-        for lo, hi in ((low, cut - 0.007), (cut + 0.007, high)):
-            t = 0.155 * luck.uniform(0.85, 1.12)
-            c = block(b - a, t, hi - lo, 0.020, 0, np.array([0.030, 0.026, 0.040]) * luck.uniform(0.7, 1.4))
-            parts.append(c.move((a + b) / 2, luck.uniform(-0.008, 0.008), lo))
-    core = block(2.05, 0.085, high - low - 0.030, 0.006, 1, 1.0, glow=1.0).move(0, 0, low + 0.015)
-    parts.append(core)
-    # Arrows on both faces point at the middle.
-    for face in (-1, 1):
-        for k in range(-5, 6):
-            if k == 0:
+def cells(wide, low, high, seeds):
+    """A slab divided into pieces: the part of it that is nearest to each seed, as an outline."""
+    out = []
+    for i, p in enumerate(seeds):
+        ring = [np.array(q, float) for q in ((-wide, low), (wide, low), (wide, high), (-wide, high))]
+        for j, q in enumerate(seeds):
+            if i == j:
                 continue
-            s = 1 if k < 0 else -1
-            cx = k * 0.175
-            for wing in (-1, 1):
-                a, b = np.array([cx + s * 0.045, 0.41]), np.array([cx - s * 0.055, 0.41 + wing * 0.13])
-                n = np.array([-(b - a)[1], (b - a)[0]])
-                n = n / np.linalg.norm(n) * 0.014
-                q = np.array([a - n, a + n, b + n, b - n])
-                parts.append(Clay(np.stack([q[:, 0], np.full(4, face * 0.098), q[:, 1]], 1), [(0, 1, 2, 3)], 1, color=1, glow=0.85))
-        parts[-1].along[:] = 1.0
-    for z in (low - 0.030, high + 0.004):
-        parts.append(block(2.12, 0.10, 0.030, 0.008, 2, STEEL).move(0, 0, z))
+            n, m = q - p, (p + q) / 2
+            side = [float(np.dot(c - m, n)) for c in ring]
+            cut = []
+            for k in range(len(ring)):
+                a, b, x, y = ring[k], ring[(k + 1) % len(ring)], side[k], side[(k + 1) % len(ring)]
+                if x <= 0:
+                    cut.append(a)
+                if (x < 0) != (y < 0) and x != y:
+                    cut.append(a + (b - a) * x / (x - y))
+            ring = cut
+        out.append(np.array(ring))
+    return out
+
+
+def shard(outline, deep, bevel=0.020, gap=0.008, material=0, color=1.0):
+    """A piece of slab with chamfered edges, standing up: outline in (x, z), thick along y."""
+    o = np.asarray(outline, float)
+    keep = np.linalg.norm(o - np.roll(o, 1, 0), axis=1) > 1e-3
+    o = o[keep]
+    n, mid = len(o), o.mean(0)
+    def shrunk(by):
+        # Every edge moves in by the same distance.
+        d = unit(np.roll(o, -1, 0) - o)
+        inward = np.stack([-d[:, 1], d[:, 0]], 1)
+        rows = []
+        for i in range(n):
+            a, b = inward[i - 1], inward[i]
+            m = unit(a + b)
+            rows.append(o[i] + m * by / max(0.45, float(np.dot(m, b))))
+        return np.array(rows)
+    big, small = shrunk(gap), shrunk(gap + bevel)
+    y = deep / 2
+    rings = [(small, -y), (big, -y + bevel), (big, y - bevel), (small, y)]
+    p = np.concatenate([np.stack([r[:, 0], np.full(n, d), r[:, 1]], 1) for r, d in rings] + [[[mid[0], -y, mid[1]], [mid[0], y, mid[1]]]])
+    f = [(l * n + i, l * n + (i + 1) % n, (l + 1) * n + (i + 1) % n, (l + 1) * n + i) for l in range(3) for i in range(n)]
+    f += [(4 * n, (i + 1) % n, i) for i in range(n)] + [(4 * n + 1, 3 * n + i, 3 * n + (i + 1) % n) for i in range(n)]
+    return Clay(p, f, material, color=color)
+
+
+def roadbar():
+    """A slab of dark glass across the road, cracked and full of light, made to be smashed."""
+    luck = np.random.default_rng(8)
+    STEEL = np.array([0.62, 0.64, 0.72])
+    wide, low, high = 1.03, 0.15, 0.70
+    # Large pieces at the sides, small ones in the middle, where it will be hit.
+    seeds = []
+    while len(seeds) < 30:
+        x = luck.uniform(-1, 1)
+        p = np.array([wide * 0.97 * np.sign(x) * abs(x) ** 1.35, luck.uniform(low + 0.02, high - 0.02)])
+        if all(np.linalg.norm((p - q) * [1, 1.15]) > 0.105 + 0.115 * abs(p[0]) for q in seeds):
+            seeds.append(p)
+    parts = []
+    for o in cells(wide, low, high, seeds):
+        parts.append(shard(o, 0.150 * luck.uniform(0.86, 1.16), 0.020, 0.0085, 0, np.array([0.030, 0.026, 0.040]) * luck.uniform(0.6, 1.5)).move(0, luck.uniform(-0.010, 0.010), 0))
+    parts.append(block(2 * wide, 0.080, high - low - 0.020, 0.006, 1, 1.0, glow=1.0).move(0, 0, low + 0.010))
+    for z, tall in ((low - 0.040, 0.036), (high + 0.004, 0.036)):
+        parts.append(block(2.12, 0.115, tall, 0.010, 2, STEEL * 0.8).move(0, 0, z))
+        for face in (-1, 1):
+            parts.append(block(2.06, 0.010, 0.012, 0.002, 1, 1.0, glow=1.0).move(0, face * 0.060, z + tall / 2 - 0.006))
     for side in (-1, 1):
-        parts.append(block(0.16, 0.26, 0.78, 0.030, 2, STEEL, taper=0.7).move(side * SIDE, 0, 0.03))
-        parts.append(block(0.050, 0.30, 0.44, 0.010, 1, 1.0, glow=1.0).move(side * SIDE, 0, 0.20))
+        parts.append(block(0.17, 0.26, 0.84, 0.034, 2, STEEL * 0.8, taper=0.72).move(side * SIDE, 0, 0.03))
+        parts.append(block(0.050, 0.268, 0.50, 0.010, 1, 1.0, glow=1.0).move(side * SIDE, 0, 0.20))
     place("Barrier", join(parts), [paint("Obsidian", rough=0.10, coat=1), paint("Light", rough=0.6, base=0x050505, corners=False, glow=0xff4fae, strength=1.4, played=1), paint("Steel", metal=1, rough=0.2)], sharp=30)
     return {"title": "Barrier"}
 
@@ -585,13 +619,18 @@ def roadhoop():
         t = tube(np.stack([np.sin(a) * (R - 0.034), 0 * a + y, np.cos(a) * (R - 0.034)], 1), 0.020, 8, cap=False, material=1, color=1, glow=1.0)
         t.along = np.repeat(np.abs(((a / TAU + 0.5) % 1) * 2 - 1), 8)
         parts.append(t)
+    for y in (-0.184, 0.184):
+        a = np.linspace(0, TAU, around + 1)
+        t = tube(np.stack([np.sin(a) * (R - 0.004), 0 * a + y, np.cos(a) * (R - 0.004)], 1), 0.0135, 6, cap=False, material=1, color=1, glow=1.0)
+        t.along = np.repeat(np.abs(((a / TAU + 0.5) % 1) * 2 - 1), 6)
+        parts.append(t)
     # Clamps, and thorns on every other one.
     for k in range(24):
         a = k * TAU / 24
         big = k % 2 == 0
         c = block(0.20 if big else 0.11, 0.40 if big else 0.33, 0.150 if big else 0.105, 0.022, 0, STEEL * (1.0 if big else 0.7), taper=0.86).move(0, 0, R - 0.035)
         if big:
-            c = c + block(0.050, 0.050, 0.014, 0.004, 1, 1.0, glow=1.0).move(0, -0.13, R + 0.115) + block(0.030, 0.43, 0.020, 0.004, 1, 1.0, glow=0.8).move(0, 0, R + 0.035)
+            c = c + block(0.050, 0.050, 0.014, 0.004, 1, 1.0, glow=1.0).move(0, -0.13, R + 0.115) + block(0.036, 0.43, 0.090, 0.004, 1, 1.0, glow=1.0).move(0, 0, R - 0.005)
             c = c + crystal((0, 0, R + 0.10), (0, 0, R + (0.62 if k % 6 == 0 else 0.34)), 0.060, 4, 0.16, 0.30, k, (0, 1), STEEL * 0.5, 1.0, 0.0)
         c.along[:] = abs(((a / TAU + 0.5) % 1) * 2 - 1)
         parts.append(c.turn(a, "y"))
