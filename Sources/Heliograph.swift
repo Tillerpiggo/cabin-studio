@@ -199,10 +199,11 @@ private struct Rig {
         s.top=l.haze*0.25;s.horizon=l.haze*0.8;s.bottom=l.haze*0.15
         s.haze=l.haze*(0.3+0.7*mist);s.thick=l.thick*(0.25+0.75*mist);s.clear=6
         // Light from just outside of the picture: glass and metal show their edges, and what is behind them stays black.
+        // The floor would give these away.
         s.cards=[Card(-0.85,0.22,-1,0.10,0.80,l.edge*1.9),Card(0.85,0.30,-1,0.07,0.80,l.edge*1.2),Card(0.05,1.05,-1,0.75,0.07,l.edge*1.3),
-                 Card(way:V3(-0.30,1,-0.25),up:V3(0,0,1),half:SIMD2(0.14,0.45),color:l.above*0.8,soft:0.06),Card(way:V3(0.70,1,0.30),up:V3(0,0,1),half:SIMD2(0.05,0.35),color:l.above*0.6,soft:0.04),
+                 Card(way:V3(-0.30,1,-0.25),up:V3(0,0,1),half:SIMD2(0.14,0.45),color:l.above*0.8,soft:0.06,floor:false),Card(way:V3(0.70,1,0.30),up:V3(0,0,1),half:SIMD2(0.05,0.35),color:l.above*0.6,soft:0.04,floor:false),
                  Card(-1,0.35,0.35,0.06,0.70,l.edge*0.7),Card(1,0.30,0.15,0.04,0.70,l.edge*0.5)]
-        s.floor=0;s.ground=l.haze*0.25;s.groundRough=l.rough;s.mirror=l.mirror;s.discreet=1;s.edge=90
+        s.floor=0;s.ground=l.haze*0.25;s.groundRough=l.rough;s.mirror=l.mirror;s.edge=90
         s.bloom=1;s.vignette=0.35;s.grain=0.05;s.exposure=1;s.corners=0.6
         // The haze glows a little far behind the stage.
         let air=0.3+0.7*mist
@@ -589,7 +590,7 @@ private struct Rig {
     }
 }
 private extension Card {
-    init(_ x:Float,_ y:Float,_ z:Float,_ w:Float,_ h:Float,_ color:V3) {self.init(way:V3(x,y,z),half:SIMD2(w,h),color:color,soft:0.05)}
+    init(_ x:Float,_ y:Float,_ z:Float,_ w:Float,_ h:Float,_ color:V3) {self.init(way:V3(x,y,z),half:SIMD2(w,h),color:color,soft:0.05,floor:false)}
 }
 private extension Played {
     func luck(_ i:Int,_ k:Int)->Float {Played.luck(start*3.7+Double(i)*1.31,k)}

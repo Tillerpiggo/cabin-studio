@@ -14,7 +14,7 @@ struct Prop {
     // The rows of a matrix, then color and opacity, light, and how the shape
     // moves: pose, sway, twist and melt.
     var x=V4(1,0,0,0),y=V4(0,1,0,0),z=V4(0,0,1,0),tint=V4(1,1,1,1),glow=V4(0,0,0,0),move=V4(0,0,0,0)
-    // How much it is gold, glass and wire. How far light has come along its
+    // How much it is gold, glass, wire and wet. How far light has come along its
     // stems, how softly that ends, how bright the head of it is, and how much
     // only the outline glows.
     var skin=V4(0,0,0,0),run=V4(9,0.1,0,0)
@@ -45,7 +45,7 @@ struct Diorama {
                 let c=V4(model.center,1),at=V3(simd_dot(p.x,c),simd_dot(p.y,c),simd_dot(p.z,c))
                 let size=max(simd_length(V3(p.x.x,p.y.x,p.z.x)),max(simd_length(V3(p.x.y,p.y.y,p.z.y)),simd_length(V3(p.x.z,p.y.z,p.z.z))))
                 if size<=0 {continue}
-                let radius=simd_length(model.extent)*size*(style == .broken ? 1.2+3.5*p.move.y:1.2+abs(p.move.y)*0.6)+abs(p.move.w)*size
+                let radius=simd_length(model.extent)*size*(style == .broken ? 1.2+3.5*p.move.y:1.2+abs(p.move.y)*0.6+1.2*p.move.w)
                 let far=simd_length(at-eye)
                 if !all {
                     // Behind the camera, or outside of the cone it sees.
@@ -68,7 +68,8 @@ struct Diorama {
     // Props as they are drawn: which version of the model, the first of them, and how many.
     struct Cast {let set:Set,buffer:MTLBuffer,offset:Int,runs:[(step:Int,first:Int,count:Int)]}
     // Lights that glow in reflections and light everything softly.
-    struct Card {var way:V3,up=V3(0,1,0),half=SIMD2<Float>(0.5,0.5),color:V3,soft:Float=0.15}
+    // A card can be kept out of the floor, where it would be a bright patch.
+    struct Card {var way:V3,up=V3(0,1,0),half=SIMD2<Float>(0.5,0.5),color:V3,soft:Float=0.15,floor=true}
     struct Lamp {var at:V3,reach:Float=4,color:V3,size:Float=0.05}
     enum Glint:Float {case glow,disc,star}
 
@@ -82,9 +83,7 @@ struct Diorama {
     var middle=V3.zero,reach:Float=4
     var top=V3(0.10,0.13,0.20),horizon=V3(0.05,0.06,0.09),bottom=V3(0.02,0.02,0.03)
     var haze=V3(0.05,0.06,0.09),thick:Float=0,clear:Float=0,settle:Float=0
-    var floor:Float?=nil,ground=V3(0.02,0.02,0.025),groundRough:Float=0.35,mirror:Float=0.6,ripple:Float=0,edge:Float=1000
-    // 1 keeps the softboxes out of the floor, so that only models see them.
-    var discreet:Float=0
+    var floor:Float?=nil,ground=V3(0.02,0.02,0.025),groundRough:Float=0.35,mirror:Float=0.6,ripple:Float=0,edge:Float=1000,glare:Float=1
     var focus:Float=5,aperture:Float=0,bloom:Float=1,vignette:Float=0.25,grain:Float=0.4,corners:Float=0.8
     var cards=[Card](),lamps=[Lamp](),sets=[Set](),sparks=[V4](),beams=[V4]()
     // The sky at night: how many stars and how they twinkle, clouds of dust,
@@ -132,9 +131,12 @@ final class Backlot {
     private let wholeBelow:[MTLRenderPipelineState],glassBelow:[MTLRenderPipelineState],skyBelow:MTLRenderPipelineState,sparkBelow:MTLRenderPipelineState,beamBelow:MTLRenderPipelineState
     private let hull:MTLRenderPipelineState,hullBelow:MTLRenderPipelineState
     private let near:MTLDepthStencilState,look:MTLDepthStencilState,any:MTLDepthStencilState
-    private let down:MTLComputePipelineState,up:MTLComputePipelineState,occlude:MTLComputePipelineState,soften:MTLComputePipelineState,defocus:MTLComputePipelineState,develop:MTLComputePipelineState
+    private let down:MTLComputePipelineState,up:MTLComputePipelineState,occlude:MTLComputePipelineState,soften:MTLComputePipelineState,defocus:MTLComputePipelineState,develop:MTLComputePipelineState,unpack:MTLComputePipelineState
     private let bright:MTLTexture
     static let shadows=2048
+    // While this is set, pixels that are not numbers are counted in it.
+    static var faults:MTLBuffer?
+    private let fault:MTLComputePipelineState
     init() throws {
         guard let gpu=Gpu.shared else{throw Problem("Missing Metal support")}
         self.gpu=gpu
@@ -178,7 +180,7 @@ final class Backlot {
         }
         near=depth(.greater,true);look=depth(.greaterEqual,false);any=depth(.always,false)
         func kernel(_ name:String)throws->MTLComputePipelineState {try gpu.device.makeComputePipelineState(function:lib.makeFunction(name:name)!)}
-        down=try kernel("bloomDown");up=try kernel("bloomUp");occlude=try kernel("occlude");soften=try kernel("soften");defocus=try kernel("defocus");develop=try kernel("develop")
+        down=try kernel("bloomDown");up=try kernel("bloomUp");occlude=try kernel("occlude");soften=try kernel("soften");defocus=try kernel("defocus");develop=try kernel("develop");fault=try kernel("faults");unpack=try kernel("unpack")
         let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.r8Unorm,width:1,height:1,mipmapped:false)
         bright=gpu.device.makeTexture(descriptor:d)!
         bright.replace(region:MTLRegionMake2D(0,0,1,1),mipmapLevel:0,withBytes:[UInt8(255)],bytesPerRow:1)
@@ -187,13 +189,13 @@ final class Backlot {
         var out=[view,project,shade].flatMap{[$0.columns.0,$0.columns.1,$0.columns.2,$0.columns.3]}
         let cards=s.cards.prefix(8),lamps=s.lamps.sorted{simd_length_squared($0.color)*$0.reach>simd_length_squared($1.color)*$1.reach}.prefix(24)
         out+=[V4(eye,Float(n)),V4(s.beat,s.seconds,s.exposure,s.world ? 1:0),V4(s.key,s.softness),V4(s.sun,s.dark),V4(s.top,0),V4(s.horizon,0),V4(s.bottom,0),
-              V4(s.haze,s.thick),V4(s.clear,s.settle,s.floor ?? -1000,below ? 1:0),V4(s.ground,s.groundRough),V4(s.mirror,s.ripple,s.edge,s.discreet),
+              V4(s.haze,s.thick),V4(s.clear,s.settle,s.floor ?? -1000,below ? 1:0),V4(s.ground,s.groundRough),V4(s.mirror,s.ripple,s.edge,s.glare),
               V4(s.focus,s.aperture,s.bloom,s.vignette),V4(Float(cards.count),Float(lamps.count),s.grain,s.corners)]
         let rings=s.rings.sorted{$0.w>$1.w}.prefix(16)
         out+=[V4(s.stars,s.twinkle,s.dust,Float(rings.count)),V4(s.low,s.aurora),V4(s.high,s.wave),V4(s.moon.map{simd_normalize($0.way)} ?? .zero,s.moon?.size ?? 0),V4(s.moon?.color ?? .zero,s.moon?.halo ?? 0),
               V4(s.wire,0),V4(s.drift.x,s.drift.y,0,0)]
         out+=rings+[V4](repeating:.zero,count:16-rings.count)
-        for c in cards {let w=simd_normalize(c.way),side=simd_normalize(simd_cross(c.up,w)),u=simd_cross(w,side);out+=[V4(w,c.half.x),V4(u,c.half.y),V4(c.color,c.soft)]}
+        for c in cards {let w=simd_normalize(c.way),side=simd_normalize(simd_cross(c.up,w)),u=simd_cross(w,side);out+=[V4(w,c.half.x),V4(u,c.half.y),V4(c.color,c.floor ? c.soft:-c.soft)]}
         out+=[V4](repeating:.zero,count:3*(8-cards.count))
         for l in lamps {out+=[V4(l.at,l.reach),V4(l.color,l.size)]}
         return out+[V4](repeating:.zero,count:2*(24-lamps.count))
@@ -220,8 +222,8 @@ final class Backlot {
             let set=c.set
             pass.setVertexBuffer(set.model.corners,offset:0,index:0);pass.setVertexBuffer(c.buffer,offset:c.offset,index:1)
             pass.setVertexBytes(set.model.shape,length:48,index:3);pass.setVertexBuffer(set.model.materials,offset:0,index:4)
-            pass.setVertexBuffer(set.model.motion ?? set.model.corners,offset:0,index:5)
-            if set.style == .broken {pass.setVertexBuffer(set.model.faces,offset:0,index:6)}
+            pass.setVertexBuffer(set.model.motion ?? set.model.corners,offset:0,index:5);pass.setVertexBuffer(set.model.strands ?? set.model.corners,offset:0,index:8)
+            if set.style == .broken {pass.setVertexBuffer(set.model.faces,offset:0,index:6);pass.setVertexBuffer(set.model.shards,offset:0,index:7)}
         }
         func draw(_ pass:MTLRenderCommandEncoder,_ c:Diorama.Cast,_ start:Int,_ count:Int,_ first:Int,_ many:Int) {
             if c.set.style == .broken {pass.drawPrimitives(type:.triangle,vertexStart:start,vertexCount:count,instanceCount:many,baseInstance:first);return}
@@ -312,10 +314,10 @@ final class Backlot {
             shoot(pass,sets,rows(s,view*flip,project,shadow,under,m.width,below:true),below:true)
             pass.endEncoding();take.mips(m);take.done(deep,depth);mirror=m
         }}
-        let scene=take.light(n),far=take.light(n,.plain,.rg16Float),air=take.light(n)
+        let raw=take.light(n),scene=take.light(n),far=take.light(n,.plain,.rg16Float),air=take.light(n)
         take.enter("Models: camera") {
             let color=take.light(n,.samples),deep=take.light(n,.samples,.rg16Float),lit=take.light(n,.samples),depth=take.light(n,.samples,.depth32Float),d=MTLRenderPassDescriptor()
-            for (i,(t,to)) in [(color,scene),(deep,far),(lit,air)].enumerated() {
+            for (i,(t,to)) in [(color,raw),(deep,far),(lit,air)].enumerated() {
                 let a=d.colorAttachments[i]!
                 a.texture=t;a.resolveTexture=to;a.loadAction = .clear;a.storeAction = .multisampleResolve
                 a.clearColor=i==1 ? MTLClearColorMake(1000,0,0,0):MTLClearColorMake(0,0,0,0)
@@ -324,6 +326,8 @@ final class Backlot {
             let pass=take.cmd.makeRenderCommandEncoder(descriptor:d)!
             shoot(pass,sets,world,below:false);pass.endEncoding();take.done(color,deep,lit,depth)
         }
+        take.compute(unpack,[scene,raw]);take.done(raw)
+        if let count=Backlot.faults {for t in [scene,far,air] {take.compute(fault,[t]){$0.setBuffer(count,offset:0,index:1)}}}
         take.done(map)
         if let mirror {take.done(mirror)}
 

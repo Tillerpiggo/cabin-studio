@@ -505,4 +505,57 @@ def planet():
     return {"title": "Ringed Planet"}
 
 
-models = {f.__name__: f for f in (jelly, ray, lantern, fern, caps, lotus, pads, reeds, stone, bubble, planet)}
+def moon():
+    """A dark world with craters. The light behind it shows most of them at its edge."""
+    b = ball(1.0, 5, glow=1)
+    p = unit(b.points)
+    rng = np.random.default_rng(12)
+    high = 0.010 * fbm(p * 3.1, 5, 4) + 0.004 * fbm(p * 11.0, 3, 9)
+    shade = 0.5 + 0.5 * np.clip(fbm(p * 1.4, 4, 21) * 1.5, -1, 1)
+    for k in range(46):
+        d, r = unit(rng.normal(size=3)), 0.05 + 0.26 * rng.random() ** 3
+        x = np.linalg.norm(p - d, axis=1) / r
+        high += r * (0.085 * np.exp(-((x - 1) / 0.16) ** 2) - 0.13 * smooth(0.98, 0.55, x))
+        shade += 0.22 * np.exp(-((x - 1.05) / 0.25) ** 2) - 0.16 * smooth(0.95, 0.5, x)
+    b.points = p * (1 + high[:, None])
+    b.color = mix(W(0x2b2733), W(0x9c93a8), np.clip(shade, 0, 1)[:, None])
+    place("Dark Moon", b, [paint("Rock", closed=True, rough=0.92)])
+    return {"title": "Dark Moon"}
+
+
+def arc():
+    """One of the ten pieces of a ring with a radius of 1. Light runs along the groove
+    in its face."""
+    edge = [(-0.058, -0.014), (-0.050, -0.024), (-0.013, -0.024), (-0.008, -0.015), (0.008, -0.015), (0.013, -0.024), (0.050, -0.024), (0.058, -0.014)]
+    edge = np.array(edge + [(x, -y) for x, y in reversed(edge)])
+    lit = np.array([0, 0, 0, 1, 1, 0, 0, 0] * 2, float)
+    n, span = 26, TAU / 10 - 0.050
+    parts = []
+    # Every side has corners of its own, which keeps the chamfers crisp.
+    for i in range(len(edge)):
+        j = (i + 1) % len(edge)
+
+        def side(u, v, i=i, j=j):
+            r, z = mix(edge[i][0], edge[j][0], v), mix(edge[i][1], edge[j][1], v)
+            a = (u - 0.5) * span
+            return (1 + r) * np.sin(a), z, (1 + r) * np.cos(a)
+        glow = lit[i] * lit[j]
+        parts.append(sheet(side, n, 2, 0, glow=glow, color=0.55 if glow else 1.0))
+    for end in (-0.5, 0.5):
+        a = end * span
+        q = np.stack([(1 + edge[:, 0]) * math.sin(a), edge[:, 1], (1 + edge[:, 0]) * math.cos(a)], 1)
+        k = len(q) // 2
+        faces = [(i, i + 1, len(q) - 2 - i, len(q) - 1 - i) for i in range(k - 1)]
+        parts.append(Clay(q, faces, 0, along=end + 0.5))
+    # Fine marks between the groove and the rim, like on an old instrument.
+    for i in range(1, 24):
+        a, long = (i / 24 - 0.5) * span, 0.030 if i % 6 == 0 else 0.016
+        for face in (-1, 1):
+            w, z = 0.0016, face * 0.0246
+            q = [((1 + r) * math.sin(a + t / (1 + r)), z, (1 + r) * math.cos(a + t / (1 + r))) for r, t in ((0.049, -w), (0.049, w), (0.049 - long, w), (0.049 - long, -w))]
+            parts.append(Clay(q, [(0, 1, 2, 3)], 0, glow=0.55, along=i / 24, color=0.4))
+    place("Ring Piece", join(parts), [paint("Dark Metal", base=0x6f6a80, metal=0.85, rough=0.26, corners=True)])
+    return {"title": "Ring Piece"}
+
+
+models = {f.__name__: f for f in (jelly, ray, lantern, fern, caps, lotus, pads, reeds, stone, bubble, planet, moon, arc)}
