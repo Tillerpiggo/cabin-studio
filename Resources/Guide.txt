@@ -263,11 +263,13 @@ RACE A ROAD OF LIGHT    /    CARAPACE
 Choose File → Load Carapace, or File → Add Carapace Visual Track. A chrome
 beetle races down a road, and written notes come towards it: barriers it breaks,
 bends that throw sparks, hoops it flies through, ground that is missing. Each
-arrives exactly on its note. Pads you play yourself answer at once. Abyss,
-Furnace and Ice Dawn are three worlds, and Shift opens another one in the middle
-of the song. Impact sets how hard the beetle lands and leans, Glow how much
-light there is, Speed how fast the road comes, and Distance how far behind the
-beetle you fly.
+arrives exactly on its note. Pads you play yourself answer at once. A Thump
+sends a wave of panels up the road. Hold Pillars and they shoot up pair after
+pair; hold Blossom and the metal flower at the end of the road opens ring after
+ring. Abyss, Furnace and Ice Dawn are three worlds, and Shift opens another one
+in the middle of the song. Impact sets how hard the beetle lands and leans, Glow
+how much light there is, Speed how fast the road comes, and Distance how far
+behind the beetle you fly.
 
 PLAY A MACHINE OF BRASS    /    CONTRAPTION
 
