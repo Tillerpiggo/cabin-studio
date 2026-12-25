@@ -345,7 +345,9 @@ trace("main")
 if !CommandLine.arguments.contains("--screens") {
     DispatchQueue.global(qos:.userInitiated).async{_=Helix.engine}
     DispatchQueue.global(qos:.userInitiated).async{Audio.wake()}
-    DispatchQueue.global(qos:.userInitiated).async{_=Galaxy.sky}
+    // The first paint needs this. At full priority it would take the cores from
+    // AppKit, and the window would come later.
+    DispatchQueue.global(qos:.utility).async{_=Galaxy.sky}
 }
 // After a crash macOS asks whether to open the windows again. A check has nobody
 // to answer, so it does not ask then. This lasts only as long as the process.
