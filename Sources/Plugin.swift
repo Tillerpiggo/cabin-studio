@@ -46,7 +46,9 @@ class Desk:NSView,Board {
         desk.shift=shift;desk.option=option;desk.commandHeld=e.modifierFlags.contains(.command);desk.clicks=clicks
         desk.beginGesture()
         drag=zones.last{$0.rect.contains(pointer)}
+        let event=NSApp.currentEvent
         drag?.action(pointer,true);needsDisplay=true
+        if NSApp.currentEvent !== event {drag=nil;desk.endGesture()}
     }
     override func mouseDragged(with e:NSEvent) {
         // Escape in the middle of a drag ends it.

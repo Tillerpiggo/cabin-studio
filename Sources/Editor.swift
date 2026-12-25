@@ -144,6 +144,7 @@ class Editor:NSView {
     }
     func sync(){
         previewRevision &+= 1
+        checkHaul()
         var next=min(selected,p.tracks.count-1)
         if p.tracks[next].gone==true {next=p.shown.first ?? next}
         if next != selected || scene.project.tracks.indices.contains(next) && scene.project.tracks[next].midi?.id != p.tracks[next].midi?.id {
@@ -200,7 +201,7 @@ class Editor:NSView {
         guard let q=(redo ? future:history).last else{return}
         do {try audio.load(q.project)}catch{errorPanel(error);return}
         if redo {history.append(snapshot);future.removeLast()}else{future.append(snapshot);history.removeLast()}
-        drag=nil;noteDrag=nil;regionDrag=nil;marquee=nil;trackBox=nil;loopDrag=nil;cycleFrom=nil
+        drag=nil;noteDrag=nil;regionDrag=nil;marquee=nil;trackBox=nil;loopDrag=nil;cycleFrom=nil;dropGesture()
         regionKeys=[];selection=[];pick = .none;keepCurves{p=q.project};sync()
         // A step can fall between playing a note and quantizing it.
         pendingTakes=takes;settleTakes(true)
@@ -611,7 +612,8 @@ class Editor:NSView {
         beginGesture()
         drag=e.modifierFlags.contains(.control) ? loopZone(pointer):nil
         if drag==nil {drag=zones.last{$0.rect.contains(pointer)}}
-        drag?.action(pointer,true);redraw()
+        let event=NSApp.currentEvent
+        drag?.action(pointer,true);endPress(event);redraw()
     }
     override func flagsChanged(with event:NSEvent){
         if !optionChanged(event.modifierFlags.contains(.option)) {super.flagsChanged(with:event)}

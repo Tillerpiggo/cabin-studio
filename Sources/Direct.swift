@@ -203,6 +203,19 @@ extension Editor {
         guard let b=direct.before,b.history.count != history.count || b.future.count != future.count,p==b.edit.project else{return}
         history=b.history;future=b.future
     }
+    // A menu or a dialog takes the mouse-up for itself, and a button leaves
+    // nothing to follow. Such a press is over when its action comes back, or
+    // Escape would later take back what was chosen there.
+    func endPress(_ event:NSEvent?) {
+        if NSApp.currentEvent !== event {drag=nil}
+        if drag==nil && regionDrag==nil && trackBox==nil {endGesture()}
+    }
+    // An undo in the middle of a drag ends it.
+    func dropGesture() {
+        if haul != nil {dropHaul()}
+        direct.before=nil;direct.curve=nil;direct.steps=nil;direct.marker=nil;direct.alone=nil
+        showBadge()
+    }
     // Escape puts everything back as it was when the button went down.
     func cancelGesture()->Bool {
         guard let b=direct.before else{return false}

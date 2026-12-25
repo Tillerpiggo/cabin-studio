@@ -4,7 +4,7 @@ import AppKit
 // the slots of a channel strip and the library all ask the same question,
 // where would this land, so the line on screen always tells the truth.
 struct Haul {
-    var rows:[Node],effects:Bool,copy=false
+    var rows:[Node],ids:[UUID?],effects:Bool,copy=false
     // The slots or the list it was picked up from.
     weak var board:NSView?
 }
@@ -112,10 +112,20 @@ extension Editor {
             // the kind that was grabbed.
             let kind=isEffect(n),rows=isPicked(n) ? chosenRows.filter{isEffect($0)==kind}:[n]
             direct.alone=nil
-            haul=Haul(rows:rows.isEmpty ? [n]:rows,effects:kind,board:board)
+            let up=rows.isEmpty ? [n]:rows
+            haul=Haul(rows:up,ids:up.map(rowID),effects:kind,board:board)
         }
         haul?.copy=board.option
         showCard()
+    }
+    // Another edit, a paste for example, can take away what is in hand.
+    func checkHaul() {
+        guard let h=haul else{return}
+        let same=zip(h.rows,h.ids).allSatisfy{n,id in
+            if case .stack(let g)=n {return p.group(g) != nil}
+            return rowID(n)==id
+        }
+        if !same {dropHaul()}
     }
     func dropHaul() {haul=nil;drag=nil;hideCard();mixerPanel?.board.needsDisplay=true;redraw()}
     func finishHaul() {

@@ -92,6 +92,27 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     drag(head(.lane(4)),head(.lane(3),0.1));try once("above a row"){kids(light)==[.lane(4),.lane(3)]}
     drag(head(.lane(solids)),head(.lane(0),0.5));try once("on a track makes a stack of both"){e.p.groups.count==3 && e.p.parent(.lane(solids))==e.p.parent(.lane(0)) && kids(e.p.parent(.lane(0)))==[.lane(0),.lane(solids)]}
 
+    // MARK: presses that something else ends
+    // A menu runs its own event loop and never gives the mouse-up back.
+    func swallow(_ change:@escaping ()->Void) {
+        let spot=R(x:e.width-60,y:e.height-20,width:20,height:12)
+        e.zones.append(Zone(rect:spot,help:"",action:{_,first in
+            guard first else{return}
+            change()
+            let next=NSEvent.otherEvent(with:.applicationDefined,location:.zero,modifierFlags:[],timestamp:e.now,windowNumber:0,context:nil,subtype:0,data1:0,data2:0)!
+            NSApp.postEvent(next,atStart:true)
+            _=NSApp.nextEvent(matching:.applicationDefined,until:.distantPast,inMode:.default,dequeue:true)
+        },resizeAt:nil))
+        send(.leftMouseDown,P(x:spot.midX,y:spot.midY))
+    }
+    swallow{e.edit{$0.looping.toggle()}};escape()
+    try once("Escape does not take back what a menu did"){e.p.looping != start.looping}
+    grab(head(.lane(4)),head(.lane(solids),0.9));undo();try check(e.haul == nil || e.p==start,"an undo in the middle of a drag is safe");send(.leftMouseUp,e.pointer);try? e.p.validate()
+    fresh(song);e.expandTracks();paint()
+    click(head(.lane(4)));grab(head(.lane(solids)),head(.lane(0),0.1));e.change{$0.remove([.lane(3)])}
+    try check(e.haul==nil && e.display.ghost.isHidden,"a drag ends when what is in hand goes away");send(.leftMouseUp,e.pointer);try e.p.validate()
+    fresh(song);e.expandTracks();paint()
+
     // MARK: several at once
     click(head(.lane(3)));click(head(.lane(4)),.shift)
     try check(e.pickedRows.count==2+2 || e.chosenRows==[.lane(3),.lane(4)],"Shift-click picks all rows up to it")
