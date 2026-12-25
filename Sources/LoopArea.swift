@@ -82,7 +82,7 @@ extension Editor {
         loopDrag=nil
         if let area=d.area {
             if area != p.loopArea {edit{$0.loopArea=area}}
-            joinLoop()
+            joinLoop();choose(.loop)
             message("Looping "+p.rangeLabel(area.start,area.end)+" · L turns it on or off · ⌃-click it to remove")
         }else if let a=p.loopArea,a.contains(rulerBeat(origin.x,d.piano)) {clearLoopArea()}
         else {message("⌃ drag along the ruler to loop an area")}
@@ -113,6 +113,12 @@ extension Editor {
         if a.on {box(R(x:rect.minX,y:y+ruler,width:rect.width,height:base-y-ruler),violet,0,0.05)}
         for edge in [x,x+a.length*scale] where edge>=grid.minX && edge<=grid.maxX {
             box(R(x:edge-0.75,y:y,width:1.5,height:base-y),tint,0,a.on ? 0.75:0.35)
+        }
+        if !piano && pick == .loop {outline(R(x:rect.minX,y:y,width:rect.width,height:ruler),white,3,0.9,1.5)}
+        // While the music is being copied, the place it comes from stays marked.
+        if !piano,copying,let from=cycleBase {
+            let old=R(x:timelineX+(from.start-start)*scale,y:y,width:from.length*scale,height:ruler).intersection(grid)
+            if !old.isEmpty {box(old,tint,3,0.18);outline(old,tint,3,0.9)}
         }
     }
 }

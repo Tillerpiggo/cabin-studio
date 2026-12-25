@@ -275,7 +275,7 @@ extension Editor {
         let r0=stripTrack
         for i in 0..<count {
             let r=R(x:9,y:top+46+Double(i)*row,width:side-18,height:row-(row<20 ? 0:3))
-            let on=shelf==0 && (all ? p.tracks.allSatisfy{$0.isFX || $0.instrument==i}:p.tracks[r0].instrument==i)
+            let on=shelf==0 && (all ? p.tracks.allSatisfy{$0.isFX || $0.gone==true || $0.instrument==i}:p.tracks[r0].instrument==i)
             if on {box(r,violet,8,0.115);outline(r,violet,8,0.42)}
             else if hot(r) {box(r,button,8)}
             let art=R(x:17,y:r.midY-size/2,width:size,height:size),x=28+size

@@ -79,7 +79,8 @@ struct Held {
 extension Editor {
     var isPart:Bool {selected>=3}
     func selectLane(_ r:Int) {
-        guard p.tracks.indices.contains(r) else{return}
+        guard p.tracks.indices.contains(r),p.tracks[r].gone != true else{return}
+        if selected != r && !isPicked(.lane(r)) {unpick()}
         if selected != r {typing?.reset();activeRegion=nil;selection=[];pitchRows=0;compactMixer=false;scrollTravel=0}
         selected=r;typing?.needsDisplay=true
         if r>=3 {all=false}
@@ -101,10 +102,7 @@ extension Editor {
         openDock(r)
         message("⌘-click to draw · Choose Sound to change playback · ⌘K for Musical Typing · R to record")
     }
-    func removePart(){
-        guard isPart else{return}
-        removeLane(selected)
-    }
+    func removePart(){removeLane(selected)}
     func insert(_ file:Import)throws {
         guard file.end<=2048.00001, !p.score || file.end<=p.length+0.001 else{
             throw Problem("The MIDI file exceeds this timeline. The Rush score has a fixed length. Pattern projects support up to 512 bars.")
@@ -157,7 +155,7 @@ extension Editor {
         let key="m\(channel)-\(pitch)"
         if v==0 {release(key);return}
         let routes=p.tracks.indices.filter{r in
-            guard let lane=p.tracks[r].midi,r>=3 || lane.pitchedInput==true || p.tracks[r].visualFX else{return false}
+            guard let lane=p.tracks[r].midi,p.tracks[r].gone != true,r>=3 || lane.pitchedInput==true || p.tracks[r].visualFX else{return false}
             return lane.input==channel || (lane.input==0 && r==selected)
         }
         if routes.isEmpty && !isPart && p.tracks[selected].midi?.pitchedInput != true {trigger(rowFor(UInt8(pitch)),v)}

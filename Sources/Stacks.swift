@@ -154,7 +154,7 @@ extension Project {
 }
 
 extension Editor {
-    var rowCount:Int {arranging ? strips.count:p.tracks.count}
+    var rowCount:Int {arranging ? strips.count:p.shown.count}
     func rebuildStrips(){
         strips=p.rows(folded,openControls)
         nesting=p.tracks.indices.map{p.lineage(.lane($0)).count}.max() ?? 0
@@ -162,21 +162,20 @@ extension Editor {
         trackCache=nil;redraw()
     }
     func ensureRow(_ r:Int){
-        let slot=arranging ? strips.firstIndex{$0.track==r}:r
+        let slot=arranging ? strips.firstIndex{$0.track==r}:p.shown.firstIndex(of:r)
         guard let i=slot else{return}
         let count=arranging ? max(1,trackExtent):Double(laneCount)
         positionTracks(clamp(Double(trackTop)+trackFraction,max(0,Double(i+1)-count),Double(i)))
     }
     func newStack(){
         if !arranging {showTracks()}
-        let indices=Set(marked.union([selected]))
-        let nodes=strips.compactMap{row -> Node? in
-            guard let r=row.track,row.parameter==nil,!p.tracks[r].isFX,indices.contains(r) else{return nil}
-            return row.node
-        }
+        // The chosen tracks and stacks, together with the track on show.
+        var chosen=Set(chosenRows.filter{!isEffect($0)})
+        if !chosen.contains(where:{p.under([$0]).lanes.contains(selected)}) {chosen.insert(.lane(selected))}
+        let nodes=strips.compactMap{row in row.parameter==nil && !isEffect(row.node) && chosen.contains(row.node) ? row.node:nil}
         if nodes.isEmpty {message("Expand the stack and select a track first");return}
-        edit{$0.makeStack(nodes,name:"Stack \($0.groups.count+1)")}
-        marked=[];ensureRow(selected)
+        edit{$0.makeStack(nodes,name:$0.stackName)}
+        pickRows(Set([p.parent(nodes[0])].compactMap{$0}));ensureRow(selected)
         message("Drag another track onto the folder to add it · Double-click the stack name to rename")
     }
     func toggleControls(_ r:Int){
@@ -199,40 +198,13 @@ extension Editor {
         let i=trackTop+Int((point.y-laneStart)/arrangementRow+trackFraction)
         return strips.indices.contains(i) ? i:nil
     }
-    func finishDrop(_ from:Node,at point:P) {
-        defer{moving=nil;redraw()}
-        guard let index=rowAt(point) else{return}
-        var target=strips[index].node
-        if case .lane(let lane)=from,p.tracks[lane].isFX {
-            // An effect can move along its rack or onto another instrument.
-            guard let over=strips[index].track,over != lane else{return}
-            let host=p.hostIndex(over) ?? over
-            let later=(point.y-laneStart)/arrangementRow+trackFraction-Double(index-trackTop)>0.5
-            let place=p.rack(host).filter{$0 != lane}.firstIndex(of:over).map{$0+(later ? 1:0)} ?? 0
-            moveEffect(lane,to:host,at:place);return
-        }
-        if let over=strips[index].track,let host=p.hostIndex(over) {target = .lane(host)}
-        guard target != from,!p.lineage(target).map(Node.stack).contains(from) else{return}
-        let fraction=(point.y-laneStart)/arrangementRow+trackFraction-Double(index-trackTop)
-        if fraction<0.25 || fraction>0.75 {
-            let root=p.parent(target)
-            let siblings=p.children(root).filter{$0 != from}
-            guard let i=siblings.firstIndex(of:target) else{return}
-            edit{$0.place(from,in:root,at:i+(fraction>0.75 ? 1:0))}
-        }else if case .stack(let id)=target {
-            folded.remove(id);edit{$0.place(from,in:id)}
-        }else {
-            edit{$0.makeStack([target,from],name:"Stack \($0.groups.count+1)")}
-        }
-        marked=[]
-    }
     // Left edge of a header panel. Deep trees use narrower steps, so every
     // level stays visible and names keep their room.
     func nestX(_ depth:Int)->Double {16+Double(depth)*min(10,40/Double(max(1,nesting)))}
     // Stacks look like Logic's. The surface of a stack continues down the left
     // of its contents as a rail and each level is a panel inset on that rail.
     // Icons, names and buttons share one column at every depth.
-    private func headerPanel(_ i:Int,_ y:Double,_ h:Double,_ tint:Int?){
+    private func headerPanel(_ i:Int,_ y:Double,_ h:Double,_ tint:Int?,_ picked:Bool=false){
         let strip=strips[i],depth=strip.depth,right=side-8
         let first=depth==0,last=i+1>=strips.count || strips[i+1].depth==0
         let bottom=last ? y+h-4:y+h
@@ -260,32 +232,35 @@ extension Editor {
             // The next row draws its separator over the last pixel of this one.
             let edge=R(x:x+0.5,y:y+0.5,width:right-x-1,height:bottom-y-(last ? 1:2))
             ctx.addPath(slab(edge,left,(first ? 5:0,last ? 5:0),foot))
-            ctx.setStrokeColor(rgb(tint,0.5));ctx.setLineWidth(1);ctx.strokePath()
+            ctx.setStrokeColor(rgb(picked ? mix(tint,white,0.6):tint,picked ? 0.95:0.5));ctx.setLineWidth(1);ctx.strokePath()
         }
     }
     func stripHeader(_ index:Int,_ y:Double,_ h:Double){
         let strip=strips[index],n=strip.node, mid=y+(h-4)/2
         let rect=R(x:10,y:y,width:side-18,height:h-4)
         let color=strip.track.map{tones[p.tracks[$0].color]} ?? violet
-        let on=strip.track.map{$0==selected || marked.contains($0)} ?? false
+        let picked=strip.parameter==nil && isPicked(n),on=picked || strip.track==selected
         let x=nestX(strip.depth)+9,art=nestX(nesting)+21,label=art+26
-        headerPanel(index,y,h,on ? color:nil)
+        headerPanel(index,y,h,on ? color:nil,picked)
         box(R(x:rect.minX,y:y,width:4,height:rect.height),color,1.5,strip.parameter==nil ? 1:0.45)
         if let param=strip.parameter,let r=strip.track {
             symbol("point.3.connected.trianglepath.dotted",art+10,mid,12,color)
             text(p.tracks[r].parameterTitle(param)+" ×",label,mid,11,soft)
             text(String(format:"%.2f",p.tracks[r].value(pos,param)),side-18,mid,11,color,.medium,1,true)
-            tap(rect,"Edit the curve in the timeline · Shift-drag to erase"){self.selectLane(r)}
+            tap(rect,"Click to select every point · Edit the curve in the timeline · Shift-drag there to erase"){
+                self.selectLane(r)
+                if let id=self.p.tracks[r].midi?.id {let keys=Set(self.p.tracks[r].points(param).keys);self.choose(keys.isEmpty ? .none:.points(id,param,keys))}
+            }
             return
         }
-        zone(rect,"Drag to reorder or stack · Shift-click to select several · Right-click for track options"){pt,first in
-            if first {
-                if let r=strip.track {
-                    if self.shift {self.marked.insert(self.selected);self.marked.insert(r)}else{self.marked=[]}
-                    self.selectLane(r)
-                    if self.clicks==2 {self.drag=nil;if pt.x>label-4 && pt.x<self.side-98 {self.renameInline(r,R(x:label-4,y:mid-11,width:max(60,self.side-label-94),height:22))}else{self.openDock(r)}}
-                }else if let id=strip.group,self.clicks==2 {self.drag=nil;self.renameStack(id)}
-            }else if hypot(pt.x-self.origin.x,pt.y-self.origin.y)>4 {self.moving=n}
+        zone(rect,"Drag to move, ⌥ drag to copy · Shift-click or ⌘-click to select several · Delete removes it · Right-click for more"){pt,first in
+            guard first else{self.pull(n,pt,self.origin,self);return}
+            self.pressRow(n)
+            guard self.clicks==2,!self.shift,!self.commandHeld else{return}
+            self.drag=nil
+            if let r=strip.track {
+                if pt.x>label-4 && pt.x<self.side-98 {self.renameInline(r,R(x:label-4,y:mid-11,width:max(60,self.side-label-94),height:22))}else{self.openDock(r)}
+            }else if let id=strip.group {self.renameStack(id)}
         }
         let name:String, mute:Bool,solo:Bool
         if let r=strip.track {
@@ -344,15 +319,22 @@ extension Editor {
         guard !perform else{return}
         if pt.y<bottom,!tracksOnly {menuZones.last{$0.rect.contains(pt)}?.open(event);return}
         if rulerMenu(event,pt) {return}
-        guard let index=rowAt(pt) else{return}
+        guard let index=rowAt(pt) else{
+            if arranging,pt.y>=laneStart,pt.y<dockY-21 {
+                popUp([("New MIDI Track",false,{self.addPart()}),("Add Drum Tracks",false,p.drumsMissing ? {self.addDrums()}:nil)],event,self,.zero)
+            }
+            return
+        }
         let strip=strips[index], n=strip.node
+        // The menu is about the row it opens on, or about all the chosen ones.
+        if pt.x<timelineX,strip.parameter==nil,!isPicked(n) {shift=false;commandHeld=false;pressRow(n)}
         let menu=NSMenu();stackActions=[]
         func entry(_ name:String,_ action:@escaping Action) {
             let item=menu.addItem(withTitle:name,action:#selector(stackCommand(_:)),keyEquivalent:"")
             item.target=self;item.tag=stackActions.count;stackActions.append(action)
         }
         if let r=strip.track {
-            let group=regionKeys
+            let group=regionKeys,rows=rows(at:r)
             selectLane(r)
             let t=viewStart+(pt.x-timelineX)/beatScale
             if pt.x>=timelineX,strip.parameter==nil,let c=regionAt(r,t) {
@@ -380,7 +362,7 @@ extension Editor {
             if !p.tracks[r].isFX {for j in fxKinds.indices {entry("Insert \(fxKinds[j].name)"){self.addEffect(j,on:r)}}}
             entry("Rename"){self.renameInline(r)}
             entry("Rename & MIDI Input…"){self.settings()}
-            entry(p.tracks[r].isFX ? "Duplicate Effect":"Duplicate Track"){self.duplicateTrack(r)}
+            entry("Duplicate "+(rows.count>1 ? rowTitle(rows):p.tracks[r].isFX ? "Effect":"Track")){if rows.count>1 {self.duplicateRows(rows)}else{self.duplicateTrack(r)}}
             entry("Group Selected Tracks"){self.newStack()}
             menu.addItem(.separator())
             for key in parameters {
@@ -391,10 +373,13 @@ extension Editor {
                     self.edit{q in if key=="Height" {q.tracks[r].envelope=[:]}else{q.tracks[r].curves?[key]=nil}}
                 }
             }
-            if r>=3 {entry(p.tracks[r].isFX ? "Remove Effect":"Delete MIDI Track"){self.removePart()}}
+            entry("Delete "+(rows.count>1 ? rowTitle(rows):p.tracks[r].isFX ? "Effect":"Track")){self.deleteRows(rows)}
         }else if let id=strip.group {
+            let rows=isPicked(n) && chosenRows.count>1 ? chosenRows:[n]
             entry("Rename Stack…"){self.renameStack(id)}
+            entry("Duplicate "+(rows.count>1 ? rowTitle(rows):"Stack")){self.duplicateRows(rows)}
             entry("Ungroup Stack"){self.edit{$0.dissolve(id)}}
+            entry("Delete "+(rows.count>1 ? rowTitle(rows):"Stack and Its Tracks")){self.deleteRows(rows)}
         }
         if let id=p.parent(n),strip.track.map({!p.tracks[$0].isFX}) ?? true {
             entry("Move Out of Stack"){self.edit{q in let outer=q.group(id)?.parent;q.place(n,in:outer)}}

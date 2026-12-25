@@ -99,9 +99,9 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         add(edit,"Cut","x"){if !typed(#selector(NSText.cut(_:))) {e.cutItems()}}
         add(edit,"Copy","c"){if !typed(#selector(NSText.copy(_:))) {e.copyItems()}}
         add(edit,"Paste at Playhead","v"){if !typed(#selector(NSText.paste(_:))) {e.pasteItems()}}
-        add(edit,"Duplicate","d"){e.duplicateItems()}
+        add(edit,"Duplicate","d"){e.duplicatePicked()}
         add(edit,"Select All MIDI Notes","a"){if !typed(#selector(NSText.selectAll(_:))) {e.selectAllNotes()}}
-        add(edit,"Delete Selected Notes or Regions"){e.deleteNotes()}
+        add(edit,"Delete"){e.deletePicked()}
         add(edit,"Quantize to Grid On / Off","u"){e.quantize()}
         add(edit,"Quantize Settings…"){e.showQuantize()}
         add(edit,"Split Region at Playhead","K"){e.splitAtHead()}
@@ -117,10 +117,11 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         add(edit,"Clear Selected Lane in Bar"){e.clearBar()}
         let lanes=group("Track")
         add(lanes,"New MIDI Track","t"){e.addPart()}
+        add(lanes,"Add Drum Tracks"){e.addDrums()}
         add(lanes,"Duplicate Track"){e.duplicateTrack(e.selected)}
         add(lanes,"Rename Track"){e.renameInline(e.selected)}
         add(lanes,"MIDI Input…"){e.settings()}
-        add(lanes,"Delete Track"){e.removePart()}
+        add(lanes,"Delete Track"){e.removeLane(e.selected)}
         add(lanes,"Group Selected Tracks","g"){e.newStack()}
         lanes.addItem(.separator())
         for (i,k) in fxKinds.enumerated() {add(lanes,"Insert "+k.name){e.addEffect(i,on:e.selected)}}
@@ -164,7 +165,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
     @objc func execute(_ item:NSMenuItem){commands[item.tag]()}
     // The projects screen covers the editor, so commands that edit wait for it to close.
     func validateMenuItem(_ item:NSMenuItem)->Bool {
-        guard editor.home != nil else{return true}
+        guard editor.home != nil else{return item.title != "Add Drum Tracks" || editor.p.drumsMissing}
         switch item.menu?.title {
         case "Cabin Studio","Help":return true
         case "File":return ["New Project","Open…"].contains(item.title) || item.title.hasPrefix("Load ")

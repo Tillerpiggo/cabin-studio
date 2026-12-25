@@ -6,7 +6,7 @@ final class MixerPanel:NSPanel {
     override var canBecomeMain:Bool {false}
     let board:MixerView
     init(_ e:Editor) {
-        let count=Double(e.p.tracks.filter{!$0.isFX}.count+1)
+        let count=Double(e.p.shown.filter{!e.p.tracks[$0].isFX}.count+1)
         board=MixerView(e,NSSize(width:clamp(count*MixerView.strip+14,420,1180),height:430))
         super.init(contentRect:board.bounds,styleMask:[.titled,.closable,.resizable,.nonactivatingPanel],backing:.buffered,defer:false)
         title="Mixer";isReleasedWhenClosed=false;isFloatingPanel=true;hidesOnDeactivate=true;becomesKeyOnlyIfNeeded=true
@@ -51,7 +51,8 @@ final class MixerView:Desk {
             let tr=e.p.tracks[r],c=tones[tr.color],left=x+7,w=n-18
             let area=R(x:x+1,y:6,width:n-4,height:h-28)
             box(area,e.stripTrack==r ? 0x282b36:0x1e2027,7);if e.stripTrack==r {outline(area,c,7,0.5)}
-            press(area,"Select "+tr.name){e.selectLane(r)}
+            if e.isPicked(.lane(r)) {outline(area,white,7,0.55)}
+            press(area,"Select "+tr.name+" · Shift-click or ⌘-click for several · Delete removes it"){e.pressRow(.lane(r))}
             menuZones.append((area,{e.trackMenu(r,$0,self,.zero)}))
             slot(r,R(x:left,y:14,width:w,height:23),e.selected==r)
             let inserts=e.p.rack(r)
@@ -93,6 +94,7 @@ final class MixerView:Desk {
             fader(.master(j),r,nil,masterHints[j],violet,j==3)
             text(masterNames[j],r.midX,y+foot-26,10,soft,.semibold,0.5)
         }
-        text(hint.isEmpty ? "Click a slot to open it · Drag an effect to reorder it or move it to another track":hint,12,h-10,10.5,dim,.medium,0,false,bounds.width-24)
+        drawSlotLanding()
+        text(hint.isEmpty ? "Click a slot to open it · Drag an effect to reorder it or move it to another track · ⌥ drag to copy it":hint,12,h-10,10.5,dim,.medium,0,false,bounds.width-24)
     }
 }

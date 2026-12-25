@@ -3,8 +3,9 @@ import AppKit
 extension Editor {
     var laneCount:Int {
         if arranging {return min(rowCount,max(1,Int(floor(trackExtent+0.00001))))}
-        if p.tracks.count==3 {return 3}
-        return min(p.tracks.count,max(3,Int((height-bottom-129)/32)))
+        let count=p.shown.count
+        if count<=3 {return count}
+        return min(count,max(3,Int((height-bottom-129)/32)))
     }
     var pitchCount:Int {clamp(Int((height-bottom-129)/12),8,18)}
     func rollBounds()->R {
@@ -58,9 +59,9 @@ extension Editor {
     func laneHeader(_ start:Double){
         let y=start-13
         title("Tracks",16,y)
-        if p.tracks.count>laneCount {
+        if rowCount>laneCount {
             icon("chevron.up",side-50,y,"Scroll to earlier tracks",dim,nil,22){self.trackTop=max(0,self.trackTop-1)}
-            icon("chevron.down",side-23,y,"Scroll to later tracks",dim,nil,22){self.trackTop=min(self.p.tracks.count-self.laneCount,self.trackTop+1)}
+            icon("chevron.down",side-23,y,"Scroll to later tracks",dim,nil,22){self.trackTop=min(self.rowCount-self.laneCount,self.trackTop+1)}
         }
     }
     func lane(_ r:Int,_ top:Double,_ row:Double) {

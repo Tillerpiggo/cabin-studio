@@ -42,12 +42,26 @@ class Desk:NSView,Board {
     }
     override func mouseDown(with e:NSEvent) {
         read(e);clicks=e.clickCount
+        // Picking and dragging are the editor's, so it needs the same keys.
+        desk.shift=shift;desk.option=option;desk.commandHeld=e.modifierFlags.contains(.command);desk.clicks=clicks
+        desk.beginGesture()
         drag=zones.last{$0.rect.contains(pointer)}
         drag?.action(pointer,true);needsDisplay=true
     }
-    override func mouseDragged(with e:NSEvent) {read(e);drag?.action(pointer,false);needsDisplay=true}
+    override func mouseDragged(with e:NSEvent) {
+        // Escape in the middle of a drag ends it.
+        if desk.direct.before==nil {drag=nil}
+        read(e);desk.option=option;drag?.action(pointer,false);desk.showBadge();needsDisplay=true
+    }
     override func mouseUp(with e:NSEvent) {
-        read(e);drag=nil;desk.release("plugin");finishSlot(pointer);needsDisplay=true
+        read(e);drag=nil;desk.release("plugin")
+        if desk.haul != nil {desk.finishHaul()}else{finishSlot(pointer)}
+        desk.endGesture();needsDisplay=true
+    }
+    override func flagsChanged(with e:NSEvent) {
+        option=e.modifierFlags.contains(.option)
+        if desk.haul != nil,drag != nil {desk.option=option;drag?.action(pointer,false);desk.showBadge();needsDisplay=true}
+        else{super.flagsChanged(with:e)}
     }
     override func rightMouseDown(with e:NSEvent) {
         read(e)

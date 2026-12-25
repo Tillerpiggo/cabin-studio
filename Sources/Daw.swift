@@ -37,16 +37,17 @@ extension Editor {
     func cycleZone(_ r:R) {
         let step=beatScale>18 ? 1.0:4
         func beat(_ pt:P)->Double {viewStart+(pt.x-timelineX)/beatScale}
-        zone(r,"Drag to loop an area · Click it to turn it on or off · Right-click for markers"){pt,first in
+        zone(r,"Drag to loop an area · Drag the area to move it, ⌥ drag to copy its music · Click it to turn it on or off"){pt,first in
             let b=beat(pt)
             if first {
-                self.checkpoint()
+                self.direct.stepped=false
                 self.cycleMoved=false;self.cycleFrom=b;self.cycleBase=nil
                 if let a=self.p.loopArea {
                     let edge=6/self.beatScale
                     if abs(b-a.start)<edge {self.cycleFrom=a.end}
                     else if abs(b-a.end)<edge {self.cycleFrom=a.start}
                     else if a.contains(b) {self.cycleBase=a}
+                    if self.cycleBase != nil || self.cycleFrom != b {self.choose(.loop)}
                 }
                 return
             }
@@ -54,23 +55,27 @@ extension Editor {
             self.cycleMoved=true
             var area:LoopArea
             if let base=self.cycleBase {
-                let d=clamp(((b-from)/step).rounded()*step,-base.start,self.p.length-base.end)
-                area=LoopArea(start:base.start+d,end:base.end+d)
+                let d=clamp(((b-from)/step).rounded()*step,-base.start,(self.option ? self.editLimit:self.p.length)-base.end)
+                area=LoopArea(start:base.start+d,end:base.end+d,on:base.on)
             }else{
                 let a=clamp((from/step).rounded()*step,0,self.p.length),z=clamp((b/step).rounded()*step,0,self.p.length)
                 area=LoopArea(start:min(a,z),end:max(a,z))
             }
             guard area.length>=0.25 else{return}
-            self.p.loopArea=area
-            self.message("Loop · "+self.p.rangeLabel(area.start,area.end))
+            self.stepOnce();self.p.loopArea=area
+            self.message((self.copying ? "Copy to ":"Loop · ")+self.p.rangeLabel(area.start,area.end))
         }
     }
     func finishCycle() {
         guard cycleFrom != nil else{return}
-        let inside=cycleBase != nil
+        let base=cycleBase
         cycleFrom=nil;cycleBase=nil
-        if cycleMoved {sync();joinLoop();return}
-        if inside {toggleLoop();message(p.loops ? "Loop on":"Loop off")}
+        if cycleMoved {
+            if let base,option,let to=p.loopArea?.start,to != base.start {p.loopArea=base;repeatSection(base,at:to)}
+            else{sync();choose(.loop);joinLoop()}
+            return
+        }
+        if base != nil {toggleLoop();message(p.loops ? "Loop on":"Loop off")}
         else {seek(viewStart+(origin.x-timelineX)/beatScale)}
     }
     func barLabel(_ beat:Double)->String {
@@ -85,18 +90,11 @@ extension Editor {
             let r=markerRect(m)
             guard r.minX>=grid.minX-1,r.minX<grid.maxX-8 else{continue}
             box(R(x:r.minX,y:r.minY,width:1.5,height:max(0,dockY-21-r.minY)),violet,0,0.38)
-            let tag=r.intersection(grid)
-            box(tag,hot(tag) ? white:violet,3);text(m.name,r.minX+6,r.midY,10,ground,.bold,0,false,tag.width-9)
-            zone(tag,"Marker · Click to go there · Drag to move · Double-click to rename"){pt,first in
-                if first {
-                    if self.clicks==2 {self.drag=nil;self.renameMarker(m);return}
-                    self.seek(m.beat);self.markerDrag=m;self.checkpoint();return
-                }
-                guard let old=self.markerDrag,let i=self.p.markers?.firstIndex(of:old) else{return}
-                let step=self.beatScale>18 ? 1.0:4
-                let b=clamp(((self.viewStart+(pt.x-self.timelineX)/self.beatScale)/step).rounded()*step,0,self.p.length-step)
-                if b==old.beat {return}
-                self.p.markers?[i].beat=b;self.markerDrag=self.p.markers?[i];self.sync()
+            let tag=r.intersection(grid),on=pick == .marker(m)
+            if on {box(tag.insetBy(dx:-2,dy:-2),white,4.5)}
+            box(tag,!on && hot(tag) ? white:violet,3);text(m.name,r.minX+6,r.midY,10,ground,.bold,0,false,tag.width-9)
+            zone(tag,"Marker · Click to go there · Drag to move, ⌥ drag to copy · Double-click to rename · Delete removes it"){pt,first in
+                if first {self.pressMarker(m,pt)}else{self.dragMarker(pt)}
             }
         }
     }
@@ -124,13 +122,14 @@ extension Editor {
         guard arranging,pt.x>=timelineX,pt.y>=bottom+44,pt.y<laneStart else{return false}
         let beat=viewStart+(pt.x-timelineX)/beatScale
         if let m=p.markers?.last(where:{markerRect($0).contains(pt)}) {
-            popUp([("Rename Marker…",false,{self.renameMarker(m)}),("Delete Marker",false,{self.edit{q in q.markers?.removeAll{$0==m};if q.markers?.isEmpty==true {q.markers=nil}}})],event,self,.zero)
+            popUp([("Rename Marker…",false,{self.renameMarker(m)}),("Duplicate Marker",false,{self.repeatMarker(m)}),("Delete Marker",false,{self.choose(.marker(m));self.deletePicked()})],event,self,.zero)
             return true
         }
         var list:[(String,Bool,Action?)]=[("Add Marker Here",false,beat<p.length ? {self.addMarker(beat)}:nil),
                                           ("Loop Selected Regions",false,regionKeys.isEmpty ? nil:{self.cycleSelection()})]
         if let a=p.loopArea {
             list.append((a.on ? "Turn Loop Off":"Turn Loop On",false,{self.toggleLoop()}))
+            list.append(("Copy Its Music After It",false,{self.choose(.loop);self.duplicatePicked()}))
             list.append(("Remove Loop Area",false,{self.clearLoopArea()}))
         }
         popUp(list,event,self,.zero)
@@ -210,7 +209,7 @@ extension Editor {
     }
     // A repeat of the selection, straight after itself.
     func duplicateItems() {
-        guard let items=grab() else{message("Select notes or regions to duplicate · Duplicate Bar is in the Edit menu");return}
+        guard let items=grab() else{message("Click a note, region, track, effect or marker first, then duplicate it");return}
         switch items {
         case .notes(let n):
             let a=n[0].start,b=n.map(\.end).max()!,step=snap
@@ -233,7 +232,7 @@ extension Editor {
                 if !q.score {q.bars=max(q.bars,min(512,Int(ceil((end-0.0001)/4))))}
                 q.tracks[lane].midi?.notes+=fresh
             }
-            if !docked {openDock(lane)}
+            if !docked && (arranging || lane>=3) {openDock(lane)}
             noteFocus=true;regionKeys=[];selection=Set(fresh.map(\.id))
             message("Pasted \(fresh.count) note\(fresh.count==1 ? "":"s") at \(barLabel(beat))")
         case .regions(let list):
@@ -279,7 +278,10 @@ extension Editor {
         if notes.isEmpty || !docked {
             if vertical {
                 let order=laneOrder
-                if let i=order.firstIndex(of:selected),order.indices.contains(i+(up ? -1:1)) {selectLane(order[i+(up ? -1:1)])}
+                if let i=order.firstIndex(of:selected),order.indices.contains(i+(up ? -1:1)) {
+                    let r=order[i+(up ? -1:1)]
+                    selectLane(r);pickLane(r)
+                }
             }else{seek(pos+(up ? 1:-1)*(mods.contains(.shift) ? 4:snap))}
             return true
         }

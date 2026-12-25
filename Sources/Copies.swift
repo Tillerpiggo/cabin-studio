@@ -88,6 +88,11 @@ extension Project {
         while groups.contains(where:{$0.name=="\(base) \(i)"}) {i+=1}
         return "\(base) \(i)"
     }
+    var stackName:String {
+        var i=groups.count+1
+        while groups.contains(where:{$0.name=="Stack \(i)"}) {i+=1}
+        return "Stack \(i)"
+    }
     // Gives rows their order inside a folder.
     private mutating func seat(_ rows:[Node],_ folder:UUID?) {
         for (j,n) in rows.enumerated() {

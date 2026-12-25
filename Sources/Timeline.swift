@@ -77,8 +77,8 @@ extension Editor {
                     box(R(x:x+Double(i*2),y:15-dy,width:1,height:dy*2),violet)
                 }
             }else{
-                for (r,tr) in p.tracks.enumerated() {
-                    let dy=24/Double(p.tracks.count)
+                for (r,tr) in p.shown.map({p.tracks[$0]}).enumerated() {
+                    let dy=24/Double(p.shown.count)
                     let alpha=p.enabled(r) ? 0.7:0.2
                     func mark(_ t:Double,_ d:Double) {
                         box(R(x:x+t*w/p.length,y:0+3+Double(r)*dy,width:max(1,min(d,p.length-t)*w/p.length),height:max(1,dy*0.7)),tones[tr.color],1,alpha)
@@ -107,16 +107,17 @@ extension Editor {
         }
         let base=bar*16
         zone(R(x:x+gutter,y:start-23,width:w-gutter,height:23),"Scrub this bar"){pt,_ in self.seek(Double(base)/4+clamp((pt.x-x-gutter)/(w-gutter),0,0.9999)*4)}
-        for r in trackTop..<(trackTop+laneCount) {
-            let tr=p.tracks[r],c=tones[tr.color],top=start+Double(r-trackTop)*row
+        for (slot,r) in p.shown.dropFirst(trackTop).prefix(laneCount).enumerated() {
+            let tr=p.tracks[r],c=tones[tr.color],top=start+Double(slot)*row
             lane(r,top,row)
             if automate || pianoMode {continue}
             let grid=R(x:x,y:top,width:w,height:row-4)
             if r>=3 {preview(r,grid);continue}
-            var steps=[Int:Double]()
+            var steps=[Int:Double](),chosen=Set<Int>()
             for n in scene.project.tracks[r].midi?.notes ?? [] {
                 let k=Int(n.start*4)
                 steps[k]=max(steps[k] ?? 0,n.velocity)
+                if r==selected && selection.contains(n.id) {chosen.insert(k)}
             }
             for i in 0..<16 {
                 let rect=R(x:x+Double(i)*step+(i%4==0 ? 2:0),y:top,width:step-(i%4==0 ? 6:4),height:row-4)
@@ -128,24 +129,35 @@ extension Editor {
                     box(R(x:rect.minX+6,y:rect.maxY-7,width:(rect.width-12)*v,height:2),ground,1,0.47)
                 }
                 let hover=hot(rect)
-                if hover || current && playing{outline(rect,white,5,0.82,1.5)}
+                if chosen.contains(base+i) {outline(rect,white,5,1,2)}
+                else if hover || current && playing{outline(rect,white,5,0.82,1.5)}
             }
-            zone(grid,"Click or drag to paint steps  ·  Shift-drag vertically to set velocity"){pt,first in
+            zone(grid,"Click or drag to paint steps  ·  Drag a hit to move it, ⌥ drag to copy  ·  Delete removes it  ·  Shift-drag vertically to set velocity"){pt,first in
                 let i=base+clamp(Int(((self.shift ? self.origin.x:pt.x)-x)/step),0,15)
                 guard Double(i)<self.p.length*4 else{return}
-                if first {self.selectLane(r);self.checkpoint();self.lastCell = -1;self.drawing=steps[i]==nil}
+                if first {
+                    self.direct.steps=nil
+                    if !self.shift && self.pressHit(r,i) {return}
+                    self.selectLane(r);self.direct.stepped=false;self.lastCell = -1
+                }else if self.direct.steps != nil {self.dragHit(r,i);return}
+                self.stepOnce()
                 if self.shift {
                     self.p.tracks[r].paintStep(r,i,clamp((grid.maxY-pt.y)/grid.height,0.08,1),adjust:true)
                 } else {
                     if self.lastCell==i{return}
                     let k=self.lastCell<0 ? i:self.lastCell
-                    for j in min(k,i)...max(k,i){self.p.tracks[r].paintStep(r,j,self.drawing ? 0.9:nil)}
+                    for j in min(k,i)...max(k,i){self.p.tracks[r].paintStep(r,j,0.9)}
                     self.lastCell=i
-                    if first && self.drawing && !self.playing && self.p.enabled(r) {
+                    if first && !self.playing && self.p.enabled(r) {
                         self.listen(tr.hitNote(r,Double(i)/4,Hit()))
                     }
                 }
                 self.sync()
+                // What was just painted is what Delete takes away.
+                if !self.shift {
+                    self.noteFocus=true;self.regionKeys=[]
+                    self.selection=(first ? []:self.selection).union(self.hits(r,i))
+                }
             }
         }
         if automate {envelope(rollBounds(),base,step)}else if pianoMode{piano(rollBounds())}
@@ -168,13 +180,12 @@ extension Editor {
             if tr.envelope[i+base] != nil {box(R(x:x-4,y:y-4,width:8,height:8),c,4)}
         }
         ink(c).setStroke();path.lineWidth=2;path.stroke()
+        let plot=Plot(x:a.minX-Double(base)*step,step:step,top:a.minY,height:a.height)
+        drawPoints(r,"Height",plot,a)
         text("2×",a.minX+6,a.minY+11,10,dim)
         text("0×",a.minX+6,a.maxY-11,10,dim)
-        zone(a,"Click or drag to draw height keyframes  ·  Shift to erase"){pt,first in
-            if first {self.checkpoint()}
-            let i=base+clamp(Int(round((pt.x-a.minX)/step)),0,15)
-            self.p.tracks[r].envelope[i]=self.shift ? nil:clamp(2*(a.maxY-pt.y)/a.height,0,2)
-            self.sync()
+        zone(a,"Click or drag to draw height keyframes  ·  Drag a point to move it, ⌥ drag to copy  ·  Shift to erase"){pt,first in
+            self.bend(r,"Height",plot,base...(base+15),pt,first)
         }
     }
     func presets(){
