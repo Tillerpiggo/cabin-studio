@@ -23,8 +23,8 @@ struct Staging {
     let set:(Cue)->Diorama?
     let demo:()->Project
 }
-let exhibitID=19,gladeID=20
-let stagings:[Staging]=[.exhibit,.glade]
+let exhibitID=19,gladeID=20,carapaceID=21,contraptionID=22,heliographID=23
+let stagings:[Staging]=[.exhibit,.glade,.carapace,.contraption,.heliograph]
 extension Staging {
     static func of(_ id:Int)->Staging? {id>=exhibitID && id<exhibitID+stagings.count ? stagings[id-exhibitID]:nil}
 }
@@ -110,8 +110,18 @@ struct Cue {
     // beats. A loop holds whole rounds, so that its ends meet.
     func turn(_ beats:Double,_ phase:Double=0)->Float {
         guard let lap else{return Float((clock*pace/beats+phase).truncatingRemainder(dividingBy:1)*tau)}
-        let rounds=lap*pace/beats,whole=rounds<0.25 ? 0:max(1,rounds.rounded())
+        let rounds=lap*pace/beats,whole=rounds<0.4 ? 0:max(1,rounds.rounded())
         return Float((clock/lap*whole+phase).truncatingRemainder(dividingBy:1)*tau)
+    }
+    // A walk in a circle, for water and wind. It always goes at the same pace:
+    // in a short loop the circle is smaller.
+    func stroll(_ beats:Double,_ size:Float)->SIMD2<Float> {
+        if let lap,lap*pace<beats*0.75 {
+            let a=Float((clock/lap).truncatingRemainder(dividingBy:1)*tau)
+            return SIMD2(sin(a),cos(a))*size*Float(lap*pace/beats)
+        }
+        let a=turn(beats)
+        return SIMD2(sin(a),cos(a))*size
     }
     func of(_ pad:Int)->[Played] {strikes.filter{$0.pad==pad && $0.age>=0}}
     // How much a pad is on: there at once, or after `rise` beats, and leaving

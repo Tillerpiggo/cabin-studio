@@ -51,3 +51,14 @@ func lookAtModels()throws {
     }
     try contact(images,min(images.count,Int(option("columns") ?? Double(views))),out)
 }
+
+// `--model-finish FILE.prop…`: works out what every model needs once, so that
+// the studio does not have to, and says how light its lighter versions are.
+func finishModels()throws {
+    for f in CommandLine.arguments.filter({$0.hasSuffix(".prop")}) {
+        let url=URL(fileURLWithPath:f),start=Date(),file=try Model.finished(ModelFile(Data(contentsOf:url)))
+        try file.data().write(to:url)
+        print(file.head.name,"faces",([file.head.parts]+(file.head.steps ?? []).map(\.parts)).map{String($0.reduce(0){$0+$1.count}/3)}.joined(separator:" "),
+              "off by",(file.head.steps ?? []).map{String(format:"%.4f",$0.error/file.head.extent.max()!)}.joined(separator:" "),String(format:"%.2f s",-start.timeIntervalSinceNow))
+    }
+}

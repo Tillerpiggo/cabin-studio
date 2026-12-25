@@ -13,6 +13,8 @@ typedef struct {double t; float gain; int lane;} Gate;
 void setBass(void *p,const BassNote *notes,int count);
 void keyBass(void *p,unsigned long long token,float frequency,float level,float duration,int patch);
 void bassSpectrum(const float *pcm,int frames,double rate,float *out,int ticks);
+// Lighter versions of a model. Lighten.cpp says what the numbers mean.
+void lighten(const float *at,int poses,const float *paint,int corners,const unsigned *faces,int count,const int *goals,int versions,unsigned *out,float *errors);
 double detectTempo(const float *pcm,int frames,double rate,double *strength);
 void *newMixer(void);
 void freeMixer(void *p);

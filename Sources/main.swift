@@ -238,6 +238,12 @@ if CommandLine.arguments.contains("--model-look"){
 if CommandLine.arguments.contains("--shot"){
     do{try shoot();exit(0)}catch{print(error.localizedDescription);exit(1)}
 }
+if CommandLine.arguments.contains("--model-finish"){
+    do{try finishModels();exit(0)}catch{print(error.localizedDescription);exit(1)}
+}
+if CommandLine.arguments.contains("--staged-check"){
+    do{try checkStaged();exit(0)}catch{print(error.localizedDescription);exit(1)}
+}
 if CommandLine.arguments.contains("--steady"){
     do{try checkSteady();exit(0)}catch{print(error.localizedDescription);exit(1)}
 }

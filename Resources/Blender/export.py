@@ -484,10 +484,10 @@ def main():
     at = packed(position)[corner_point]
     way = np.round(fold(normal.astype(np.float64)) * 32767).astype("<i2")
     paint = np.round(printed(color) * 255).astype(np.uint8)
-    marks = np.round(np.clip(extra, 0, 1) * 255).astype(np.uint8)
+    traits = np.round(np.clip(extra, 0, 1) * 255).astype(np.uint8)
     soft = np.round(uv * 2048).astype(np.int32)
     # Corners that say the same thing become one.
-    rows = np.concatenate([at.astype(np.int32), (way // 64).astype(np.int32), paint.astype(np.int32), marks.astype(np.int32), soft, corner_kind[:, None]], 1)
+    rows = np.concatenate([at.astype(np.int32), (way // 64).astype(np.int32), paint.astype(np.int32), traits.astype(np.int32), soft, corner_kind[:, None]], 1)
     if poses:
         rows = np.concatenate([rows, corner_point[:, None].astype(np.int32)], 1)
     rows = np.ascontiguousarray(rows).view([("", rows.dtype)] * rows.shape[1]).ravel()
@@ -512,8 +512,8 @@ def main():
     corners["at"][:, :3] = at[chosen]
     corners["normal"] = way[chosen]
     corners["color"][:, :3] = paint[chosen]
-    corners["color"][:, 3] = marks[chosen][:, 3]
-    corners["extra"][:, :3] = marks[chosen][:, :3]
+    corners["color"][:, 3] = traits[chosen][:, 3]
+    corners["extra"][:, :3] = traits[chosen][:, :3]
     corners["extra"][:, 3] = np.clip(corner_kind[chosen], 0, 255)
     corners["uv"] = uv[chosen]
     motion = b""

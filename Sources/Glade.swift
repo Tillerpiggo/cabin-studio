@@ -21,7 +21,7 @@ private struct Mood {
 }
 private let moods=[
     Mood(lantern:light(0xff86cf),fern:light(0x6dffc4),cap:light(0xb45cff),lotus:light(0xffa8dc),reed:light(0xffb35a),jelly:light(0x74bcff),manta:light(0x48b0ff),fly:light(0xffe07a),low:light(0x27f5a4),high:light(0x8a4dff),
-         top:light(0x0d1038),horizon:light(0x2b1c58),bottom:light(0x05060f),haze:light(0x241a52),moon:light(0xcdb8ff),key:light(0x9d9bff,1.0)),
+         top:light(0x080a26),horizon:light(0x3a2468),bottom:light(0x030409),haze:light(0x33205f),moon:light(0xcdb8ff),key:light(0x9d9bff,1.0)),
     Mood(lantern:light(0xffa24e),fern:light(0xffd36b),cap:light(0xff4f58),lotus:light(0xffb07c),reed:light(0xff7b3d),jelly:light(0xff9a72),manta:light(0xff6a4a),fly:light(0xffd27a),low:light(0xff8a3c),high:light(0xd13a78),
          top:light(0x1b0d2c),horizon:light(0x7a2a2c),bottom:light(0x0a0508),haze:light(0x5a2030),moon:light(0xffc9a0),key:light(0xff9a6a,1.0)),
     Mood(lantern:light(0x7dffd8),fern:light(0xa4ff8c),cap:light(0x35d6c4),lotus:light(0xc8fff0),reed:light(0x62ffb0),jelly:light(0x6af0ff),manta:light(0x35c8ff),fly:light(0xd8ffb0),low:light(0x2affc0),high:light(0x2a7bff),
@@ -41,25 +41,27 @@ extension Diorama {
         s.eye=V3(0.42*sin(c.turn(64)),0.66+0.10*sin(c.turn(48,0.2)),5.0*far-0.06*kick)
         s.aim=V3(0.05*sin(c.turn(64)),0.30+0.78*far,0);s.angle=41
         s.lean=0.010*sin(c.turn(40,0.1))
-        s.focus=simd_length(s.eye-V3(0,0.4,-0.1));s.aperture=0.030
+        s.focus=simd_length(s.eye-V3(0,0.4,-0.1));s.aperture=0.012
         s.beat=Float(c.beat);s.seconds=Float(c.beat*60/c.tempo)
         // Light from the planet, behind and to the right.
         let dawn=c.hold(9,rise:0.12,fall:2)
         s.key=simd_normalize(V3(0.55,0.62,-0.52));s.sun=m.key*(1.1+2.6*dawn);s.softness=0.09;s.middle=V3(0,0.4,0);s.reach=4.2
         s.top=m.top;s.horizon=m.horizon;s.bottom=m.bottom;s.haze=m.haze*(1+0.6*dawn);s.thick=c.look==2 ? 0.075:0.038;s.clear=3.4;s.settle=0.42
-        s.cards=[Card(way:V3(0.75,0.7,-0.6),half:SIMD2(0.8,0.6),color:m.key*(0.7+1.2*dawn),soft:0.4),Card(way:V3(-0.9,0.35,0.35),half:SIMD2(0.5,0.7),color:m.high*0.32,soft:0.4)]
+        s.cards=[Card(way:V3(0.75,0.7,-0.6),half:SIMD2(0.8,0.6),color:m.key*(0.55+1.1*dawn),soft:1.1),Card(way:V3(-0.9,0.35,0.35),half:SIMD2(0.5,0.7),color:m.high*0.32,soft:0.4)]
         s.floor=0;s.ground=m.bottom*0.35;s.groundRough=0.10;s.mirror=0.82;s.ripple=0.20;s.edge=60
-        let round=c.turn(48);s.drift=SIMD2(sin(round),cos(round))*1.6
+        s.drift=c.stroll(48,1.6)
         s.stars=c.look==2 ? 0:1.0;s.twinkle=c.turn(16);s.dust=c.look==1 ? 0.6:0.9
-        s.low=m.low;s.high=m.high;s.wave=c.turn(32);s.aurora=(c.look==2 ? 0:0.10)+1.25*c.hold(10,rise:0.10,fall:3)*shine
+        s.low=m.low;s.high=m.high;s.wave=c.turn(32);s.aurora=(c.look==2 ? 0:0.025)+1.25*c.hold(10,rise:0.10,fall:3)*shine
         s.bloom=1.15;s.vignette=0.30;s.grain=0.25;s.exposure=1.05
 
         // The planet and its ring, far away.
         if c.look != 2 {
-            var p=Prop(at:V3(4.0,5.7,-13.5),size:1.42,turn:spin(c.turn(128),V3(0.1,1,0.2)))
-            p.tint=V4(blend(V3(1,1,1),m.moon,0.5)*1.3,1);p.glow=V4(m.moon*(0.05+0.9*dawn),1)
+            // It turns under its ring, which stays tilted towards us.
+            let axis=simd_normalize(V3(0.27,0.872,0.408)),tilt=simd_quatf(from:axis,to:simd_normalize(V3(0.44,0.70,0.56)))
+            var p=Prop(at:V3(4.0,5.7,-13.5),size:1.42,turn:tilt*spin(c.turn(128),axis))
+            p.tint=V4(blend(V3(1,1,1),m.moon,0.5)*1.3,1)
             s.sets=[];s.add("planet",[p],shadow:false)
-            s.moon=Moon(way:V3(4.0,5.2,-18.5),size:0.0001,color:m.moon,halo:0)
+            s.lamps.append(Lamp(at:V3(1.0,8.2,-10.5),reach:9,color:m.moon*(16+34*dawn),size:0.6))
             s.spark(V3(4.0,5.7,-14.5),2.1,m.moon*(0.05+0.55*dawn))
         }else{
             // Shafts of light from the surface.
@@ -123,11 +125,11 @@ extension Diorama {
             let late=Double(i)*0.07,on=c.hold(0,rise:0.02,fall:1.8,late:late)*shine,age=Float((c.of(0).last?.age ?? 99)-late),q=spin(turn)
             let bend=sway(p.x,p.z)*0.5+0.10*grow*c.hit(0,0.7,late:late)*sin(age*9)
             var a=Prop(at:p,size:size,turn:q)
-            a.move.y=bend;a.glow=V4(lamp*2.1*on,0.30+0.7*on);a.run=V4(age*7-0.02,0.14,1.4*exp(-max(0,age)*2.5),0)
+            a.move.y=bend;a.glow=V4(lamp*2.1*on,0.14+0.86*on);a.run=V4(age*7-0.02,0.14,1.4*exp(-max(0,age)*2.5),0)
             s.add("lantern",[a])
             if i<2 {
                 for (k,b) in bulbs.enumerated() where k%2==0 || i==0 {
-                    let come=smooth(Float(k)/4-0.14,Float(k)/4+0.10,age*7),rest:Float=0.055
+                    let come=smooth(Float(k)/4-0.14,Float(k)/4+0.10,age*7),rest:Float=0.03
                     let h=b.y,at=V3(b.x+bend*h*h*0.5,b.y,b.z)
                     s.lamps.append(Lamp(at:p+q.act(at*size),reach:3.2,color:lamp*(rest+0.62*on*come)*(k==4 ? 1.5:1),size:0.08))
                 }
@@ -138,9 +140,9 @@ extension Diorama {
         for (i,(p,size,turn)) in [(V3(0.10,0.015,1.18),Float(0.60),Float(0.2)),(V3(-0.93,0.010,0.78),0.36,1.4),(V3(1.03,0.010,0.38),0.30,2.8)].enumerated() {
             let late=Double(i)*0.12,open=min(1,c.hold(3,rise:0.35,fall:3,late:late)*(0.55+0.5*grow)),on=c.hold(3,rise:0.04,fall:2.4,late:late)*shine
             var q=Prop(at:p+V3(0,0.006*sin(c.turn(6)+Float(i)*2),0),size:size*(0.9+0.12*open),turn:spin(turn+0.05*sin(c.turn(16)+Float(i))))
-            q.move.x=0.5*(0.14+0.86*open);q.glow=V4(blend(m.lotus,V3(1,0.80,0.45),0.35)*1.7*on,0.35+0.7*on)
+            q.move.x=0.5*(0.14+0.86*open);q.glow=V4(blend(m.lotus,V3(1,0.70,0.30),0.45)*1.3*on,0.25+1.6*on)
             s.add("lotus",[q])
-            if on>0.02 || i==0 {s.lamps.append(Lamp(at:p+V3(0,0.30*size,0.05),reach:1.9,color:blend(m.lotus,V3(1,0.74,0.35),0.55)*(0.03+0.42*on)*size*1.6,size:0.10))}
+            if on>0.02 || i==0 {s.lamps.append(Lamp(at:p+V3(0,0.30*size,0.05),reach:1.9,color:blend(m.lotus,V3(1,0.62,0.22),0.7)*(0.02+0.17*on)*size*1.6,size:0.10))}
             for n in c.of(3) where n.age>=late {s.ring(p.x,p.z,Float(n.age-late),0.34*n.v*size)}
         }
         for n in c.of(3) {
@@ -203,7 +205,7 @@ extension Diorama {
             for i in 0..<many {
                 let l=(0..<5).map{Played.luck(n.start*1.9+Double(i),$0+5)},a=Float(i)*2.39996,y=1-2*(Float(i)+0.5)/Float(many),r=sqrt(1-y*y)
                 let out=(0.25+1.15*l[0])*(1-exp(-age*2.6))*(0.6+0.6*grow)*(0.75+0.25*n.v),turn=a+age*(0.35+0.5*l[1])*(l[2]<0.5 ? 1:-1)
-                let p=heart+V3(cos(turn)*r*out+0.07*sin(age*4+l[3]*6),y*out*0.62+0.06*sin(age*5+l[4]*6)+0.05*age,sin(turn)*r*out)
+                let loose=1-exp(-age*3),p=heart+V3(cos(turn)*r*out+0.07*loose*sin(age*4+l[3]*6),y*out*0.62+0.06*loose*sin(age*5+l[4]*6)+0.05*age,sin(turn)*r*out)
                 let blink=0.55+0.45*sin(age*(5+4*l[1])+l[2]*6.3)
                 s.spark(V3(p.x,max(0.03,p.y),p.z),0.010+0.010*l[3],m.fly*(3.6*n.v*shine*blink*exp(-age*0.62))*(1-smooth(4,5,Float(n.after))))
             }
