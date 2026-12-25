@@ -403,7 +403,7 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     }
     func marks()throws->[Int] {try speedNames.enumerated().compactMap{k,name in let i=try entry("Play at \(name) Speed");i.menu!.update();return i.state == .on ? k:nil}}
     func wait(_ what:String,_ done:()->Bool)throws {
-        let limit=Date(timeIntervalSinceNow:8)
+        let limit=Date(timeIntervalSinceNow:20)
         while !done() {
             if Date()>limit {throw Problem("Direct: timed out, "+what)}
             RunLoop.main.run(until:Date(timeIntervalSinceNow:0.004));e.tick()

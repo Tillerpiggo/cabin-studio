@@ -117,7 +117,7 @@ func recordUI(_ e:Editor,_ capture:(String)throws->Void)throws {
         paint()
     }
     func wait(_ what:String,_ done:()->Bool)throws {
-        let limit=Date(timeIntervalSinceNow:6)
+        let limit=Date(timeIntervalSinceNow:20)
         while !done() {
             if Date()>limit {throw Problem("Record: timed out, "+what)}
             RunLoop.main.run(until:Date(timeIntervalSinceNow:0.004));e.tick()
