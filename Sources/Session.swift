@@ -328,6 +328,14 @@ final class Audio {
         }
     }
     func wait(){opener.sync{}}
+    // The first question to the sound hardware takes a third of a second, and
+    // macOS asks one on the main thread as soon as the window is up. Asking
+    // before AppKit starts means that nobody has to wait for the answer.
+    static func wake() {
+        var at=AudioObjectPropertyAddress(mSelector:kAudioHardwarePropertyDefaultOutputDevice,mScope:kAudioObjectPropertyScopeGlobal,mElement:kAudioObjectPropertyElementMain)
+        var id=AudioDeviceID(0),size=UInt32(MemoryLayout<AudioDeviceID>.size)
+        AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject),&at,0,nil,&size,&id)
+    }
     private var node:AVAudioSourceNode?
     private func start() throws {
         if node != nil {try engine.start();return}

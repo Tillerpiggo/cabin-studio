@@ -226,13 +226,6 @@ extension Editor {
         paint()
 
         // The other windows. They are drawn here without being shown.
-        func sketch(_ v:NSView) {
-            let ctx=CGContext(data:nil,width:Int(v.bounds.width*2),height:Int(v.bounds.height*2),bitsPerComponent:8,bytesPerRow:0,space:rgbSpace,bitmapInfo:flags)!
-            ctx.translateBy(x:0,y:v.bounds.height*2);ctx.scaleBy(x:2,y:-2)
-            NSGraphicsContext.saveGraphicsState();NSGraphicsContext.current=NSGraphicsContext(cgContext:ctx,flipped:true)
-            v.draw(v.bounds)
-            NSGraphicsContext.restoreGraphicsState()
-        }
         let mixer=MixerPanel(self)
         for _ in 0..<10 {watch.lap("draw the mixer"){sketch(mixer.board)}}
         for _ in 0..<20 {watch.lap("meters in the mixer"){mixer.board.tick()}}
@@ -255,9 +248,19 @@ extension Editor {
 }
 extension Editor {
     func spin(_ q:Project,_ kind:String) {
+        // Once, four seconds in: what only the first project pays for.
+        if kind=="first" {
+            needsDisplay=false;display.panels=0;usleep(4_000_000)
+            let a=now
+            saved=p;replace(q);let b=now
+            display.panels=4;updateLayer()
+            print(String(format:"first: into the editor %.1f ms, painted %.1f ms",1000*(b-a),1000*(now-b)));fflush(stdout);return
+        }
         saved=p;replace(q)
         let r=p.tracks.indices.first{$0>=3 && !p.tracks[$0].isFX} ?? 0,data=try? p.text()
         openDock(r);rollLength=min(32,p.length);constrainWindow();redraw();updateLayer()
+        let mixer=kind=="mixer" ? MixerPanel(self):nil,lane=p.tracks.indices.first{p.tracks[$0].isFX} ?? 0,id=p.tracks[lane].midi?.id ?? UUID()
+        if kind=="device" {let panel=PluginPanel(self,id);plugins[id]=panel}
         let begin=now
         var i=0
         while now<begin+10 {
@@ -266,6 +269,16 @@ extension Editor {
                 let wave=(-5*cos(Double(i)*0.11),4*sin(Double(i)*0.16))
                 switch kind {
                 case "sync":sync()
+                case "paste":
+                    // Undo is in here too, so that the project stays the same.
+                    if i==1 {selection=Set(p.tracks[r].midi!.notes.prefix(500).map(\.id));noteFocus=true;copyItems()}
+                    if i%2==1 {pasteItems()}else{restore()}
+                case "mixer":sketch(mixer!.board)
+                case "device":p.tracks[lane].height=0.5+Double(i%50)*0.01;syncKnob();sketch(plugins[id]!.view)
+                case "opendevice":let panel=PluginPanel(self,id);plugins[id]=panel;panel.view.refresh();sketch(panel.view);plugins[id]=nil
+                case "play":if playing {stop()}else{play()}
+                case "copytrack":if i%2==1 {duplicateTrack(r)}else{restore()}
+                case "open":saved=p;replace(q);display.panels=4
                 case "edit":edit{$0.tracks[r].mute.toggle()}
                 case "undo":if i%2==1 {edit{$0.tracks[r].mute.toggle()}}else{restore()}
                 case "knob":p.tracks[r].height=0.5+Double(i%50)*0.01;syncKnob()
@@ -286,6 +299,15 @@ extension Editor {
         }
         print(String(format:"%@: %d times, %.3f ms each",kind,i,1000*(now-begin)/Double(i)));fflush(stdout)
     }
+}
+// Draws a window's view the way AppKit would.
+private func sketch(_ v:NSView) {
+    if v.wantsUpdateLayer {v.updateLayer();return}
+    let ctx=CGContext(data:nil,width:Int(v.bounds.width*2),height:Int(v.bounds.height*2),bitsPerComponent:8,bytesPerRow:0,space:rgbSpace,bitmapInfo:flags)!
+    ctx.translateBy(x:0,y:v.bounds.height*2);ctx.scaleBy(x:2,y:-2)
+    NSGraphicsContext.saveGraphicsState();NSGraphicsContext.current=NSGraphicsContext(cgContext:ctx,flipped:true)
+    v.draw(v.bounds)
+    NSGraphicsContext.restoreGraphicsState()
 }
 // What Open and Save do with a file, without adding it to the recent list.
 private func benchOpen(_ url:URL)throws->Project {try Project.read(url)}

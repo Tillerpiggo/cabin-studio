@@ -62,6 +62,11 @@ class Desk:NSView,Board {
         paint()
         if printing {for m in meterSpots {drawLevel(m.rect,desk.level(m.track))}}
     }
+    // On screen a desk is painted like the panes of the editor (Paint.swift).
+    private let surfaces=PaneSurfaces()
+    override var wantsUpdateLayer:Bool {desk.rasterUI}
+    override func updateLayer() {layer?.contents=surfaces.paint(bounds,Double(window?.backingScaleFactor ?? 2)){draw(bounds)}}
+    override func viewDidChangeBackingProperties() {super.viewDidChangeBackingProperties();needsDisplay=true}
     func tick() {
         let spots=meterSpots.map{(rect:$0.rect,level:desk.level($0.track))}
         meters.update(layer,spots){r in self.layer?.isGeometryFlipped==true ? r:self.convertToLayer(r)}
@@ -409,8 +414,10 @@ final class PluginView:Desk {
         guard desk.lane(id) != nil else{return}
         let e=desk,r=row,t=track,c=tones[t.color],w=bounds.width,on = !t.mute
         box(bounds,panelFill)
-        let g=CGGradient(colorsSpace:rgbSpace,colors:[rgb(c,0.17),rgb(c,0)] as CFArray,locations:[0,1])!
-        NSGraphicsContext.current!.cgContext.drawLinearGradient(g,start:.zero,end:P(x:0,y:84),options:[])
+        art(R(x:0,y:0,width:w,height:84),[84,c]){ctx,r in
+            let g=CGGradient(colorsSpace:rgbSpace,colors:[rgb(c,0.17),rgb(c,0)] as CFArray,locations:[0,1])!
+            ctx.drawLinearGradient(g,start:r.origin,end:P(x:r.minX,y:r.maxY),options:[])
+        }
         // Header: power, name, presets, A/B.
         let power=R(x:14,y:9,width:32,height:28)
         box(power,on ? c:button,7,on ? 0.24:1);if hot(power) {box(power,white,7,0.07)}
