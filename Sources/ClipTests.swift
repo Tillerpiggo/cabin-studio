@@ -18,21 +18,27 @@ func clipSheets()throws {
         }
     }
     for (name,look,keys) in looks where only.isEmpty || only.contains(where:{name.lowercased().hasPrefix($0.lowercased())}) {
-        let n=96,columns=14,begin=ProcessInfo.processInfo.systemUptime
-        let c=CGContext(data:nil,width:columns*n+columns*52,height:keys.count*n,bitsPerComponent:8,bytesPerRow:0,space:rgbSpace,bitmapInfo:flags)!
+        let columns=KeySheet.count/2,aspect=KeyScene(look,look.lane.action(keys[0])!).aspect,sizes=[72,48,33]
+        let wide=sizes.reduce(0){$0+columns*(Int(Double($1)*aspect)+3)+16}
+        let c=CGContext(data:nil,width:wide,height:keys.count*75,bitsPerComponent:8,bytesPerRow:0,space:rgbSpace,bitmapInfo:flags)!
         c.setFillColor(rgb(0x30343c));c.fill(R(x:0,y:0,width:c.width,height:c.height))
         c.interpolationQuality = .high
+        var cost=0.0,worst=0.0
         for (y,key) in keys.enumerated() {
             guard let action=look.lane.action(key) else{continue}
-            let s=KeyScene(look,action)
+            let begin=ProcessInfo.processInfo.systemUptime
+            guard let painter=KeyPainter(KeyScene(look,action)),painter.paint(KeySheet.count),let sheet=painter.sheet.image else{throw Problem("No clip for \(name)")}
+            let took=(ProcessInfo.processInfo.systemUptime-begin)*1000;cost+=took;worst=max(worst,took)
             for x in 0..<columns {
-                let im=s.picture((Double(x)+0.5)*s.beats/Double(columns),n),top=(keys.count-1-y)*n
-                c.draw(im,in:R(x:x*n,y:top,width:n-2,height:n-2))
-                c.draw(im,in:R(x:columns*n+x*52+4,y:top+n/2-24,width:48,height:48))
+                let im=sheet.cropping(to:painter.sheet.place(x*2).insetBy(dx:2,dy:2))!
+                var left=0
+                for n in sizes {
+                    let across=Int(Double(n)*aspect)
+                    c.draw(im,in:R(x:left+x*(across+3),y:(keys.count-1-y)*75+(72-n)/2,width:across,height:n));left+=columns*(across+3)+16
+                }
             }
         }
-        let file="build/clips-"+name.replacingOccurrences(of:" ",with:"-")+".png"
-        try png(c.makeImage()!,file)
-        print(name,String(format:"%.1f ms a frame",(ProcessInfo.processInfo.systemUptime-begin)*1000/Double(columns*keys.count)))
+        try png(c.makeImage()!,"build/clips-"+name.replacingOccurrences(of:" ",with:"-")+".png")
+        print(name,String(format:"%.1f ms a clip, worst %.1f",cost/Double(keys.count),worst));fflush(stdout)
     }
 }
