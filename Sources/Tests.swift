@@ -91,6 +91,7 @@ func screens(_ e:Editor)throws {
     }
     e.audio.wait()
     e.audio.engine.mainMixerNode.outputVolume=0
+    if CommandLine.arguments.contains("--menu-ui") {try menuUI(e,capture);return}
     if CommandLine.arguments.contains("--record-ui") {try recordUI(e,capture);return}
     if CommandLine.arguments.contains("--quantize-ui") {try quantizeUI(e,capture);return}
     if CommandLine.arguments.contains("--rack-ui") {try rackUI(e,capture);return}

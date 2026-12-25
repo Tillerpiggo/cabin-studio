@@ -108,7 +108,7 @@ func rackUI(_ e:Editor,_ capture:(String)throws->Void)throws {
 
     // Insert from the shelf, then undo and redo.
     let before=e.p
-    e.shelf=1;e.redraw();paint(e);try capture("RackShelf")
+    e.showInLibrary(reverbFX,effect:true);paint(e);try capture("RackShelf")
     click(try find("Insert Reverb",e.zones),e)
     try check(e.p.rack(host).count==4 && e.p.tracks[e.selected].fx==reverbFX && e.p.version==5,"shelf inserts an effect")
     e.restore();try check(e.p==before,"undo removes it");e.restore(true);try check(e.p.rack(host).count==4,"redo brings it back")

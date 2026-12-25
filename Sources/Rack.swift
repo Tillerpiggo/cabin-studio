@@ -397,7 +397,7 @@ extension Editor:Board {
     // the master controls.
     func inspector(){
         let x=width-right,h=bottom-top,r=stripTrack,tr=p.tracks[r],tint=tones[tr.color]
-        menuZones=[];meterSpots=[];slotRects=[]
+        meterSpots=[];slotRects=[]
         box(R(x:x,y:top,width:right,height:h),panelFill);box(R(x:x,y:top,width:1,height:h),border)
         let left=x+13,edge=width-12,columns=edge-52-left
         // Name, mute and solo.

@@ -78,7 +78,7 @@ class Editor:NSView {
     var cycleFrom:Double?,cycleBase:LoopArea?,cycleMoved=false,markerDrag:Marker?
     var clip:Clipping?,turned=[Knob:Double](),lastTurn=0.0
     var velocityLane=true,velocityFrom=0.0,velocityBase=[UUID:Double]()
-    var shelf=0,recentChanged:(()->Void)?
+    var shelf=0,shelves=Shelves(),recentChanged:(()->Void)?
     var noteDrag:Pitch?,resizeNote=false,option=false
     var clipboard:BarSlice?
     var zones=[Zone](),drag:Zone?,pointer=P(x:-1,y:-1),origin=P.zero,shift=false

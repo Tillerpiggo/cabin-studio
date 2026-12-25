@@ -269,44 +269,4 @@ extension Editor {
         }
         tap(r,movie==nil ? (scene.visualOnly && audio.clip==nil ? "Export silent MP4":"Export MP4 with stereo audio")+"  ·  1080 × 1080 at 60 fps":"Click to cancel export"){self.export()}
     }
-    func library(){
-        let h=bottom-top
-        box(R(x:0,y:top,width:side,height:h),panelFill)
-        box(R(x:side-1,y:top,width:1,height:h),border)
-        let wide=side-30,part=wide*0.41
-        pill(R(x:15,y:top+10,width:part-3,height:25),"Instruments","Browse instruments",shelf==0){self.shelf=0;self.redraw()}
-        pill(R(x:15+part,y:top+10,width:wide*0.32-3,height:25),"Effects","Browse effects you play with MIDI",shelf==1){self.shelf=1;self.redraw()}
-        if shelf==0 {
-            pill(R(x:15+part+wide*0.32,y:top+10,width:wide*0.27,height:25),all ? "All tracks":"1 track",all ? "Instruments load on every track · Click for the selected track only":"Instruments load on the selected track · Click to change every track",all,tones[1]){self.all.toggle();self.redraw()}
-        }
-        let count=shelf==0 ? instruments.count:fxKinds.count
-        let row=min(shelf==0 ? 82:64,floor((h-54)/Double(count))),size=min(row<24 ? row-3:row-12,shelf==0 ? 60:44)
-        let r0=stripTrack
-        for i in 0..<count {
-            let r=R(x:9,y:top+46+Double(i)*row,width:side-18,height:row-(row<20 ? 0:3))
-            let on=shelf==0 && (all ? p.tracks.allSatisfy{$0.isFX || $0.instrument==i}:p.tracks[r0].instrument==i)
-            if on {box(r,violet,8,0.115);outline(r,violet,8,0.42)}
-            else if hot(r) {box(r,button,8)}
-            let art=R(x:17,y:r.midY-size/2,width:size,height:size),x=28+size
-            if shelf==0 {thumbnail(i,art,5)}else{
-                let c=tones[fxKinds[i].color]
-                box(art,c,7,0.18);outline(art,c,7,0.4);symbol(fxKinds[i].icon,art.midX,art.midY,max(11,size*0.42),c)
-            }
-            let name=shelf==0 ? instruments[i]:fxKinds[i].name,family=shelf==0 ? families[i]:fxKinds[i].family+" · "+fxKinds[i].actions.prefix(3).joined(separator:", ")
-            text(name,x,r.midY-(row>=35 ? 8:0),min(12.5,row*0.86),on ? 0xd6ceff:white,.semibold)
-            if row>=35 {text(family,x,r.midY+9,10.5,dim,.medium,0,false,r.maxX-x-30)}
-            if shelf==1 {symbol("plus",r.maxX-15,r.midY,11,soft)}
-            else if i>=helixID {text("Pads",r.maxX-13,r.midY,min(10,row*0.76),on ? violet:dim,.medium,1)}
-            // A click loads. A drag carries the item to the tracks.
-            if shelf==1 {source(r,"Insert \(name) on \(p.tracks[r0].name)  ·  Drag onto any track",Carry(kind:i,effect:true))}
-            else {source(r,(i==riftID && all ? "Rift · Visual only · Adds a track that warps everything else on stage":i==masqueID && all ? "Masque · Visual only · Adds a track of dancing masks that restyle everything else on stage":(i>=helixID ? name+" · Visual only · Load on ":"Load \(name) on ")+(all ? "all tracks":p.tracks[r0].name))+"  ·  Drag to add a track",Carry(kind:i,effect:false))}
-        }
-        if shelf==1 {
-            let y=top+46+Double(count)*row+10
-            if y+34<bottom {
-                text("Each effect gets its own MIDI lane",17,y+6,11,soft,.medium,0,false,side-30)
-                text("under the instrument it changes.",17,y+21,11,soft,.medium,0,false,side-30)
-            }
-        }
-    }
 }
