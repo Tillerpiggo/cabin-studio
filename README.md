@@ -1,8 +1,9 @@
 # Cabin Studio
 
 A visual sequencer for the Mac. Play drums, pads and MIDI notes, and every hit
-drives an animated picture. Arrange a whole song, add effects, perform it
-fullscreen and export it as a 1080 × 1080 movie at 60 fps.
+drives an animated picture. Arrange a whole song, add effects, bring your own
+3D models from Blender, perform it fullscreen and export it as a 1080 × 1080
+movie at 60 fps.
 
 ![Cabin Studio with the Rift demo open](docs/screenshot.png)
 
@@ -27,9 +28,11 @@ Applications folder.
 
 1. Press Space to play the Lattice demo, and F for fullscreen.
 2. Hold C, then add V, or tap W, to play the picture from your keyboard.
-3. Open the File menu to load the other demos: Rift, Helix, Rosette, Loom,
-   Supernova, Eventide, Seismic and more.
+3. Open the File menu to load the other demos: Glade, Heliograph, Carapace,
+   Contraption, Exhibit, Passage, Murmur, Rift and more.
 4. Drop in an audio or MIDI file to start your own, and press ⌘E to export.
+5. Drop in a Blender, glTF, FBX or OBJ file to play a 3D model of your own.
+   This needs [Blender](https://www.blender.org), which is free.
 
 Press ⌘/ in the app for the full guide, or [read it here](Resources/Guide.txt).
 
@@ -134,7 +137,9 @@ off. Model.swift reads .prop files. The first time, Lighten.cpp folds the edges
 that matter least to make up to five lighter versions, and the graphics card
 bakes how open every point is to the sky. Both are kept in the file. After
 changing a model run --model-finish FILE.prop, and --model-look FILE.prop
-OUT.png to see it from all sides.
+OUT.png to see it from all sides. Shards.cpp finds where a model breaks and
+which of its parts are hairs, stems or blades. The shader never lets those get
+thinner than a pixel, so they do not flicker when they are far away.
 
 Diorama.swift draws a set of models: props with a place, a pose and a surface, a
 floor that reflects, lamps, soft boxes, light in the air, focus and glow. Props.metal
@@ -144,9 +149,16 @@ dials, looks and presets, and a function from a Cue to a Diorama. The Cue answer
 what the notes are doing, such as hold(pad) for something that opens and hit(pad)
 for a blow, always as a function of the beat, so playback, scrubbing and export
 agree. Add a row to `stagings` and the menus, library, device window, demos and
-checks have it. Exhibit.swift and Glade.swift are examples. Run --staged-check
-NAME for what every one of them has to do, --shot NAME at=1,2.5 to see moments,
-and --import-check to send one scene through every kind of file.
+checks have it. Run --staged-check NAME for what every one of them has to do,
+--shot NAME at=1,2.5 to see moments, and --import-check to send one scene
+through every kind of file.
+
+Five instruments are made this way. Exhibit.swift shows any model and lets the
+notes act on it. Glade.swift is a garden at night, where a note wakes a plant or
+a creature. Heliograph.swift is a dark hall in which light runs from mirror to
+mirror. Carapace.swift sends a chrome beetle down a road on which the notes
+come towards it. Contraption.swift is a machine of brass whose balls arrive
+exactly on the note, because a written note is known ahead of time.
 
 Press ⌘K to open Musical Typing. MusicalTyping.swift contains the floating
 panel, physical key mapping, sustain and pointer handling. It feeds the same
@@ -269,12 +281,22 @@ choose a row by name: `e.pick("Duplicate","Echo")`.
 
 ## Speed
 
-Version 2.15 draws the same picture with less work. Panes.swift caches each
-editor pane as a pixel-aligned plate, so a hover or knob drag repaints only the
-pane it touches. Film.cpp holds the multicore glow and spin kernels. Movie.swift
-renders a window of frames at once. Session.swift
-decodes long audio in overlapping sections and opens the audio device and MIDI
-away from the main thread, so the window never waits for them.
+The whole picture is made on the graphics processor. Gpu.swift has the one queue
+and the shelf of textures that everything shares. A `Take` is one picture in the
+making, and nothing waits until it is finished. Stage.swift draws the first six
+instruments, glow and spin, which used to be computed on the processor.
+Cast.swift works out once what the frames of a scene need, and a frame then only
+looks at the notes near its beat, so a long song costs no more to draw than the
+part of it that sounds. Reel.swift keeps pictures of the past for echoes and
+reverbs, which would otherwise draw the same moment many times over. When a song
+is too much for the Mac, Pace.swift draws the moving stage a little smaller
+before it lets it stutter. Exports always have the full size.
+
+Panes.swift caches each editor pane as a pixel-aligned plate, so a hover or knob
+drag repaints only the pane it touches. Movie.swift renders a window of frames at
+once. Session.swift decodes long audio in overlapping sections and opens the
+audio device and MIDI away from the main thread, so the window never waits for
+them.
 
 The editor stays quick on large projects, because an edit costs what it
 changes. EditIndex.swift follows the document and works out again only the
@@ -293,10 +315,7 @@ Movies are encoded on two hardware encoders where the Mac has them. Movie.swift
 cuts the song into runs of about two seconds that each begin on a key frame,
 deals them to the encoders in turn and writes the packets in order, without
 encoding twice. If the encoders disagree on the stream format, the export
-starts over on one. Projects with Sine Stack, Orrery, Clover, Starfall or
-Prism gain little. CoreGraphics draws those, and its color table is not safe
-with many contexts, so export workers must take turns. Two at once already
-gives wrong colors. Seismic is limited by its water, whose ray march in
+starts over on one. Seismic is limited by its water, whose ray march in
 Tide.metal skips steps that the steepest possible wave could not reach and
 lands on the same step as before.
 
@@ -383,10 +402,11 @@ app="build/Cabin Studio 2.17.app/Contents/MacOS/CabinStudio"
   the original look-ahead.
 - Mixer.cpp synthesizes the kit, mixes stereo audio and advances a 48 kHz
   transport. AVAudioSourceNode and offline export use the same callback.
-- Rush.cpp adapts the supplied rush.cpp and folds both axes into the original
-  four-way mirror in BGRA. Canvas.swift layers the additional instruments,
-  glow and rotation. The live editor matches the stage at 480, 600, 720 or 960 pixels. Performance and export use
-  1080. The document stores notes and parameters, never animation frames.
+- Stage.metal draws the arches of Confluence Rush and folds both axes into the
+  original four-way mirror. Canvas.swift puts the instruments, inserts, masks,
+  Rift and the master effects together. The live editor matches the stage at 480,
+  600, 720 or 960 pixels. Performance and export use 1080. The document stores
+  notes and parameters, never animation frames.
 - Controls.swift and Timeline.swift draw the AppKit editor. Editor.swift and
   Arrange.swift contain actions, undo history and analysis. Movie.swift
   schedules H.264 video and AAC audio independently with AVAssetWriter.
