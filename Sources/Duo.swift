@@ -182,7 +182,8 @@ extension Editor {
         box(a,0x0c0d11)
         if let left=pair.solo {
             let s=solo.subject,y=left.minY-13
-            if printingFrame {picture(soloPicture(720),left)}
+            // One instrument is drawn once and shown twice, in a screenshot too.
+            if printingFrame {picture(s.same ? display.captureImage ?? soloPicture(720):soloPicture(720),left)}
             outline(left,white,0,0.09)
             box(R(x:left.minX+1,y:y-3,width:6,height:6),s.color,3)
             let meter=p.tracks[selected].instrument==8 && meterBand.compact ? 74.0:0
