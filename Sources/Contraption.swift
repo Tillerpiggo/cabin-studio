@@ -95,7 +95,7 @@ extension Diorama {
         // Where we stand: low before the stage, drifting slowly from side to side.
         let far=blend(0.62,1.0,clamp(c.spread,0,1.6))
         s.aim=V3(0.04*sin(c.turn(64)),1.42,0);s.eye=s.aim+V3(1.05*sin(c.turn(64)),1.70+0.14*sin(c.turn(48,0.2)),7.75)*far;s.angle=34
-        s.focus=simd_length(s.eye-V3(0,1.2,0.35));s.aperture=0.045
+        s.focus=simd_length(s.eye-V3(0,1.2,0.35));s.aperture=K("ap",0.042)
         s.beat=Float(c.beat);s.seconds=Float(c.beat*60/c.tempo)
 
         // Light. Every look has one strong lamp that throws the shadows, cards of
@@ -139,20 +139,18 @@ extension Diorama {
             s.add("ctdrape",[Prop(at:V3(0,0,K("dz",-3.0)),tint:V4(1,1,1,1)*K("drape",0.8))],shadow:false)
         default:
             s.key=simd_normalize(V3(0.72,0.62,0.42));s.sun=light(0xffb8a4,K("sun",4.0));s.softness=0.16;s.pool=K("pool",3.4);s.poolSoft=0.6;s.exposure=K("exp",1.05)
-            s.top=light(0x3a2446);s.horizon=light(0x3a1c34);s.bottom=light(0x1c0e1a);s.haze=light(0x6a3a62,K("haze",0.6));s.thick=K("thick",0.10);s.clear=7
+            s.top=light(0x3a2446);s.horizon=light(0x3a1c34);s.bottom=light(0x1c0e1a);s.haze=light(0x6a3a62,K("haze",0.6));s.thick=K("thick",0.14);s.clear=7;s.settle=K("settle",0.35)
             card(V3(0.60,0.65,0.55),0.45,0.34,light(0xffd0c0,K("c0",2.6)))
             card(V3(1,0.05,0.2),0.22,0.95,light(0xffa8b8,K("c1",1.7)),0.10)
             card(V3(-0.95,0.10,-0.30),0.18,0.95,light(0xb088ff,K("c2",1.8)),0.08)
             card(V3(0.05,0.87,-0.49),0.75,0.26,light(0xffd8e4,K("c3",1.3)),0.20,up:V3(0,0.49,0.87))
-            card(V3(-0.35,0.0,1),0.75,0.55,light(0xff9ab0,K("c4",0.35)),0.5)
+            card(V3(0.34,-0.05,1),0.13,0.62,light(0xffd0c8,K("c5",2.0)),0.12)
+            card(V3(-0.48,0,1),0.10,0.62,light(0xc0a0ff,K("c6",1.0)),0.12)
+            card(V3(-0.35,0.0,1),0.75,0.55,light(0xff9ab0,K("c4",0.25)),0.5)
             s.add("cthall",[Prop(at:V3(0,0,-7.2),tint:V4(1.5,1.2,1.7,1),glow:V4(light(0xff8fb4,K("night",2.6)),0))],shadow:false)
             lamp(V3(1.7,3.2,-5.2),7,light(0xff8fc0,8),0.3);lamp(V3(-2.6,3.0,-4.6),7,light(0xb088ff,7),0.3)
-            // Behind the gong the sun has just gone, and mist lies on the floor.
+            // Behind the gong the sun has just gone.
             s.spark(V3(0,2.7,-6.6),K("sunset",2.1),light(0xffa070,K("sunk",0.55)))
-            for i in 0..<14 {
-                let a=Float(i)*0.449+c.turn(128),r:Float=2.7+0.5*sin(Float(i)*1.9)
-                s.spark(V3(r*sin(a)*1.15,0.10+0.06*sin(Float(i)*2.3+c.turn(16)),r*cos(a)),0.75,light(0xff9cc8,K("mist",0.045)))
-            }
         }
         s.add("ctroom",[upright(V3(0,0,0),0,m.wood*K("room",0.55))],shadow:false)
 
@@ -241,9 +239,9 @@ extension Diorama {
                 let q=m.pads[n.pad]*n.v*shine
                 s.spark(path.to,0.13,q*1.6*exp(-t*9))
                 for i in 0..<(n.pad==10 ? 0:12) {
-                    let a=Float(i)*2.39996+chance(n,3)*3,h=0.35+0.65*Played.luck(Double(i),n.pad)
-                    func bit(_ t:Float)->V3 {path.to+V3(cos(a)*t*1.1*h,(0.6+1.1*h)*t-2*t*t,sin(a)*t*1.1*h)}
-                    s.beam(bit(t),bit(max(0,t-0.05)),0.005,0.002,q*7*exp(-t*3.4))
+                    let a=(Float(i)+0.8*Played.luck(Double(i)*3.7,n.pad))*2.39996+chance(n,3)*3,h=0.3+0.7*Played.luck(Double(i)*1.9,n.pad+1),up=0.5+1.3*Played.luck(Double(i)*5.3,n.pad+2)
+                    func bit(_ t:Float)->V3 {path.to+V3(cos(a)*t*1.1*h,up*t-2*t*t,sin(a)*t*1.1*h)}
+                    s.beam(bit(t),bit(max(0,t-0.03-0.03*h)),0.0045,0.0015,q*7*exp(-t*(2.8+2*h)))
                 }
             }
         }
@@ -321,13 +319,16 @@ extension Diorama {
         }
         for n in c.of(10) {
             for k in 0..<5 {
-                let tall:Float=[0.84,1.06,1.30,1.06,0.84][k],top=chest+spin(-0.28).act(V3(pipes[k],0.42+tall,0)),wait=k==2 ? 0:0.05+0.03*Float(abs(k-2))
-                for i in 0..<(k==2 ? 34:16) {
-                    let born=wait+Float(i)*(k==2 ? 0.055:0.115),t=Float(n.age)-born
-                    if t<0 || Double(born)>max(0.25,n.long) {continue}
+                // Puff after puff leaves a pipe for as long as the note is held.
+                let tall:Float=[0.84,1.06,1.30,1.06,0.84][k],top=chest+spin(-0.28).act(V3(pipes[k],0.40+tall,0)),main=k==2,wait:Float=main ? 0:0.05+0.03*Float(abs(k-2)),gap:Float=main ? 0.035:0.07
+                let count=min(main ? 70:36,Int((Float(max(0.25,n.long))-wait)/gap))
+                for i in 0..<max(0,count) {
+                    let t=Float(n.age)-wait-Float(i)*gap
+                    if t<0 {break}
+                    if t>3.2 {continue}
                     let l=Played.luck(Double(i)*1.31+Double(k)*7.7),h=Played.luck(Double(i)*2.17+Double(k)*3.3,1)
-                    let rise=0.62*(1-exp(-t*2.2))*(0.8+0.5*l)+0.10*t,side=(l-0.5)*0.45*t+0.05*sin(t*3+h*6),wide=0.035+0.15*(1-exp(-t*1.2))
-                    let thick=n.v*shine*smooth(0,0.05,t)*exp(-t*1.3)*(k==2 ? 0.42:0.26)
+                    let rise=0.66*(1-exp(-t*2.6))*(0.85+0.3*l)+0.13*t,side=(l-0.5)*0.42*t+0.06*t*sin(t*2.2+h*6),wide=0.028+0.21*(1-exp(-t*1.7))
+                    let thick=n.v*shine*smooth(0,0.04,t)*exp(-t*1.7)*(main ? 0.30:0.19)
                     s.spark(top+V3(side,rise,(h-0.5)*0.35*t),wide,m.pads[10]*thick)
                 }
             }
