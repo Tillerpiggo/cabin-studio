@@ -36,6 +36,7 @@ extension Track {
         case solidsID:return ["Size of every object","How fine the parts of an object are","How fast objects turn and move inside","Room between the objects of a chord, and gaps between their parts","Brightness"][j]
         case popID:return ["Size of every shape","How many dots, rings or stripes","How fast the shapes step","Room between the shapes of a chord, and thinner ink","Ink density"][j]
         case murmurID:return ["Size of the swarm","Particle size","How fast the swarm turns, flows and changes shape","How far particles stray from the shape, and the length of their wakes","Brightness"][j]
+        case passageID:return ["How wide the tunnel is","How heavy the walls and light tubes are","How fast you fly · At 1 a hoop of light passes on every beat","How far the tunnel winds and sways","Brightness"][j]
         case masqueID:return ["How hard patterns jump and overshoot on each step","How fine the patterns are","How much patterns move between steps","How far a pattern carries the picture along with it","Blend with the untouched picture"][j]
         case loomID:return ["Size of the figure","Thread thickness","Number of threads in each corner","How far the edges swing in and out","Thread opacity"][j]
         case rosetteID:return ["Size of every figure","Pen width","How fast finished figures turn","How far the pens fan apart","Ink density"][j]

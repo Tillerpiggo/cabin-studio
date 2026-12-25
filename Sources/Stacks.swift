@@ -24,6 +24,7 @@ extension Track {
         if key=="Level" {return kind?.labels[4] ?? key}
         if let kind,let i=parameters.firstIndex(of:key) {return kind.labels[i]}
         if oneShape,let i=parameters.firstIndex(of:key) {return ["Size",instrument==popID ? "Count":"Detail","Motion","Spread"][i]}
+        if instrument==passageID,let i=parameters.firstIndex(of:key) {return ["Size","Weight","Speed","Twist"][i]}
         if instrument==murmurID,let i=parameters.firstIndex(of:key) {return ["Size","Grain","Motion","Silk"][i]}
         if instrument==loomID,let i=parameters.firstIndex(of:key) {return ["Size","Weight","Threads","Bow"][i]}
         if instrument==rosetteID,let i=parameters.firstIndex(of:key) {return ["Size","Nib","Drift","Lace"][i]}

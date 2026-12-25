@@ -167,6 +167,7 @@ extension Editor {
         strikes+=1
         let event=Pitch(id:strikeID(strikeSerial(r,pitch) ?? strikes),pitch:pitch,start:t,duration:0.25,velocity:v)
         typing?.needsDisplay=true
+        gripPassage(r,id,event)
         held.append(Held(lane:id,key:key,event:event,started:now,recorded:recording))
         if recording {edit{$0.tracks[r].midi?.notes.append(event)}}
         if r<3 && p.enabled(r) {live[r]=now}

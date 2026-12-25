@@ -39,6 +39,7 @@ class Editor:NSView {
     var trackCache:Plate?, cacheLayout=[Double]()
     var tails=[Held](),padFlashes=[(row:Int,start:Double,velocity:Double,serial:Int)]()
     var loomKicks=0,murmurTurns=0
+    var grips=[Grip](),coast=0.0,coastSpeed=0.0
     var held=[Held](), trackTop=0,low=60, scrollTravel=0.0
     var previousLayout=[Double]()
     var libraryWidth:Double?,inspectorWidth:Double?
@@ -220,7 +221,7 @@ class Editor:NSView {
             if !p.loops && pos>=p.length {stop();return}
             if drag==nil {bar=min(p.bars-1,Int(pos/4));revealPlayhead(following:true)}
         }
-        let decaying = !tails.isEmpty || !padFlashes.isEmpty
+        let decaying = coastPassage(clamp(clock-lastTick,0.001,0.05)) || !tails.isEmpty || !padFlashes.isEmpty
         tails.removeAll{(clock-($0.released ?? $0.started))*p.tempo/60>memory($0)}
         if playing || (held.isEmpty && tails.isEmpty) {helixLiveStart=nil}
         padFlashes.removeAll{(clock-$0.start)*p.tempo/60>(p.tracks[$0.row].riftKeeps ? riftMemory:6)}
@@ -250,7 +251,7 @@ class Editor:NSView {
     func seek(_ beat:Double){
         previewRevision &+= 1
         if !held.isEmpty {release()}
-        helixLiveStart=nil;tails=[];padFlashes=[]
+        helixLiveStart=nil;tails=[];padFlashes=[];grips=[];coast=0;coastSpeed=0
         pos=clamp(beat,0,p.length-0.0001);bar=min(p.bars-1,Int(pos/4))
         if drag==nil {revealPlayhead()}
         transport(audio.mixer,pos,playing);typing?.needsDisplay=true;live=[-10,-10,-10];invalidate()
@@ -262,6 +263,7 @@ class Editor:NSView {
         }
         if !held.isEmpty {release()}
         if !playing,let a=p.cycle,!a.contains(pos) {seek(a.start)}
+        freePassage()
         previewRevision &+= 1;playing.toggle()
         if !playing {record=false}
         transport(audio.mixer,pos,playing);typing?.needsDisplay=true;invalidate()
@@ -306,7 +308,7 @@ class Editor:NSView {
         guard !over || p.rack(stripTrack).isEmpty else{message("Move or remove the effects on \(p.tracks[stripTrack].name) before turning it into \(instruments[i])");return}
         let rows=all ? p.tracks.indices.filter{!p.tracks[$0].isFX}:[stripTrack]
         edit {q in for r in rows {q.tracks[r].instrument=i}}
-        if i==helixID || i==latticeID || i==rosetteID || i==loomID || i==murmurID || i==solidsID || i==popID || over {
+        if i==helixID || i==latticeID || i==rosetteID || i==loomID || i==murmurID || i==solidsID || i==popID || i==passageID || over {
             openDock(stripTrack)
             message(p.tracks[stripTrack].drumPads || over ? instruments[i]+" · Silent · Play a drum kit or the pads · Click a row label to remap":instruments[i]+" · Silent · Hold pads to combine effects · Click a row label to remap")
         }

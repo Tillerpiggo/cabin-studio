@@ -225,7 +225,7 @@ func fxChecks()throws {
     func on(_ s:String)->Bool {only?.contains(s.lowercased().replacingOccurrences(of:" ",with:"-")) ?? true}
     let n=240
     for host in instruments.indices where host != riftID && host != masqueID && on(instruments[host]) {
-        var plain=(host==loomID ? Project.loomDemo():host==rosetteID ? .rosetteDemo():host==murmurID ? .murmurDemo():host==helixID ? .helixDemo():host==latticeID ? .latticeDemo():host==solidsID ? .solidsDemo():host==popID ? .popDemo():.beat(1)).forEditing()
+        var plain=(host==loomID ? Project.loomDemo():host==rosetteID ? .rosetteDemo():host==murmurID ? .murmurDemo():host==helixID ? .helixDemo():host==latticeID ? .latticeDemo():host==solidsID ? .solidsDemo():host==popID ? .popDemo():host==passageID ? .passageDemo():.beat(1)).forEditing()
         if host<helixID {plain.tracks[0].instrument=host}
         let r=plain.tracks.firstIndex{$0.instrument==host}!
         var q=plain;q.version=5

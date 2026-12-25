@@ -193,6 +193,45 @@ Size sets the objects, Detail or Count how fine their parts are, Motion how
 fast they move, and Spread how far a chord opens. Bulb takes the most graphics
 power. Both make good material for the Light, Motion and Tunnel effects.
 
+FLY AN ENDLESS TUNNEL    /    PASSAGE
+
+Choose File → Load Passage · Endless Tunnel, or File → Add Passage Visual Track
+in your own project. Passage is silent. It flies down a solid, ray traced
+tunnel that repeats for ever. Four pads choose its outline, four how the walls
+are built, and four the light. Any mix works, so there are 64 looks, and every
+change is a smooth morph from one solid shape into another.
+
+Pad   MIDI   Note    Shape           Pad   MIDI   Note    Walls
+ Z     60     C4     Triangle         B     64     E4     Frames
+ X     61     C♯4    Square           N     65     F4     Blocks
+ C     62     D4     Arch             M     66     F♯4    Lace
+ V     63     D♯4    Star             ,     67     G4     Petals
+
+Pad   MIDI   Note    Light
+ .     68     G♯4    Neon. Magenta and cyan tubes on dark metal.
+ /     69     A4     Dawn. Soft peach and violet daylight.
+ Q     70     A♯4    Duotone. Coral from one side, teal from the other.
+ W     71     B4     Ember. Dark bronze lit from the far end.
+
+A tap is enough. Each choice stays until you play another of its kind. Every
+hit also sends a wave of light down the tunnel, and harder hits send brighter
+ones. Play the look you already have to send only the wave. Two shapes, two
+walls or two lights struck together share the tunnel, in proportion to how hard
+you hit them.
+
+In the device window, Look sets the tunnel until a note chooses. Morph sets
+when written notes change it: Land on the note finishes the morph exactly on the
+note, and Start on the note begins it there. Next to it is how long a morph
+takes, from a quarter beat to two bars. Notes closer together than that morph
+faster. Pads played live always begin at once, and hold until the next written
+note of the same kind. Press play, pause or move the playhead to go back to the
+notes.
+
+Size sets how wide the tunnel is, Weight how heavy the walls and tubes are,
+Speed how fast you fly, and Twist how far the tunnel winds. At a Speed of 1 a
+hoop of light passes on every beat. The voice color turns the whole palette
+round the color wheel. The last color, white, makes it black and white.
+
 DRESS WHATEVER IS PLAYING    /    MASQUE
 
 Choose File → Load Masque · Dancing Masks, or File → Add Masque Visual Track in

@@ -368,7 +368,7 @@ extension Scene {
         guard let engine=FXEngine.shared,let rest=rest.first else{return false}
         guard layers.contains(where:{layer in layer.units.contains{$0.sounding(t,input)}}) else{return false}
         var scene=rest
-        scene.helixClock=helixClock;scene.audition=audition;scene.placed=placed
+        scene.helixClock=helixClock;scene.audition=audition;scene.placed=placed;scene.touches=touches;scene.coast=coast
         scene.instrumentsOnly(t,ctx,live:input.live,midi:input.midi,pads:input.pads)
         ctx.flush()
         let paper=rest.project.tracks.indices.contains{i in
@@ -513,7 +513,7 @@ final class FXFrame {
             input.midi=input.midi.mapValues{$0.map{var a=$0;a.start+=shift;return a}}
             input.pads=input.pads.mapValues{$0.map{var a=$0;a.start+=shift;return a}}
         }
-        s.helixClock=input.clock;s.audition=scene.audition;s.placed=scene.placed
+        s.helixClock=input.clock;s.audition=scene.audition;s.placed=scene.placed;s.touches=scene.touches;s.coast=scene.coast
         let ctx=bitmap(n)
         s.instrumentsOnly(t,ctx,live:input.live,midi:input.midi,pads:input.pads)
         let out=upload(ctx,layer.paper ? 1:0,layer.sky)

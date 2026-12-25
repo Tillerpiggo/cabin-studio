@@ -64,6 +64,7 @@ extension Scene {
         let swarm=murmurSky(time,midi,pads)
         let solids=shapeStage(solidsID,time,midi,pads)
         let pop=shapeStage(popID,time,midi,pads)
+        let passage=passageView(time,midi,pads)
         let mixed = !visualOnly
         var paths=[E](), styles=[Style](), others=[(Int,Double,Double)]()
         var parts=[(Int,Pitch,Double)]()
@@ -116,7 +117,7 @@ extension Scene {
         }
         let nova=p.tracks.contains(where:{$0.instrument==6})
         let waterData=p.tracks.contains(where:{$0.instrument==7 || $0.instrument==8}) ? water(time,live,midi,pads):nil
-        if ((helix==nil && lattice==nil && rosette==nil && loom==nil && swarm==nil && solids==nil && pop==nil) || mixed) && (waterData==nil || !paths.isEmpty || Tide.engine==nil) && !(bare && paths.isEmpty) {
+        if ((helix==nil && lattice==nil && rosette==nil && loom==nil && swarm==nil && solids==nil && pop==nil && passage==nil) || mixed) && (waterData==nil || !paths.isEmpty || Tide.engine==nil) && !(bare && paths.isEmpty) {
             rush(ctx.data!.assumingMemoryBound(to:UInt8.self),Int32(size),Int32(ctx.bytesPerRow),paths,Int32(paths.count),Float(time),styles,p.score)
         }
         var sky=false
@@ -124,8 +125,11 @@ extension Scene {
             sky=true
             drawn(tide.draw(data,ctx,!paths.isEmpty,nova ? novaBursts(time,live,midi,pads,sky:true):[]))
         }
-        if let helix,let engine=Helix.engine {drawn(engine.draw(helix,ctx,mixed))}
-        if let lattice,let engine=Helix.engine {drawn(engine.draw(lattice,ctx,mixed || helix != nil,symmetry:true))}
+        // Each engine adds to the picture so far, or starts a new one if it is empty.
+        var painted=mixed
+        if let passage,let engine=TunnelEngine.shared {drawn(engine.draw(passage,ctx,painted));painted=true}
+        if let helix,let engine=Helix.engine {drawn(engine.draw(helix,ctx,painted));painted=true}
+        if let lattice,let engine=Helix.engine {drawn(engine.draw(lattice,ctx,painted,symmetry:true));painted=true}
         let shared=renderingSolo() && !(others.isEmpty && parts.isEmpty)
         if shared {brush.lock()}
         ctx.saveGState()
@@ -151,12 +155,12 @@ extension Scene {
             let bursts=novaBursts(time,live,midi,pads)
             if !bursts.isEmpty,let engine=Nova.engine {drawn(engine.draw(bursts,ctx))}
         }
-        if let swarm,let engine=Murmur.engine {drawn(engine.draw(swarm,ctx,mixed || helix != nil || lattice != nil))}
-        if let solids,let engine=Solids.engine {drawn(engine.draw(solids,ctx,mixed || helix != nil || lattice != nil || swarm != nil,pop:false))}
-        if let pop,let engine=Solids.engine {drawn(engine.draw(pop,ctx,mixed || helix != nil || lattice != nil || swarm != nil || solids != nil,pop:true))}
+        if let swarm,let engine=Murmur.engine {drawn(engine.draw(swarm,ctx,painted));painted=true}
+        if let solids,let engine=Solids.engine {drawn(engine.draw(solids,ctx,painted,pop:false));painted=true}
+        if let pop,let engine=Solids.engine {drawn(engine.draw(pop,ctx,painted,pop:true));painted=true}
         // Paper goes under the finished light-on-black picture, never over it.
-        if let rosette,let engine=Rosette.engine {drawn(engine.draw(rosette,ctx,mixed || helix != nil || lattice != nil || swarm != nil || solids != nil || pop != nil))}
-        if let loom,let engine=Loom.engine {drawn(engine.draw(loom,ctx,mixed || helix != nil || lattice != nil || rosette != nil || swarm != nil || solids != nil || pop != nil))}
+        if let rosette,let engine=Rosette.engine {drawn(engine.draw(rosette,ctx,painted));painted=true}
+        if let loom,let engine=Loom.engine {drawn(engine.draw(loom,ctx,painted));painted=true}
     }
     private func finish(_ time:Double,_ ctx:CGContext)->CGContext {
         let p=project,size=ctx.width
