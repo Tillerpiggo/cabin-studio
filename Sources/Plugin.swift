@@ -535,10 +535,13 @@ final class PluginView:Desk {
             let cap=R(x:b.minX+5,y:b.midY-9,width:18,height:18)
             box(cap,ground,4,0.9)
             text(e.typing?.label(for:key) ?? String(helixKeys[j]).uppercased(),cap.midX,cap.midY,11.5,tint,.bold,0.5,true)
-            let name=t.visualFX ? names[effect]:pitchName(key),room=Double(b.width)-53
+            // The name of a drum is too long to stand beside the action.
+            let drums=t.visualFX && t.drumPads,y=drums ? b.midY-6:b.midY
+            let name=t.visualFX ? names[effect]:pitchName(key),room=Double(b.width)-(drums ? 34:53)
             let long=Double((name as NSString).size(withAttributes:[.font:NSFont.systemFont(ofSize:11.5,weight:.semibold)]).width)
-            text(name,b.minX+28,b.midY,long>room ? max(9,floor(23*room/long)/2):11.5,lit ? ground:white,.semibold,0,false,room+2)
-            text(t.visualFX && t.drumPads ? rosetteDrums[j]:pitchName(key),b.maxX-6,b.midY,9.5,lit ? ground:dim,.medium,1,true)
+            text(name,b.minX+28,y,long>room ? max(9,floor(23*room/long)/2):11.5,lit ? ground:white,.semibold,0,false,room+2)
+            if drums {text(rosetteDrums[j],b.minX+28,b.midY+8,9,lit ? ground:dim,.medium)}
+            else{text(pitchName(key),b.maxX-6,b.midY,9.5,lit ? ground:dim,.medium,1,true)}
             zone(b,"Play "+(t.visualFX ? t.effectLabel(key):pitchName(key))+" · Shift for a softer hit · Records when armed",resizeAt:nil){_,first in
                 if first {e.selectLane(self.row);e.press(self.row,key,self.shift ? 0.46:1,"plugin")}
             }
