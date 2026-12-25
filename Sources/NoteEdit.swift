@@ -62,13 +62,13 @@ extension Editor {
         show(note)
         guard tr.sounding else{return}
         if let drum=tr.kitVoice {
-            strikePan(audio.mixer,Int32(drum),Float(note.velocity*tr.volume),Int32(note.pitch-drumRoots[drum]),Float(note.duration),Float(tr.pan ?? 0))
+            strikePan(audio.mixer,Int32(drum),Float(note.velocity*tr.volume),Int32(note.pitch-drumRoots[drum]),Float(note.duration),Float(tr.pan ?? 0),Int32(selected))
             return
         }
         let token=bassToken(note.id)
         keyBass(audio.mixer,token,0,0,-1,0)
         keyBass(audio.mixer,token,Float(hertz(note.pitch)),Float(tr.volume*note.velocity),Float(clamp(note.duration*60/p.tempo,0.08,0.5)),Int32(tr.patch))
-        panBass(audio.mixer,token,Float(tr.pan ?? 0))
+        panBass(audio.mixer,token,Float(tr.pan ?? 0),Int32(selected))
     }
     func selectAllNotes(){
         noteFocus=true

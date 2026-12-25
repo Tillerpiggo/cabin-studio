@@ -59,6 +59,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         for i in 0..<4 {add(file,"Load "+Project.beat(i).name){e.replace(.beat(i))}}
         add(file,"Load Rift · Drum-Played Damage"){e.replace(.riftDemo())}
         add(file,"Load Afterimage · Effects Rack"){e.replace(.fxDemo())}
+        add(file,"Load Hall of Copies · Clones and Mute"){e.replace(.cloneDemo())}
         add(file,"Load Loom · Drum-Played Thread"){e.replace(.loomDemo())}
         add(file,"Load Rosette · Drum-Played Ink"){e.replace(.rosetteDemo())}
         add(file,"Load Lattice · Mirror Stage"){e.replace(.latticeDemo())}
@@ -214,6 +215,15 @@ if CommandLine.arguments.contains("--fx-check"){
 }
 if CommandLine.arguments.contains("--fx-sheets"){
     do {try fxSheets();exit(0)}catch{print(error);exit(1)}
+}
+if CommandLine.arguments.contains("--clone-check"){
+    do {try cloneChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
+}
+if CommandLine.arguments.contains("--mute-check"){
+    do {try muteChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
+}
+if CommandLine.arguments.contains("--clone-sheets"){
+    do {try cloneSheets();exit(0)}catch{print(error);exit(1)}
 }
 if CommandLine.arguments.contains("--rosette-check"){
     do{try checkRosette();exit(0)}catch{print(error);exit(1)}

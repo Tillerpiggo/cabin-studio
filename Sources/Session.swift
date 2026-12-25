@@ -33,6 +33,8 @@ struct Track: Codable, Equatable {
     var parent:UUID?, laneOrder:Double?, curves:[String:[Int:Double]]?
     // Effect lanes: which effect, the track it processes, and its switches.
     var fx:Int?,host:UUID?,extra:[String:Double]?
+    // What a Clones effect builds, or nil for its default pads.
+    var rig:CloneRig?
     // Stereo position of the track's sound, -1 left to 1 right.
     var pan:Double?
     func value(_ t:Double,_ parameter:String="Height") -> Double {
@@ -120,6 +122,7 @@ struct Project: Codable, Equatable {
         for (index,a) in tracks.enumerated() {
             guard (a.fx==nil)==(a.host==nil),a.fx==nil || (index>=3 && fxKinds.indices.contains(a.fx!) && hosts.contains(a.host!) && a.instrument==fxLane),
                   (a.extra ?? [:]).allSatisfy({$0.value.isFinite && (0...64).contains($0.value)}) else{throw Problem("Invalid effect lane")}
+            guard a.rig==nil || (a.fx==clonesFX && a.rig!.valid) else{throw Problem("Invalid clones")}
             guard a.parent==nil || groupIDs.contains(a.parent!),
                   (a.curves ?? [:]).allSatisfy({parameters.contains($0.key) && $0.value.allSatisfy{(0...8200).contains($0.key) && (0...2).contains($0.value)}}) else{throw Problem("Invalid automation or stack")}
             guard (a.midi != nil)==(version>=3 || index>=3) else {throw Problem("Missing MIDI track data")}
@@ -175,7 +178,7 @@ struct Scene {
                         let n=strikes[i]
                         if n.velocity>strongest.velocity {strongest=n}
                         if t<p.length && (tr.kitVoice != nil || (tr.midi==nil && tr.instrument != 8 && !tr.visualFX)) {
-                            notes.append(Note(t:t,row:Int32(r),v:Float(n.velocity*tr.level(t)),tune:Int32(n.pitch-drumRoots[r]),duration:Float(n.duration),pan:Float(tr.pan ?? 0)))
+                            notes.append(Note(t:t,row:Int32(r),v:Float(n.velocity*tr.level(t)),tune:Int32(n.pitch-drumRoots[r]),duration:Float(n.duration),pan:Float(tr.pan ?? 0),lane:Int32(r)))
                         }
                         i+=1
                     }while i<strikes.count && strikes[i].start==t
@@ -210,6 +213,8 @@ struct Scene {
         updateMix(mixer,notes,Int32(notes.count),p.tempo,p.length,p.loops,Float(p.backing),Float(p.kit))
         loopRange(mixer,p.cycle?.start ?? 0,p.cycle?.end ?? 0)
         setBass(mixer,bass,Int32(bass.count))
+        let gates=muteGates()
+        setGates(mixer,gates,Int32(gates.count))
     }
 }
 struct Clip {

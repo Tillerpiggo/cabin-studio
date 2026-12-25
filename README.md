@@ -54,13 +54,27 @@ The Split Region at Playhead shortcut is now ⇧⌘K.
 
 ## Effects and mixing
 
-FX.swift defines the five effects and runs a track's inserts on its layer
+FX.swift defines the seven effects and runs a track's inserts on its layer
 before the layers are combined. An effect is a track with its own MIDI lane
 that points at its host. Rack.swift draws the channel strip, Plugin.swift the
 device windows and presets, and MixerView.swift the mixer. Daw.swift holds
 markers, the clipboard, quantize, nudging, MIDI Learn and the ruler's loop
 strip. Rift takes no inserts because it bends every other layer. Projects with
 effects save as version 5. Run --fx-check and --screens --rack-ui for the tests.
+
+Mute.swift turns the held pads into an amount from 0 to 1 that both the picture
+and the sound read. With the Sound switch on, muteGates() writes the amounts as
+a gain curve per lane, which Mixer.cpp follows sample by sample. Pads held by
+hand go through liveGate. Run --mute-check for the tests.
+
+Clones.swift builds copies of an instrument in 3D. A pad holds a chain of
+levels, each a shape with counts, depth, spacing, size and turn. Held pads are
+joined in the order they were struck and every level is placed inside each copy
+of the level before. The result is one list of cards, up to 12,000, which
+FX.metal draws from a mipmapped copy of the layer, sorted far to near. The rig
+is stored as Track.rig, and a track without one uses the All shapes preset.
+Run --clone-check and --screens --clones-ui for the tests. --clone-sheets
+writes contact sheets of every preset to build/.
 
 ## Speed
 

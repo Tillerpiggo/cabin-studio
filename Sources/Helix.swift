@@ -9,7 +9,7 @@ let helixKeys=Array("zxcvbnm,./qw")
 let helixColors=[0x78f6e4,0xaf9afa,0xff95cf,0x8dc8ff,0xe89bff,0x61f7d7,0x7fafff,0xb8a8fd,0xffae65,0x93ecff,0xff80af,0xfcf2cb,0x80899c]
 extension Track {
     var visualFX:Bool {instrument==helixID || instrument==latticeID || instrument==rosetteID || instrument==loomID || instrument==riftID || isFX}
-    var effectNames:[String] {isFX ? kind!.actions:instrument==riftID ? riftNames:instrument==loomID ? (loomPlayMode==2 ? loomPoses:loomNames):instrument==rosetteID ? rosetteNames:instrument==latticeID ? latticeNames:helixNames}
+    var effectNames:[String] {fx==clonesFX ? clonePads.names:isFX ? kind!.actions:instrument==riftID ? riftNames:instrument==loomID ? (loomPlayMode==2 ? loomPoses:loomNames):instrument==rosetteID ? rosetteNames:instrument==latticeID ? latticeNames:helixNames}
     func effect(_ key:Int)->Int {clamp(shapeMap?[key] ?? defaultEffect(key),0,12)}
 }
 

@@ -279,7 +279,7 @@ func fxChecks()throws {
     try check(held && hits==4,"count-in waits for four clicks, got \(hits)")
     run(1,m){_,_,_ in};try check(abs(positionOf(m)-2.9)<0.06,"then the song starts")
     var peak:[Float]=[0,0];mixLevels(m,&peak)
-    transport(m,0,false);strikePan(m,0,1,0,0.25,-1)
+    transport(m,0,false);strikePan(m,0,1,0,0.25,-1,0)
     var left=0.0,right=0.0;run(0.5,m){_,l,r in left+=power(l);right+=power(r)}
     try check(left>1 && right==0,"pan moves a drum to one side")
     mixLevels(m,&peak);try check(peak[0]>0.1 && peak[1]==0,"meters follow the output")

@@ -171,10 +171,10 @@ extension Editor {
         if recording {edit{$0.tracks[r].midi?.notes.append(event)}}
         if r<3 && p.enabled(r) {live[r]=now}
         if let voice=p.tracks[r].kitVoice,p.enabled(r) {
-            strikePan(audio.mixer,Int32(voice),Float(v*p.tracks[r].volume),Int32(pitch-drumRoots[r]),0.25,Float(p.tracks[r].pan ?? 0))
+            strikePan(audio.mixer,Int32(voice),Float(v*p.tracks[r].volume),Int32(pitch-drumRoots[r]),0.25,Float(p.tracks[r].pan ?? 0),Int32(r))
         }else if p.tracks[r].patch>=0 && p.enabled(r) {
             keyBass(audio.mixer,bassToken(event.id),Float(hertz(pitch)),Float(v*p.tracks[r].volume),3600,Int32(p.tracks[r].patch))
-            panBass(audio.mixer,bassToken(event.id),Float(p.tracks[r].pan ?? 0))
+            panBass(audio.mixer,bassToken(event.id),Float(p.tracks[r].pan ?? 0),Int32(r))
         }
         invalidate()
     }
