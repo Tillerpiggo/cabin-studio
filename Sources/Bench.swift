@@ -16,7 +16,7 @@ func measure(_ name:String,_ count:Int,_ body:(Int)->Void){
     fflush(stdout)
 }
 func benchProjects()throws->[Project] {
-    [try .song(),.beat(),.stackedDemo(),.glassGarden(),.supernova(),.eventide(),.seismic(),.helixDemo(),.latticeDemo(),.rosetteDemo(),.loomDemo(),.riftDemo(),.murmurDemo(),.masqueDemo(),.solidsDemo(),.popDemo(),.hyperspace(),.passageDemo()]
+    [try .song(),.beat(),.stackedDemo(),.glassGarden(),.supernova(),.eventide(),.seismic(),.helixDemo(),.latticeDemo(),.rosetteDemo(),.loomDemo(),.riftDemo(),.murmurDemo(),.masqueDemo(),.solidsDemo(),.popDemo(),.hyperspace(),.passageDemo()]+stagings.map{$0.demo()}
 }
 // What the export timings write, and what their movies are compared with.
 func benchMovie(_ p:Project)throws->Scene {
@@ -379,8 +379,9 @@ func bench()throws {
     }
     // Which instruments and effects the drawing time goes to.
     if only?.contains("parts")==true {
+        let n=Int(ProcessInfo.processInfo.environment["SIZE"] ?? "") ?? 1080
         for p in projects {
-            let s=Scene(p.forEditing(),try p.audioURL.map{try Clip($0)}),n=1080,beats=args.contains("--giant") ? 6:24
+            let s=Scene(p.forEditing(),try p.audioURL.map{try Clip($0)}),beats=args.contains("--giant") ? 6:24
             _=s.render(1,size:n)
             var best=[String:(Double,Int)]()
             for i in 0..<beats {

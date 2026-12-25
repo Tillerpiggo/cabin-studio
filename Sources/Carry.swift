@@ -14,7 +14,7 @@ struct DropSpot:Equatable {
 extension Track {
     // The silent instruments that are played with pads.
     static func visual(_ i:Int)->Track {
-        Track(name:instruments[i],color:i==helixID || i==riftID || i==masqueID || i==solidsID ? 4:i==loomID ? 6:i==popID ? 3:0,instrument:i,volume:1,midi:Part(sound:-1))
+        Track(name:instruments[i],color:Staging.of(i)?.color ?? (i==helixID || i==riftID || i==masqueID || i==solidsID ? 4:i==loomID ? 6:i==popID ? 3:0),instrument:i,volume:1,midi:Part(sound:-1))
     }
 }
 extension Editor {

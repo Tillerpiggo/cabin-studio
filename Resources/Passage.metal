@@ -133,7 +133,11 @@ static float field(float3 p,constant Tunnel &u) {
 }
 static float3 normal(float3 p,float h,constant Tunnel &u) {
     const float2 k=float2(1,-1);
-    return normalize(k.xyy*field(p+k.xyy*h,u)+k.yyx*field(p+k.yyx*h,u)+k.yxy*field(p+k.yxy*h,u)+k.xxx*field(p+k.xxx*h,u));
+    float3 n=k.xyy*field(p+k.xyy*h,u)+k.yyx*field(p+k.yyx*h,u)+k.yxy*field(p+k.yxy*h,u)+k.xxx*field(p+k.xxx*h,u);
+    // On a ridge no way is up. One pixel without a number would spread through
+    // the glow and blacken the picture.
+    float long2=dot(n,n);
+    return long2>1e-16 ? n*rsqrt(long2):float3(0,0,-1);
 }
 static float3 lampColor(float cell,constant Tunnel &u) {
     float odd=0.5-0.5*cos(cell*TAU*0.5);

@@ -72,16 +72,16 @@ class Desk:NSView,Board {
 struct DeviceState:Codable,Equatable {
     var values:[Double],extra:[String:Double]?
     var helixMode:Int?,loomPlay:Int?,loomInner:Int?,loomTurn:Int?,burstMode:Int?,bassMode:Int?,riftBuild:Bool?,murmurPath:Int?
-    var rig:CloneRig?
+    var rig:CloneRig?,model:String?
 }
 struct DevicePreset:Codable,Equatable {var name:String,state:DeviceState}
 extension Track {
     var device:DeviceState {
-        get {DeviceState(values:knobPaths.map{self[keyPath:$0]},extra:extra,helixMode:helixMode,loomPlay:loomPlay,loomInner:loomInner,loomTurn:loomTurn,burstMode:burstMode,bassMode:bassMode,riftBuild:riftBuild,murmurPath:murmurPath,rig:rig)}
+        get {DeviceState(values:knobPaths.map{self[keyPath:$0]},extra:extra,helixMode:helixMode,loomPlay:loomPlay,loomInner:loomInner,loomTurn:loomTurn,burstMode:burstMode,bassMode:bassMode,riftBuild:riftBuild,murmurPath:murmurPath,rig:rig,model:model)}
         set {
             for (j,v) in newValue.values.enumerated() where j<5 {self[keyPath:knobPaths[j]]=clamp(v,0,knobLimits[j])}
             extra=newValue.extra;helixMode=newValue.helixMode;burstMode=newValue.burstMode;bassMode=newValue.bassMode
-            loomPlay=newValue.loomPlay;loomInner=newValue.loomInner;loomTurn=newValue.loomTurn;riftBuild=newValue.riftBuild;murmurPath=newValue.murmurPath;rig=newValue.rig
+            loomPlay=newValue.loomPlay;loomInner=newValue.loomInner;loomTurn=newValue.loomTurn;riftBuild=newValue.riftBuild;murmurPath=newValue.murmurPath;rig=newValue.rig;model=newValue.model
         }
     }
     // A preset only names what it changes. The octave of the pads is not part
@@ -114,6 +114,12 @@ extension Track {
                 for (k,v) in zip(passageKinds+["morph"],$0.1) where v != (k=="morph" ? 3:0) {e[k]=Double(v)}
                 if let start=extra?["start"] {e["start"]=start}
                 d.values=$0.2;d.extra=e.isEmpty ? nil:e
+                return DevicePreset(name:$0.0,state:d)
+            }
+        }
+        if let staging,!staging.presets.isEmpty {
+            return ([("Default",[1,1,1,1],0)]+staging.presets).map{
+                var d=device;d.values=$0.1+[1];d.helixMode=$0.2==0 ? nil:$0.2
                 return DevicePreset(name:$0.0,state:d)
             }
         }
@@ -376,6 +382,9 @@ final class PluginView:Desk {
             }
             text("Color",x,y+65,10.5,dim,.semibold)
             return
+        }else if let s=t.staging {
+            row(y,"Look",s.looks,"",t.helixMode ?? 0,s.lookHints){j in self.change{$0.helixMode=j==0 ? nil:j}}
+            if t.instrument==exhibitID {modelRow(x,y+27,w)}
         }else if t.visualFX {
             if t.oneShape {
                 let solid=t.instrument==solidsID

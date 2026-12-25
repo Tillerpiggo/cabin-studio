@@ -50,6 +50,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         add(file,"Save","s"){e.save()}
         add(file,"Save As…","S"){e.save(true)}
         file.addItem(.separator())
+        for s in stagings {add(file,"Add \(s.name) Visual Track"){e.addHelix(s.id)}}
         add(file,"Add Solids Visual Track"){e.addHelix(solidsID)}
         add(file,"Add Pop Visual Track"){e.addHelix(popID)}
         add(file,"Add Murmur Drum Visual Track","I"){e.addHelix(murmurID)}
@@ -70,6 +71,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         file.addItem(.separator())
         for i in 0..<4 {add(file,"Load "+Project.beat(i).name){e.replace(.beat(i))}}
         add(file,"Load Hyperspace · Light, Motion, Tunnel, Texture"){e.replace(.hyperspace())}
+        for s in stagings {add(file,"Load \(s.name) · \(s.note)"){e.replace(s.demo())}}
         add(file,"Load Solids · Ray-Traced Objects"){e.replace(.solidsDemo())}
         add(file,"Load Pop · Flat Color"){e.replace(.popDemo())}
         add(file,"Load Murmur · A Million Particles"){e.replace(.murmurDemo())}
@@ -229,6 +231,21 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         }
         return editor.dismissOK()
     }
+}
+if CommandLine.arguments.contains("--model-look"){
+    do{try lookAtModels();exit(0)}catch{print(error.localizedDescription);exit(1)}
+}
+if CommandLine.arguments.contains("--shot"){
+    do{try shoot();exit(0)}catch{print(error.localizedDescription);exit(1)}
+}
+if CommandLine.arguments.contains("--model-finish"){
+    do{try finishModels();exit(0)}catch{print(error.localizedDescription);exit(1)}
+}
+if CommandLine.arguments.contains("--staged-check"){
+    do{try checkStaged();exit(0)}catch{print(error.localizedDescription);exit(1)}
+}
+if CommandLine.arguments.contains("--steady"){
+    do{try checkSteady();exit(0)}catch{print(error.localizedDescription);exit(1)}
 }
 if CommandLine.arguments.contains("--fx-check"){
     do {try fxChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}

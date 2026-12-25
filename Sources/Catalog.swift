@@ -13,6 +13,7 @@ enum Catalog {
         Group("3D","cube.transparent",[helixID,latticeID,solidsID,passageID]),
         Group("Drum-Played","metronome",[rosetteID,loomID,murmurID]),
         Group("Scenes","moon.stars",[6,7,8]),
+        Group("Models","shippingbox",stagings.map(\.id)),
         Group("Whole Stage","rectangle.inset.filled",[riftID,masqueID])],instruments.count)
     static let effects=sort([
         Group("Duplicate","square.on.square",[echoFX,symmetryFX,motionFX,clonesFX]),
@@ -58,7 +59,7 @@ enum Catalog {
         muteFX:"Takes it off the stage",
         clonesFX:"3D shapes out of copies"]
     // Something without a line here falls back to its family.
-    static func about(_ i:Int)->String {visualNotes[i] ?? (families.indices.contains(i) ? families[i]:"Visual instrument")}
+    static func about(_ i:Int)->String {visualNotes[i] ?? Staging.of(i)?.note ?? (families.indices.contains(i) ? families[i]:"Visual instrument")}
     static func about(effect i:Int)->String {effectNotes[i] ?? (fxKinds.indices.contains(i) ? fxKinds[i].family:"Effect")}
     static func title(_ i:Int)->String {instruments.indices.contains(i) ? instruments[i]:"Instrument \(i+1)"}
     static func title(effect i:Int)->String {fxKinds.indices.contains(i) ? fxKinds[i].name:"Effect \(i+1)"}

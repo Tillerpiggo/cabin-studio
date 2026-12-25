@@ -4,7 +4,7 @@ extension Project {
     // One host with one effect, which plays its twelve actions in turn, four
     // beats each: held for two and left to ring for two.
     static func fxStudy(_ kind:Int,_ host:Int)->Project {
-        var p=host==loomID ? Project.loomDemo():host==helixID ? .helixDemo():host==solidsID ? .solidsDemo():host==popID ? .popDemo():Project.beat(1)
+        var p=host==loomID ? Project.loomDemo():host==helixID ? .helixDemo():host==solidsID ? .solidsDemo():host==popID ? .popDemo():Staging.of(host)?.demo() ?? Project.beat(1)
         p=p.forEditing();p.version=5;p.bars=16
         var r=3
         if p.tracks.count<4 {
@@ -225,7 +225,7 @@ func fxChecks()throws {
     func on(_ s:String)->Bool {only?.contains(s.lowercased().replacingOccurrences(of:" ",with:"-")) ?? true}
     let n=240
     for host in instruments.indices where host != riftID && host != masqueID && on(instruments[host]) {
-        var plain=(host==loomID ? Project.loomDemo():host==rosetteID ? .rosetteDemo():host==murmurID ? .murmurDemo():host==helixID ? .helixDemo():host==latticeID ? .latticeDemo():host==solidsID ? .solidsDemo():host==popID ? .popDemo():host==passageID ? .passageDemo():.beat(1)).forEditing()
+        var plain=(host==loomID ? Project.loomDemo():host==rosetteID ? .rosetteDemo():host==murmurID ? .murmurDemo():host==helixID ? .helixDemo():host==latticeID ? .latticeDemo():host==solidsID ? .solidsDemo():host==popID ? .popDemo():host==passageID ? .passageDemo():Staging.of(host)?.demo() ?? .beat(1)).forEditing()
         if host<helixID {plain.tracks[0].instrument=host}
         let r=plain.tracks.firstIndex{$0.instrument==host}!
         var q=plain;q.version=5

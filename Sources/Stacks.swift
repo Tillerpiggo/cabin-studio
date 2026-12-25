@@ -28,6 +28,7 @@ extension Track {
         if instrument==murmurID,let i=parameters.firstIndex(of:key) {return ["Size","Grain","Motion","Silk"][i]}
         if instrument==loomID,let i=parameters.firstIndex(of:key) {return ["Size","Weight","Threads","Bow"][i]}
         if instrument==rosetteID,let i=parameters.firstIndex(of:key) {return ["Size","Nib","Drift","Lace"][i]}
+        if staged,let i=parameters.firstIndex(of:key) {return staging!.dials[i]}
         if visualFX,let i=parameters.firstIndex(of:key) {return ["Depth","Width","Speed","Spacing"][i]}
         if instrument==8,let i=parameters.firstIndex(of:key) {return bassLabels[i]}
         if instrument==7,let i=parameters.firstIndex(of:key) {return ["Force","Light","Wind","Decay"][i]}
