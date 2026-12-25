@@ -233,20 +233,23 @@ static float shelter(float3 p,float3 n,constant Tunnel &u) {
     }
     return saturate(1-2.3*o);
 }
-static float4 look(float2 pixel,constant Tunnel &u) {
+// The picture without the glow of the hoops and the reflections, which come back
+// in `shine`. Nothing is hit before `clear`. A plain look leaves reflections out.
+static float4 look(float2 pixel,float clear,bool plain,thread float3 &shine,constant Tunnel &u) {
     float size=u.film.x;
     float2 uv=pixel/size*2-1;uv.y=-uv.y;
     float3 ray=normalize(float3(uv,0.86));
     float jitter=0.55+0.45*fract(52.9829189*fract(dot(floor(pixel),float2(0.06711056,0.00583715))));
     float grain=0.55/size;
-    Hit h=march(0,ray,120,0.05,REACH,jitter,grain,u);
+    Hit h=march(0,ray,120,max(0.05,clear),REACH,jitter,grain,u);
     float3 col;
     float3 sky=haze(ray,u);
     float depth=REACH;
+    shine=h.glow;
     if(h.t<0) col=sky;
     else {
         depth=h.t;
-        float3 p=ray*h.t;
+        float3 p=ray*h.t,mirrored=0;
         if(h.lamp>0) col=(lampColor(h.cell,u)*3.2+0.8*max(max(u.hoopA.r,u.hoopA.g),u.hoopA.b))*h.lamp;
         else {
             float3 n=normal(p,0.0008+grain*h.t*1.6,u);
@@ -256,7 +259,7 @@ static float4 look(float2 pixel,constant Tunnel &u) {
             float f=0.06+0.94*pow(1-saturate(dot(n,-ray)),5.0);
             // Reflections too faint to see are not worth a second ray.
             float mirror=gloss*mix(f,0.55+0.45*f,metal)*(0.35+0.65*open)*(1-smoothstep(7.0,11.0,h.t));
-            mirror=max(0.0,mirror-0.03)*1.06;
+            mirror=plain ? 0:max(0.0,mirror-0.03)*1.06;
             if(mirror>0) {
                 float3 r=reflect(ray,n),seen;
                 float3 q=p+n*0.012;
@@ -269,13 +272,13 @@ static float4 look(float2 pixel,constant Tunnel &u) {
                     seen=mix(seen,sky,1-exp(-pow(max(0.0,s.z)*u.fog.w,1.5)));
                 }
                 seen+=m.glow;
-                col+=seen*mix(float3(1),mix(u.skinA.rgb,u.skinB.rgb,0.5)*1.6,metal)*mirror;
+                mirrored=seen*mix(float3(1),mix(u.skinA.rgb,u.skinB.rgb,0.5)*1.6,metal)*mirror;
             }
         }
-        float thick=1-exp(-pow(p.z*u.fog.w,1.5));
-        col=mix(col,sky,max(thick,smoothstep(REACH*0.72,REACH,h.t)));
+        float thick=max(1-exp(-pow(p.z*u.fog.w,1.5)),smoothstep(REACH*0.72,REACH,h.t));
+        col=mix(col,sky,thick);
+        shine+=mirrored*(1-thick);
     }
-    col+=h.glow;
     // A pulse also lights the air it passes through.
     for(int i=0;i<8;++i) {
         if(u.pulse[i].y<=0) break;
@@ -285,28 +288,44 @@ static float4 look(float2 pixel,constant Tunnel &u) {
     return float4(max(col,0.0),depth);
 }
 
-kernel void tunnel(texture2d<float,access::write> out [[texture(0)]],constant Tunnel &u [[buffer(0)]],uint2 id [[thread_position_in_grid]]) {
-    out.write(look(float2(id)+0.5,u),id);
+kernel void tunnel(texture2d<float,access::write> out [[texture(0)]],texture2d<float,access::write> shine [[texture(1)]],constant Tunnel &u [[buffer(0)]],uint2 id [[thread_position_in_grid]]) {
+    float3 more;
+    out.write(look(float2(id)+0.5,0,false,more,u),id);
+    shine.write(float4(more,1),id);
 }
 static float3 press(float3 c) {return c/(1+max(c.r,max(c.g,c.b)));}
 static float3 lift(float3 c) {return c/max(0.02,1-max(c.r,max(c.g,c.b)));}
 // Edges get two more rays. Flat areas keep the one they have.
-kernel void edges(texture2d<float,access::read> raw [[texture(0)]],texture2d<float,access::write> out [[texture(1)]],
+kernel void edges(texture2d<float,access::read> raw [[texture(0)]],texture2d<float,access::write> out [[texture(1)]],texture2d<float,access::read> shine [[texture(2)]],
                   constant Tunnel &u [[buffer(0)]],uint2 id [[thread_position_in_grid]]) {
     int2 top=int2(raw.get_width()-1),p=int2(id);
-    float4 mid=raw.read(id);
-    float3 m=press(mid.rgb),lo=m,hi=m;
-    const int2 near[4]={int2(1,0),int2(-1,0),int2(0,1),int2(0,-1)};
-    for(int i=0;i<4;++i) {
-        float3 c=press(raw.read(uint2(clamp(p+near[i],int2(0),top))).rgb);
-        lo=min(lo,c);hi=max(hi,c);
+    const int2 near[5]={int2(0,0),int2(1,0),int2(-1,0),int2(0,1),int2(0,-1)};
+    float4 seen[5];
+    float3 lo=1,hi=0,m=0,here=0;
+    float clear=REACH;
+    for(int i=0;i<5;++i) {
+        uint2 q=uint2(clamp(p+near[i],int2(0),top));
+        float3 glow=shine.read(q).rgb;
+        seen[i]=raw.read(q);
+        float3 whole=seen[i].rgb+glow,c=press(whole);
+        if(i==0) {m=c;here=whole;}
+        lo=min(lo,c);hi=max(hi,c);clear=min(clear,seen[i].a);
     }
     float3 span=hi-lo;
-    if(max(span.r,max(span.g,span.b))<0.08 || mid.a>13) {out.write(mid,id);return;}
+    if(max(span.r,max(span.g,span.b))<0.08 || seen[0].a>13) {out.write(float4(here,seen[0].a),id);return;}
     const float2 grid[2]={float2(-0.33,-0.17),float2(0.33,0.17)};
     float3 sum=m;
-    for(int i=0;i<2;++i) sum+=press(look(float2(id)+0.5+grid[i],u).rgb);
-    out.write(float4(lift(sum/3),mid.a),id);
+    for(int i=0;i<2;++i) {
+        // These rays pass between the ones already drawn, so they start just
+        // before the nearest of those ended. Glow and reflections are the ones
+        // of whichever neighbor saw the same thing.
+        float3 rest;
+        float4 c=look(float2(id)+0.5+grid[i],clear*0.985-0.02,true,rest,u);
+        int same=0;
+        for(int k=1;k<5;++k) if(abs(seen[k].a-c.a)<abs(seen[same].a-c.a)) same=k;
+        sum+=press(c.rgb+shine.read(uint2(clamp(p+near[same],int2(0),top))).rgb);
+    }
+    out.write(float4(lift(sum/3),seen[0].a),id);
 }
 kernel void develop(texture2d<float,access::write> out [[texture(0)]],texture2d<float,access::read> raw [[texture(1)]],
                     texture2d<float> tight [[texture(2)]],texture2d<float> broad [[texture(3)]],

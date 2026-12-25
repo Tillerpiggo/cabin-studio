@@ -26,7 +26,7 @@ final class Tide {
         color.sourceRGBBlendFactor = .one
         color.destinationRGBBlendFactor = .one
         spray=try m.gpu.makeRenderPipelineState(descriptor:pipeline)
-        stages=try ["firmament","lake","develop","relief","ridges"].map{ name in
+        stages=try ["firmament","lake","develop","relief","ridges","rise"].map{ name in
             guard let f=lib.makeFunction(name:name) else {throw Problem("Missing shader "+name)}
             return try m.gpu.makeComputePipelineState(function:f)
         }
@@ -48,10 +48,13 @@ final class Tide {
         let n=out.width,noise=metal.noise,sky=take.light(n*5/4,.mips,high:n*3/4),far=ridges(n)
         var uniforms=data
         uniforms[1].w=(base==nil ? 0:1)+(nova.isEmpty ? 0:2)
-        let (lake,dust)=nova.isEmpty ? (take.light(n),take.light(n/2)):metal.cloud(take,nova,n)
-        take.compute(stages[0],[sky,noise,far,lake,dust],uniforms)
-        take.mips(sky)
-        take.compute(stages[1],[lake,sky,noise],uniforms)
+        let (lake,dust)=nova.isEmpty ? (take.light(n),take.light(n/2)):take.enter("water sparks \(n)"){metal.cloud(take,nova,n)}
+        take.enter("water sky \(n)"){take.compute(stages[0],[sky,noise,far,lake,dust],uniforms);take.mips(sky)}
+        take.enter("water lake \(n)"){
+            let rolling=data[2].x+data[3].x+data[4].x>0,waves=take.light(rolling ? max(16,n/2):1,.plain,.r16Float,high:rolling ? max(16,n*3/4):1)
+            if rolling {take.compute(stages[5],[waves],uniforms)}
+            take.compute(stages[1],[lake,sky,noise,waves],uniforms);take.done(waves)
+        }
         let count=Int(data[0].w)+(data[2].x+data[3].x+data[4].x>0.001 ? 16:0)
         if count>0 {
             take.render([lake],clear:nil) {drops in
