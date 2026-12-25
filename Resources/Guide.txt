@@ -271,10 +271,10 @@ Cut, and fast steps, flash the whole stage. Take care with sensitive viewers.
 
 TO ADD A VISUAL PART TO YOUR OWN PROJECT
 
-Choose File → Add Lattice Visual Track (⇧⌘Y) or Add Helix Visual Track
-(⇧⌘U). Both instruments are silent. Other tracks and backing audio keep
-playing. To use existing notes, click the lane, choose Selected above the
-library and click Lattice or Helix. This silences that lane's sound.
+Click + Track, rest on 3D and choose Lattice or Helix, or press ⇧⌘Y or ⇧⌘U.
+Both instruments are silent. Other tracks and backing audio keep playing.
+To use existing notes, click the lane, set the library to 1 track and click
+Lattice or Helix. This silences that lane's sound.
 
 Click and hold a pad, play a MIDI keyboard, or use the computer keys below.
 Play several together. Velocity sets strength. Hold to sustain a change,
@@ -296,9 +296,9 @@ Key   MIDI    Note    Lattice       Helix
  W     71      B4     Halo          Rim light
 
 Click an effect name left of the piano keys to reassign that row. Map rows
-→ All MIDI rows reaches every pitch from 0 to 127. The initial map repeats
+→ All MIDI Rows reaches every pitch from 0 to 127. The initial map repeats
 each octave. Each change affects only that pitch on that track. Use Off to
-ignore a row. Map rows → Reset row assignments restores this track's defaults.
+ignore a row. Map rows → Reset Row Assignments restores this track's defaults.
 The piano keys audition the effects. ⌘-drag on the grid to draw a long note.
 
 Several tracks of the same instrument control one shared scene. A stronger
@@ -386,8 +386,8 @@ response and its synth. The demo contains bright, rapidly moving details.
 EVENTIDE    /    8
 
 Press F then Space for the eight-bar water scene. The original score loops
-at 96 BPM. File → Load Eventide restores the demo. Choose Selected and press
-8 to add the lake to an existing arrangement. All active Eventide lanes
+at 96 BPM. File → Load Eventide restores the demo. Set the library to 1 track
+and press 8 to put the lake on the selected track. All active Eventide lanes
 share one sky and water surface.
 
 • A plays Swell. Send a pressure wave through the reflected eclipse.
@@ -462,7 +462,7 @@ double-click a blank spot on an editable track to create an empty region.
   the repeats. Double-click the arrow to remove all repeats. A loop stops
   at the next region. Hold near the edge for horizontal scrolling.
 • Edit notes in any repetition in Piano. Every linked repetition follows.
-  Right-click → Make Repeats Independent separates them for individual edits.
+  Right-click → Loop → Make Repeats Independent separates them.
 • Right-click → Split Region Here cuts a phrase at the pointer. ⇧⌘K splits
   at the playhead. Splitting a loop makes its repetitions independent.
 • Select a region and press Delete to remove it. Esc cancels a drag.
@@ -497,8 +497,19 @@ Select a track and press R. The stage counts 4, 3, 2, 1 in time with four
 clicks while the song waits, then recording starts at the playhead. Notes you
 play during the countdown sound but are not kept. Press R, Space or Esc to
 call it off. Pressing R while the song is playing records at once.
-To record without the countdown, click the BPM and choose Turn recording
-countdown off, or use Transport → Countdown Before Recording.
+To record without the countdown, click the BPM and turn off Countdown Before
+Recording. The Transport menu has it too.
+
+FIND THINGS IN THE LIBRARY
+
+Instruments and effects are sorted into groups. Click a group to open or close
+it. The small pictures show what is inside, and the instrument of the selected
+track has a frame. Click the search field and type a name, a look or a pad:
+mirror, water and Glacier all find something. Return loads the first match and
+the arrow keys choose another. Esc ends the search.
+
+Click an instrument to load it on the selected track. Set 1 track to All tracks
+to load it everywhere. Point at a row and click ＋ to add a track with it.
 
 DRAG FROM THE LIBRARY
 
@@ -525,11 +536,21 @@ selected, ⌘U moves only those notes. Notes you draw or drag by hand stay where
 you put them until you change the region's setting. A note that would land past the
 end of its region stays as played, so it never slips into the next one.
 
+USE THE MENUS
+
+Right-click a track, an effect, a region, a note, a marker, a knob, the ruler
+or anything in the library to see what you can do with it. A row with an arrow
+opens more: rest on it or press →. In one move, press, drag to a row and let go.
+
+Type while a menu is open to search it at every level. Click + Track, type
+mirror and press Return. The arrow keys, Return and Esc work in every menu.
+
 ADD EFFECTS TO A TRACK
 
 Open File → Load Afterimage · Effects Rack for Echo, Symmetry and Invert on a
-Helix track. Click + Add effect in the panel on the right, or choose an Insert
-command in the menu bar. The panel has the instrument at the top, its effects
+Helix track. Click + Add effect in the panel on the right. Effects are sorted
+by what they do. Click one to add it, or rest on it and choose a preset to add
+it with those settings. The panel has the instrument at the top, its effects
 below in order, and a level fader. Drag an effect to change the order.
 
 Echo       Repeats that drift, turn and shift in hue
@@ -732,10 +753,10 @@ Both eight-bar demos use editable MIDI notes. They contain bright flashes.
 
 TO ADD A VISUAL PART TO YOUR OWN PROJECT
 
-Choose File → Add Lattice Visual Track (⇧⌘Y) or Add Helix Visual Track
-(⇧⌘U). Both instruments are silent. Other tracks and backing audio keep
-playing. To use existing notes, click the lane, choose Selected above the
-library and click Lattice or Helix. This silences that lane's sound.
+Click + Track, rest on 3D and choose Lattice or Helix, or press ⇧⌘Y or ⇧⌘U.
+Both instruments are silent. Other tracks and backing audio keep playing.
+To use existing notes, click the lane, set the library to 1 track and click
+Lattice or Helix. This silences that lane's sound.
 
 Click and hold a pad, play a MIDI keyboard, or use the computer keys below.
 Play several together. Velocity sets strength. Hold to sustain a change,
@@ -757,9 +778,9 @@ Key   MIDI    Note    Lattice       Helix
  W     71      B4     Halo          Rim light
 
 Click an effect name left of the piano keys to reassign that row. Map rows
-→ All MIDI rows reaches every pitch from 0 to 127. The initial map repeats
+→ All MIDI Rows reaches every pitch from 0 to 127. The initial map repeats
 each octave. Each change affects only that pitch on that track. Use Off to
-ignore a row. Map rows → Reset row assignments restores this track's defaults.
+ignore a row. Map rows → Reset Row Assignments restores this track's defaults.
 The piano keys audition the effects. ⌘-drag on the grid to draw a long note.
 
 Several tracks of the same instrument control one shared scene. A stronger
@@ -812,7 +833,7 @@ Stacks control visuals, drums and MIDI synths. Backing audio stays
 independent. Save in 2.16 to retain folders, routing and curves.
 
 Click the chevron beside a track for height automation. Right-click a track
-name for Weight, Bounce and Travel curves. Draw directly in the child row,
+name → Automation for Weight, Bounce and Travel. Draw directly in the child row,
 or Shift-drag to erase. These multiply the inspector values from zero to
 double. For Supernova the lanes control Radius, Grain, Swirl and Decay in
 that order. Auto toggles automation rows without closing the piano roll.
@@ -824,8 +845,9 @@ independent visual parts above the drum pattern. Click Tracks for an overview.
 Double-click Aurora or Sparks to edit its piano roll. Toggle M and S to check each
 layer. Each part plays its own notes alongside the drums.
 
-1. Click + Track or press ⌘T. Choose an instrument on the left. Selected
-   changes only this track. All tracks assigns the instrument to every lane.
+1. Click + Track and choose an instrument, or press ⌘T for a plain MIDI track.
+   The library on the left changes it later. 1 track changes only the selected
+   track. All tracks assigns the instrument to every lane.
    Choose a sound in the piano roll and adjust its level in the inspector.
    Auto shows height automation. The trash icon removes the selected MIDI
    track. ⌘Z restores it.
@@ -838,7 +860,7 @@ layer. Each part plays its own notes alongside the drums.
 3. Play Z X C V B N M or click a piano key. The keyboard begins at the lowest
    visible pitch. Press R to record. Live MIDI parts preserve their onset times,
    velocity and held lengths. A S D still select and play the three drums.
-4. Right-click a MIDI track → Rename & MIDI Input to choose its channel.
+4. Right-click a MIDI track → More → MIDI Input to choose its channel.
    Selected listens on any channel while that track is selected. A numbered
    input always listens to that channel. Several matching lanes can record the
    same performance. The first three tracks default to Drum pads for
@@ -905,7 +927,7 @@ FX  Masque             Dancing masks that restyle the stage under them
 FX  Solids             Ray-traced objects, one for each note
 FX  Pop                Flat, loud shapes that step on the beat
 
-All tracks swaps the whole instrument. Choose Selected and click a lane name
+All tracks swaps the whole instrument. Choose 1 track and click a lane name
 to change just one voice. For a layered scene, keep Rush on Kick, put Clover on
 Snare, then Starfall on Hi-hat. Add a little Glow. Click a color to recolor that
 voice. Height sets amplitude, Weight changes thickness, Bounce shapes motion,

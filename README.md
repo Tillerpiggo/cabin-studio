@@ -176,6 +176,30 @@ and the tests wait behind that question. Add -ApplePersistenceIgnoreState YES to
 skip it. Run --screens on its own, because its virtual MIDI kit reaches every
 open copy of the app.
 
+## Menus, the library and buttons
+
+Menu.swift draws every menu except the macOS menu bar. A menu is a list of
+MenuItem, nested through `children`, and `showMenu(items,event,view,at)` opens it
+from the editor, a device window or the mixer. Each level is a borderless panel
+that never takes the keyboard. Nothing blocks while a menu is open, so the song
+plays on: one event monitor hands the menu every key and click until it closes.
+Menus.swift has what the menus say. They are built when they open.
+
+Catalog.swift sorts instruments and effects into groups, with one line about
+each. The + Track and Add effect menus and the library (Shelf.swift) all read it.
+Something new is listed under More until it has a place and a line there.
+
+Galaxy.swift is behind every lit button. It computes one patch of night sky
+when the app opens, and each button shows the part of it at its own position.
+Finished patches are kept, so drawing a button is one image copy. Use `glow` or
+the `on` state of pill, chip and icon, and leave flat colors to things that mean
+something, such as tracks and recording.
+
+Run --screens --menu-ui for the tests. It opens the menus and the library with
+real events, measures the contrast of text on every kind of button, and writes
+build/Menu*.png and build/Shelf*.png in a large and a small window. A test can
+choose a row by name: `e.pick("Duplicate","Echo")`.
+
 ## Speed
 
 Version 2.15 draws the same picture with less work. Panes.swift caches each
