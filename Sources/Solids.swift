@@ -132,81 +132,40 @@ final class Solids {
     }()
     // Past this size the picture is traced smaller and scaled up.
     static let finest=1080
-    let device:MTLDevice,queue:MTLCommandQueue
     private let trace:MTLComputePipelineState,polish:MTLComputePipelineState,develop:MTLComputePipelineState,press:MTLComputePipelineState
-    private let shrink:MPSImageBilinearScale,near:MPSImageGaussianBlur,far:MPSImageGaussianBlur,path:MTLBuffer
-    private let lock=NSLock()
-    private var store=[Int:[[MTLTexture]]]()
+    private let path:MTLBuffer
     init() throws {
-        guard let gpu=MTLCreateSystemDefaultDevice(),let q=gpu.makeCommandQueue() else{throw Problem("Missing Metal support")}
-        device=gpu;queue=q
+        guard let shared=Gpu.shared else{throw Problem("Missing Metal support")}
+        let gpu=shared.device
         // The two shader files are independent. Compile them side by side.
         var built=[Result<[MTLComputePipelineState],Error>?](repeating:nil,count:2)
         let gate=NSLock()
         DispatchQueue.concurrentPerform(iterations:2){i in
             let result=Result<[MTLComputePipelineState],Error>{
-                guard let url=Bundle.main.url(forResource:["Solids","Pop"][i],withExtension:"metal") else{throw Problem("Missing shape shaders")}
-                let lib=try gpu.makeLibrary(source:String(contentsOf:url,encoding:.utf8),options:nil)
+                let lib=try shared.library(["Solids","Pop"][i])
                 return try [["trace","polish","develop"],["print"]][i].map{try gpu.makeComputePipelineState(function:lib.makeFunction(name:$0)!)}
             }
             gate.withLock{built[i]=result}
         }
         let solid=try built[0]!.get()
         trace=solid[0];polish=solid[1];develop=solid[2];press=try built[1]!.get()[0]
-        shrink=MPSImageBilinearScale(device:gpu)
-        near=MPSImageGaussianBlur(device:gpu,sigma:2.2);far=MPSImageGaussianBlur(device:gpu,sigma:9)
         let cells=hilbertPath()
         guard let buffer=gpu.makeBuffer(bytes:cells,length:cells.count*4,options:.storageModeShared) else{throw Problem("Missing Metal memory")}
         path=buffer
     }
-    // Two pictures to swap with the caller, then the traced ones and their glow.
-    private func targets(_ n:Int)->[MTLTexture] {
-        if let ready=store[n]?.popLast() {return ready}
-        func texture(_ size:Int,_ byte:Bool=false)->MTLTexture {
-            let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:byte ? .bgra8Unorm:.rgba16Float,width:max(1,size),height:max(1,size),mipmapped:false)
-            d.storageMode=byte ? .shared:.private;d.usage=[.shaderRead,.shaderWrite]
-            return device.makeTexture(descriptor:d)!
+    func encode(_ take:Take,_ stage:ShapeStage,pop:Bool,_ base:MTLTexture?,_ out:MTLTexture) {
+        let n=out.width
+        var rows=stage.rows;rows[0].x=Float(n);rows[0].w=base==nil ? 0:1
+        func run(_ state:MTLComputePipelineState,_ images:[MTLTexture]) {
+            take.compute(state,images,rows){$0.setBuffer(self.path,offset:0,index:1)}
         }
-        let m=min(n,Solids.finest)
-        return [texture(n,true),texture(n,true),texture(m),texture(m),texture(m/2),texture(m/2),texture(m/6),texture(m/6)]
-    }
-    @discardableResult
-    func draw(_ stage:ShapeStage,_ ctx:CGContext?,_ mixed:Bool=false,pop:Bool,output:MTLTexture?=nil)->Bool {
-        autoreleasepool {
-            let n=output?.width ?? ctx!.width
-            // Nothing sounds: the picture under it is already finished.
-            if stage.count==0,mixed,output==nil {return true}
-            let t=lock.withLock{targets(n)},area=MTLRegionMake2D(0,0,n,n)
-            defer{lock.withLock{store[n,default:[]].append(t)}}
-            if mixed,let ctx {
-                ctx.flush()
-                t[0].replace(region:area,mipmapLevel:0,withBytes:ctx.data!,bytesPerRow:ctx.bytesPerRow)
-            }
-            var rows=stage.rows;rows[0].x=Float(n);rows[0].w=mixed ? 1:0
-            let final=output ?? t[1]
-            lock.lock()
-            let cmd=queue.makeCommandBuffer()!
-            func run(_ state:MTLComputePipelineState,_ size:Int,_ images:[MTLTexture]) {
-                let pass=cmd.makeComputeCommandEncoder()!
-                pass.setComputePipelineState(state)
-                for (i,image) in images.enumerated() {pass.setTexture(image,index:i)}
-                pass.setBytes(&rows,length:rows.count*16,index:0);pass.setBuffer(path,offset:0,index:1)
-                pass.dispatchThreads(MTLSize(width:size,height:size,depth:1),threadsPerThreadgroup:MTLSize(width:8,height:8,depth:1))
-                pass.endEncoding()
-            }
-            if pop {run(press,n,[final,t[0]])}else{
-                run(trace,t[2].width,[t[2]]);run(polish,t[3].width,[t[3],t[2]])
-                shrink.encode(commandBuffer:cmd,sourceTexture:t[3],destinationTexture:t[4])
-                near.encode(commandBuffer:cmd,sourceTexture:t[4],destinationTexture:t[5])
-                shrink.encode(commandBuffer:cmd,sourceTexture:t[5],destinationTexture:t[6])
-                far.encode(commandBuffer:cmd,sourceTexture:t[6],destinationTexture:t[7])
-                run(develop,n,[final,t[3],t[5],t[7],t[0]])
-            }
-            cmd.commit();lock.unlock();cmd.waitUntilCompleted()
-            if let error=cmd.error {print("Solids",error);return false}
-            if output==nil,let ctx {t[1].getBytes(ctx.data!,bytesPerRow:ctx.bytesPerRow,from:area,mipmapLevel:0)}
-            return true
-        }
+        if pop {run(press,[out,base ?? take.blank]);return}
+        let m=min(n,Solids.finest),first=take.light(m),clean=take.light(m)
+        let a=take.light(m/2),near=take.light(m/2),b=take.light(m/6),far=take.light(m/6)
+        run(trace,[first]);run(polish,[clean,first])
+        take.shrink(clean,a);take.blur(2.2,a,near);take.shrink(near,b);take.blur(9,b,far)
+        run(develop,[out,clean,near,far,base ?? take.blank])
+        take.done(first,clean,a,near,b,far)
     }
 }
 

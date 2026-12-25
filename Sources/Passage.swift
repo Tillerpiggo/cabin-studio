@@ -315,7 +315,7 @@ func checkPassage() throws {
                 // A note on beat one lights the tunnel at once, so compare without waves.
                 func picture(_ t:Double)->[UInt8] {
                     var v=s.passageView(t,[:],[:])!;v.pulses=[]
-                    let c=bitmap(240);TunnelEngine.shared!.draw(v,c);return Array(UnsafeRawBufferPointer(start:c.data!,count:240*c.bytesPerRow))
+                    let c=Take.still(240){TunnelEngine.shared!.encode($0,v,nil,$1)}!;return Array(UnsafeRawBufferPointer(start:c.data!,count:240*c.bytesPerRow))
                 }
                 // The seam may move the picture no more than the same step does just after it.
                 let seam=change(picture(q.length-0.0005),picture(0.0005)),step=change(picture(0.0005),picture(0.0015))
@@ -421,24 +421,7 @@ func passageUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     e.restore();try need(e.p==demo,"undo")
 
     // Live playback writes to the screen surface. It must match export.
-    let plane=CAMetalLayer(),scene=e.scene,direct=DispatchSemaphore(value:0)
-    plane.device=TunnelEngine.shared!.device;plane.pixelFormat = .bgra8Unorm
-    plane.framebufferOnly=false;plane.drawableSize=CGSize(width:480,height:480)
-    var shown=[UInt8](repeating:0,count:480*480*4)
-    DispatchQueue.global().async {
-        if let d=scene.renderDirect(plane,17,480,[10,10,10],[:],[:]) {
-            let gpu=TunnelEngine.shared!,b=gpu.device.makeBuffer(length:shown.count,options:.storageModeShared)!
-            let cmd=gpu.queue.makeCommandBuffer()!,copy=cmd.makeBlitCommandEncoder()!
-            copy.copy(from:d.texture,sourceSlice:0,sourceLevel:0,sourceOrigin:MTLOrigin(),sourceSize:MTLSize(width:480,height:480,depth:1),
-                      to:b,destinationOffset:0,destinationBytesPerRow:480*4,destinationBytesPerImage:shown.count)
-            copy.endEncoding();cmd.commit();cmd.waitUntilCompleted()
-            memcpy(&shown,b.contents(),shown.count)
-        }
-        direct.signal()
-    }
-    direct.wait()
-    let still=scene.render(17,size:480).dataProvider!.data! as Data
-    try need(shown.contains{$0 != 0} && zip(shown,still).allSatisfy{abs(Int($0)-Int($1))<=1},"the live stage must match export")
+    try liveMatchesExport(e.scene,17)
     e.saved=e.p;e.replace(Project(name:"Untitled"));e.addHelix(passageID)
     e.arm();e.press(3,63,1,"a");e.release("a");e.press(3,69,0.8,"b");e.release("b")
     try need(e.grips.count==2 && e.grips.allSatisfy{$0.recorded && !$0.idle},"recorded pads are played live")

@@ -168,21 +168,7 @@ func solidsUI(_ e:Editor,_ capture:(String)throws->Void)throws {
         for _ in hints {e.restore()}
         precondition(e.p==demo)
         // Live playback writes to the screen surface. It must match export.
-        let plane=CAMetalLayer(),scene=e.scene,done=DispatchSemaphore(value:0),gpu=Solids.engine!
-        plane.device=gpu.device;plane.pixelFormat = .bgra8Unorm;plane.framebufferOnly=false;plane.drawableSize=CGSize(width:480,height:480)
-        var shown=[UInt8](repeating:0,count:480*480*4)
-        DispatchQueue.global().async {
-            if let d=scene.renderDirect(plane,at,480,[10,10,10],[:],[:]) {
-                let b=gpu.device.makeBuffer(length:shown.count,options:.storageModeShared)!,cmd=gpu.queue.makeCommandBuffer()!,copy=cmd.makeBlitCommandEncoder()!
-                copy.copy(from:d.texture,sourceSlice:0,sourceLevel:0,sourceOrigin:MTLOrigin(),sourceSize:MTLSize(width:480,height:480,depth:1),
-                          to:b,destinationOffset:0,destinationBytesPerRow:480*4,destinationBytesPerImage:shown.count)
-                copy.endEncoding();cmd.commit();cmd.waitUntilCompleted();memcpy(&shown,b.contents(),shown.count)
-            }
-            done.signal()
-        }
-        done.wait()
-        let still=scene.render(at,size:480).dataProvider!.data! as Data
-        precondition(shown.contains{$0 != 0} && zip(shown,still).allSatisfy{abs(Int($0)-Int($1))<=1})
+        try liveMatchesExport(e.scene,at)
         e.saved=e.p;e.replace(Project(name:"Untitled"));e.addHelix(id)
         e.arm();e.press(3,60,1,"a");e.release("a");e.press(3,64,0.8,"b");e.release("b");e.stop()
         precondition(e.p.tracks[3].midi!.notes.map(\.pitch)==[60,64] && e.scene.synthNotes([]).isEmpty)

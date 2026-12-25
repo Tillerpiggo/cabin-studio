@@ -352,7 +352,7 @@ struct FXUnit {
 
 // One instrument alone, and the inserts it runs through.
 struct FXLayer {
-    var host:Int,scene:Scene,units:[FXUnit],paper:Bool,sky:Bool
+    var host:Int,scene:Scene,units:[FXUnit],paper:Bool
 }
 extension Project {
     // The same project with only some instruments left in it. The rest keep
@@ -379,10 +379,10 @@ extension Scene {
             if lanes.isEmpty {continue}
             hosted.insert(r)
             var scene=self
-            scene.project=p.alone([r]);scene.bare=true;scene.notes=[]
+            scene.project=p.alone([r]);scene.bare=true;scene.nightly=false;scene.notes=[]
             for i in scene.events.indices where i != r {scene.events[i]=[]}
             let kind=p.tracks[r].instrument
-            layers.append(FXLayer(host:r,scene:scene,units:lanes.map{FXUnit(p,$0)},paper:kind==rosetteID || kind==loomID,sky:kind==0))
+            layers.append(FXLayer(host:r,scene:scene,units:lanes.map{FXUnit(p,$0)},paper:kind==rosetteID || kind==loomID))
         }
         if hosted.isEmpty {return}
         var scene=self
@@ -395,21 +395,20 @@ extension Scene {
     }
     // Draws the hosts through their inserts. Returns false when no effect is
     // sounding, and then the ordinary picture is already right.
-    func stackLayers(_ t:Double,_ ctx:CGContext,_ input:FXInput)->Bool {
+    func stackLayers(_ take:Take,_ t:Double,_ input:FXInput,_ out:MTLTexture)->Bool {
         guard let engine=FXEngine.shared,let rest=rest.first else{return false}
         guard layers.contains(where:{layer in layer.units.contains{$0.sounding(t,input)}}) else{return false}
         var scene=rest
         scene.helixClock=helixClock;scene.audition=audition;scene.placed=placed;scene.touches=touches;scene.coast=coast
-        scene.instrumentsOnly(t,ctx,live:input.live,midi:input.midi,pads:input.pads)
-        ctx.flush()
+        let under=take.picture(out.width)
+        scene.ensemble(take,t,input,under)
         let paper=rest.project.tracks.indices.contains{i in
             let tr=rest.project.tracks[i]
             return rest.project.enabled(i) && tr.volume>0 && (tr.instrument==rosetteID || tr.instrument==loomID)
         }
-        // An export draws the frame again when the GPU drops it.
-        let done=FXFrame(engine,self,input).draw(t,ctx,paper)
-        drawn(done)
-        return done
+        FXFrame(engine,self,take).draw(t,input,under,paper,out)
+        take.done(under)
+        return true
     }
 }
 extension FXUnit {
@@ -424,16 +423,12 @@ final class FXEngine {
     static let shared:FXEngine? = {
         do{return try FXEngine()}catch{print("Effect shader error",error);return nil}
     }()
-    let device:MTLDevice,queue:MTLCommandQueue
-    var pipelines=[String:MTLComputePipelineState]()
+    private(set) var pipelines=[String:MTLComputePipelineState]()
     let cards:MTLRenderPipelineState
-    let near:MPSImageGaussianBlur,far:MPSImageGaussianBlur
-    private let lock=NSLock()
-    private var store=[Int:[MTLTexture]]()
     init() throws {
-        guard let gpu=MTLCreateSystemDefaultDevice(),let q=gpu.makeCommandQueue(maxCommandBufferCount:256),
-              let url=Bundle.main.url(forResource:"FX",withExtension:"metal"),let more=Bundle.main.url(forResource:"Vivid",withExtension:"metal") else{throw Problem("Missing effect shaders")}
-        device=gpu;queue=q
+        guard let shared=Gpu.shared,let url=Bundle.main.url(forResource:"FX",withExtension:"metal"),
+              let more=Bundle.main.url(forResource:"Vivid",withExtension:"metal") else{throw Problem("Missing effect shaders")}
+        let gpu=shared.device
         // Both files share the helpers above the first kernel. They compile side by side.
         let first=try String(contentsOf:url,encoding:.utf8),second=try String(contentsOf:more,encoding:.utf8)
         let sources=[first,first.components(separatedBy:"kernel void lift")[0]+second]
@@ -451,8 +446,6 @@ final class FXEngine {
             let result=Result{try gpu.makeComputePipelineState(function:(lib.makeFunction(name:names[i]) ?? vivid.makeFunction(name:names[i]))!)}
             gate.withLock{built[i]=result}
         }
-        near=MPSImageGaussianBlur(device:gpu,sigma:3);far=MPSImageGaussianBlur(device:gpu,sigma:11)
-        near.edgeMode = .clamp;far.edgeMode = .clamp
         for (name,result) in zip(names,built) {pipelines[name]=try result!.get()}
         let d=MTLRenderPipelineDescriptor(),color=d.colorAttachments[0]!
         d.vertexFunction=lib.makeFunction(name:"cloneCard");d.fragmentFunction=lib.makeFunction(name:"clonePicture")
@@ -461,93 +454,49 @@ final class FXEngine {
         color.sourceRGBBlendFactor = .one;color.destinationRGBBlendFactor = .oneMinusSourceAlpha
         cards=try gpu.makeRenderPipelineState(descriptor:d)
     }
-    // `shared` textures move pixels to and from the processor. `drawn` ones
-    // are drawn into, and `mips` hold every smaller size of a picture.
-    enum Use:Int {case plain,shared,drawn,mips}
-    func texture(_ n:Int,_ use:Use = .plain)->MTLTexture {
-        let shared=use == .shared
-        return lock.withLock{
-            if let t=store[n*4+use.rawValue]?.popLast() {return t}
-            let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:shared ? .bgra8Unorm:.rgba16Float,width:n,height:n,mipmapped:use == .mips)
-            d.storageMode=shared ? .shared:.private
-            d.usage=use == .drawn ? [.shaderRead,.renderTarget]:[.shaderRead,.shaderWrite]
-            return device.makeTexture(descriptor:d)!
-        }
-    }
-    func recycle(_ list:[MTLTexture]) {
-        lock.withLock{
-            for t in list {
-                let use:Use=t.storageMode == .shared ? .shared:t.usage.contains(.renderTarget) ? .drawn:t.mipmapLevelCount>1 ? .mips:.plain
-                store[t.width*4+use.rawValue,default:[]].append(t)
-            }
-            // Resizing the stage leaves odd sizes behind.
-            if store.count>24 {store.removeAll()}
-        }
-    }
 }
 let fxShaders=["echo","invert","reverb","distort","symmetry","light","motion","tunnel","surface","mute"]
 
 // Everything one picture needs. Inserts run in order, and an echo asks the
 // chain before it for older pictures, so any order of effects is exact.
 final class FXFrame {
-    let engine:FXEngine,scene:Scene,input:FXInput
-    private var cmd:MTLCommandBuffer
-    private var used=[MTLTexture]()
-    private var drawn=[String:MTLTexture]()
-    init(_ engine:FXEngine,_ scene:Scene,_ input:FXInput) {
-        self.engine=engine;self.scene=scene;self.input=input
-        cmd=engine.queue.makeCommandBuffer()!
-    }
-    private func scratch(_ n:Int,_ use:FXEngine.Use = .plain)->MTLTexture {
-        let t=engine.texture(n,use);used.append(t);return t
-    }
+    let engine:FXEngine,scene:Scene,take:Take
+    // The host at each moment and size it was asked for, until its layer is done.
+    private struct Moment:Hashable {var size:Int,time:Int}
+    private var drawn=[Moment:MTLTexture]()
+    init(_ engine:FXEngine,_ scene:Scene,_ take:Take) {self.engine=engine;self.scene=scene;self.take=take}
     private func run(_ name:String,_ out:MTLTexture,_ textures:[MTLTexture],_ values:[SIMD4<Float>]=[],_ taps:[SIMD4<Float>]=[]) {
-        let e=cmd.makeComputeCommandEncoder()!
-        e.setComputePipelineState(engine.pipelines[name]!)
-        e.setTexture(out,index:0)
-        for (i,t) in textures.enumerated() {e.setTexture(t,index:i+1)}
-        if name=="echo" || name=="motion" {
-            // Every slot of the array needs something bound.
-            for i in textures.count..<(name=="echo" ? 12:7) {e.setTexture(textures[0],index:i+1)}
-        }
-        for (i,list) in [values,taps].enumerated() where !list.isEmpty {
-            // Metal copies at most 4 KB inline. A full formation is that large.
-            list.withUnsafeBytes{
-                if $0.count<4096 {e.setBytes($0.baseAddress!,length:$0.count,index:i)}
-                else{e.setBuffer(engine.device.makeBuffer(bytes:$0.baseAddress!,length:$0.count),offset:0,index:i)}
-            }
-        }
-        e.dispatchThreads(MTLSize(width:out.width,height:out.height,depth:1),threadsPerThreadgroup:MTLSize(width:16,height:8,depth:1))
-        e.endEncoding()
+        // Every slot of an array of pictures needs something bound.
+        let slots=name=="echo" ? 12:name=="motion" ? 7:textures.count
+        let all=[out]+textures+Array(repeating:textures[0],count:max(0,slots-textures.count))
+        take.compute(engine.pipelines[name]!,all,values){$0.rows(taps,1,self.take)}
     }
-    func draw(_ t:Double,_ ctx:CGContext,_ paper:Bool)->Bool {
-        autoreleasepool {
-            let n=ctx.width
-            defer{engine.recycle(used)}
-            var under=upload(ctx,paper ? 1:0,false)
-            for layer in scene.layers {
-                let top=signal(layer,layer.units.count-1,t,input,n,0),out=scratch(n)
-                run("lay",out,[under,top])
-                under=out
+    // Lays every host, through its inserts, over the picture of all the others.
+    func draw(_ t:Double,_ input:FXInput,_ rest:MTLTexture,_ paper:Bool,_ out:MTLTexture) {
+        let n=out.width
+        var under=lift(rest,paper)
+        for layer in scene.layers {
+            let sheet=take.scope {
+                let top=signal(layer,layer.units.count-1,t,input,n,0),sheet=take.light(n)
+                run("lay",sheet,[under,top])
+                return sheet
             }
-            let out=scratch(n,.shared)
-            run("finishLayers",out,[under])
-            cmd.commit();cmd.waitUntilCompleted()
-            if cmd.error != nil {return false}
-            out.getBytes(ctx.data!,bytesPerRow:ctx.bytesPerRow,from:MTLRegionMake2D(0,0,n,n),mipmapLevel:0)
-            return true
+            take.letGo(Array(drawn.values));drawn=[:]
+            take.done(under)
+            under=sheet
         }
+        run("finishLayers",out,[under])
+        take.done(under)
     }
-    private func upload(_ ctx:CGContext,_ paper:Float,_ sky:Bool)->MTLTexture {
-        ctx.flush()
-        let n=ctx.width,raw=scratch(n,.shared),out=scratch(n)
-        raw.replace(region:MTLRegionMake2D(0,0,n,n),mipmapLevel:0,withBytes:ctx.data!,bytesPerRow:ctx.bytesPerRow)
-        run("lift",out,[raw],[SIMD4(Float(n),sky ? 1:0,paper,0)])
+    // Light on black gets alpha 0, ink on paper 1.
+    private func lift(_ picture:MTLTexture,_ paper:Bool)->MTLTexture {
+        let out=take.light(picture.width)
+        run("lift",out,[picture],[SIMD4(paper ? 1:0,0,0,0)])
         return out
     }
     // The instrument itself at any beat.
     private func instrument(_ layer:FXLayer,_ time:Double,_ input:FXInput,_ n:Int)->MTLTexture {
-        let key="\(layer.host) \(n) \(Int((time*100000).rounded()))"
+        let key=Moment(size:n,time:Int((time*100000).rounded()))
         if let t=drawn[key] {return t}
         var s=layer.scene,t=time,input=input
         if t<0 && s.project.looping {
@@ -558,15 +507,19 @@ final class FXFrame {
             input.pads=input.pads.mapValues{$0.map{var a=$0;a.start+=shift;return a}}
         }
         s.helixClock=input.clock;s.audition=scene.audition;s.placed=scene.placed;s.touches=scene.touches;s.coast=scene.coast
-        let ctx=bitmap(n)
-        s.instrumentsOnly(t,ctx,live:input.live,midi:input.midi,pads:input.pads)
-        let out=upload(ctx,layer.paper ? 1:0,layer.sky)
+        let picture=take.picture(n)
+        s.ensemble(take,t,input,picture)
+        let out=lift(picture,layer.paper)
+        take.done(picture);take.keep(out)
         drawn[key]=out
         return out
     }
     // The output of insert k. -1 is the instrument.
     private func signal(_ layer:FXLayer,_ k:Int,_ t:Double,_ input:FXInput,_ n:Int,_ depth:Int)->MTLTexture {
         if k<0 {return instrument(layer,t,input,n)}
+        return take.scope{insert(layer,k,t,input,n,depth)}
+    }
+    private func insert(_ layer:FXLayer,_ k:Int,_ t:Double,_ input:FXInput,_ n:Int,_ depth:Int)->MTLTexture {
         let unit=layer.units[k]
         let hits=unit.hits(t,input,ahead:unit.kind==reverbFX ? 1.5:0)
         let held=unit.remap(hits,t)
@@ -577,7 +530,7 @@ final class FXFrame {
         func past(_ tap:FXTap,_ size:Int)->MTLTexture {
             signal(layer,k-1,t-tap.back,input.past(tap.back,t),size,depth+1)
         }
-        let out=scratch(n)
+        let out=take.light(n)
         if unit.kind==echoFX {
             let list=taps.flatMap{[SIMD4(Float($0.scale),Float($0.angle),Float($0.x),Float($0.y)),SIMD4(Float($0.gain),Float($0.hue),0,0)]}
             let old=taps.map{past($0,small($0.scale>0.7 && $0.gain>0.4 ? 2:$0.scale<0.5 ? 4:3))}
@@ -586,16 +539,17 @@ final class FXFrame {
         }
         if unit.kind==reverbFX {
             let size=small(4)
-            var tail=scratch(size),started=false
+            var tail=take.light(size),started=false
             for tap in taps.sorted(by:{$0.back>$1.back}) {
-                let next=past(tap,size),sum=scratch(size),blurred=scratch(size)
+                let next=past(tap,size),sum=take.light(size),blurred=take.light(size)
                 run("gather",sum,[tail,next],[SIMD4(Float(tap.gain*0.62),started ? 1:0,0,0)])
-                engine.near.encode(commandBuffer:cmd,sourceTexture:sum,destinationTexture:blurred)
+                take.blur(3,sum,blurred,edge:.clamp)
+                take.done(tail,sum,next)
                 tail=blurred;started=true
             }
             if !started {run("gather",tail,[dry,dry],[SIMD4(0,0,0,0)])}
-            let wide=scratch(size)
-            engine.far.encode(commandBuffer:cmd,sourceTexture:tail,destinationTexture:wide)
+            let wide=take.light(size)
+            take.blur(11,tail,wide,edge:.clamp)
             run("reverb",out,[dry,tail,wide],u)
             return out
         }
@@ -611,34 +565,27 @@ final class FXFrame {
         }
         if unit.kind==lightFX || unit.kind==tunnelFX || unit.kind==textureFX {
             // The layer twice more, softer each time: its slopes and its glow.
-            let half=scratch(small(2)),near=scratch(small(2)),quarter=scratch(small(4)),wide=scratch(small(4))
-            run("shrinkLayer",half,[dry]);engine.near.encode(commandBuffer:cmd,sourceTexture:half,destinationTexture:near)
-            run("shrinkLayer",quarter,[near]);engine.far.encode(commandBuffer:cmd,sourceTexture:quarter,destinationTexture:wide)
+            let half=take.light(small(2)),near=take.light(small(2)),quarter=take.light(small(4)),wide=take.light(small(4))
+            run("shrinkLayer",half,[dry]);take.blur(3,half,near,edge:.clamp)
+            run("shrinkLayer",quarter,[near]);take.blur(11,quarter,wide,edge:.clamp)
             run(fxShaders[unit.kind],out,[dry,near,wide],u)
             return out
         }
         if unit.kind==clonesFX {
             var build=unit.build(hits,t,input.clock ?? t)
             build.view.z=layer.paper ? 1:0
-            let source=scratch(n,.mips),stage=scratch(n,.drawn)
+            let source=take.light(n,.mips),stage=take.light(n,.ink)
             run("cloneSource",source,[dry])
-            let blit=cmd.makeBlitCommandEncoder()!
-            blit.generateMipmaps(for:source);blit.endEncoding()
-            let d=MTLRenderPassDescriptor()
-            d.colorAttachments[0].texture=stage
-            d.colorAttachments[0].loadAction = .clear;d.colorAttachments[0].clearColor=MTLClearColor(red:0,green:0,blue:0,alpha:0)
-            let e=cmd.makeRenderCommandEncoder(descriptor:d)!
-            if !build.cards.isEmpty {
-                e.setRenderPipelineState(engine.cards)
-                let bytes=build.cards.count*MemoryLayout<CloneCard>.stride
-                e.setVertexBuffer(engine.device.makeBuffer(bytes:build.cards,length:bytes)!,offset:0,index:0)
-                var view=build.view
-                e.setVertexBytes(&view,length:MemoryLayout<SIMD4<Float>>.stride,index:1)
-                e.setFragmentBytes(&view,length:MemoryLayout<SIMD4<Float>>.stride,index:1)
-                e.setFragmentTexture(source,index:0)
-                e.drawPrimitives(type:.triangleStrip,vertexStart:0,vertexCount:4,instanceCount:build.cards.count)
+            take.mips(source)
+            take.render([stage]) {pass in
+                guard !build.cards.isEmpty else{return}
+                let (cards,at)=take.store(build.cards)
+                pass.setRenderPipelineState(engine.cards)
+                pass.setVertexBuffer(cards,offset:at,index:0)
+                pass.setVertexBytes(&build.view,length:16,index:1);pass.setFragmentBytes(&build.view,length:16,index:1)
+                pass.setFragmentTexture(source,index:0)
+                pass.drawPrimitives(type:.triangleStrip,vertexStart:0,vertexCount:4,instanceCount:build.cards.count)
             }
-            e.endEncoding()
             run("cloneFinish",out,[dry,stage],[u[0],build.view])
             return out
         }

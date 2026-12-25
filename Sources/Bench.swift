@@ -136,13 +136,10 @@ func bench()throws {
                 CVPixelBufferLockBaseAddress(b,.readOnly);defer{CVPixelBufferUnlockBaseAddress(b,.readOnly)}
                 return Data(bytes:CVPixelBufferGetBaseAddress(b)!,count:CVPixelBufferGetBytesPerRow(b)*size)
             }
-            var made:CVPixelBufferPool?
-            CVPixelBufferPoolCreate(nil,nil,[kCVPixelBufferPixelFormatTypeKey:kCVPixelFormatType_32BGRA,kCVPixelBufferWidthKey:size,kCVPixelBufferHeightKey:size] as CFDictionary,&made)
-            let pool=made!,alone=(0..<n).map{i in autoreleasepool{frame(i,pool)}}
+            let pool=framePool(size)!,alone=(0..<n).map{i in autoreleasepool{frame(i,pool)}}
             var bad=0
             for _ in 0..<3 {
                 DispatchQueue.concurrentPerform(iterations:n){ i in autoreleasepool {
-                    renderSolo(true);defer{renderSolo(false)}
                     if frame(i,pool) != alone[i] {lock.withLock{bad+=1}}
                 }}
             }
@@ -159,14 +156,13 @@ func bench()throws {
             let s=try benchMovie(p),q=s.project,size=1080
             let reader=try AVAssetReader(asset:asset),out=AVAssetReaderTrackOutput(track:track,outputSettings:[kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA])
             reader.add(out);reader.startReading()
-            var made:CVPixelBufferPool?
-            CVPixelBufferPoolCreate(nil,nil,[kCVPixelBufferPixelFormatTypeKey:kCVPixelFormatType_32BGRA,kCVPixelBufferWidthKey:size,kCVPixelBufferHeightKey:size] as CFDictionary,&made)
+            let pool=framePool(size)!
             var i=0,seen=0,total=0.0,worst=0.0,at=0
             while let sample=out.copyNextSampleBuffer() {
                 defer{i+=1}
                 guard i%11==0,let b=CMSampleBufferGetImageBuffer(sample) else{continue}
                 autoreleasepool {
-                    let a=s.frame(Double(i)/60*q.tempo/60,size,made!)!
+                    let a=s.frame(Double(i)/60*q.tempo/60,size,pool)!
                     CVPixelBufferLockBaseAddress(a,.readOnly);CVPixelBufferLockBaseAddress(b,.readOnly)
                     defer{CVPixelBufferUnlockBaseAddress(a,.readOnly);CVPixelBufferUnlockBaseAddress(b,.readOnly)}
                     let x=CVPixelBufferGetBaseAddress(a)!.assumingMemoryBound(to:UInt8.self),y=CVPixelBufferGetBaseAddress(b)!.assumingMemoryBound(to:UInt8.self)
@@ -286,16 +282,14 @@ func bench()throws {
         print("— frames 1080, side by side, not encoded")
         for p in projects {
             let s=Scene(p.forEditing(),try p.audioURL.map{try Clip($0)}),n=240
-            var made:CVPixelBufferPool?
-            CVPixelBufferPoolCreate(nil,nil,[kCVPixelBufferPixelFormatTypeKey:kCVPixelFormatType_32BGRA,kCVPixelBufferWidthKey:1080,kCVPixelBufferHeightKey:1080,kCVPixelBufferIOSurfacePropertiesKey:[:] as CFDictionary] as CFDictionary,&made)
-            let pool=made!
+            let pool=framePool(1080)!
             _=s.frame(1,1080,pool)
             for width in [1,3,5,8] {
                 let permits=DispatchSemaphore(value:width),group=DispatchGroup(),t=benchClock()
                 for i in 0..<n {
                     permits.wait()
                     DispatchQueue.global(qos:.userInitiated).async(group:group){autoreleasepool{
-                        renderSolo(true);defer{renderSolo(false);permits.signal()}
+                        defer{permits.signal()}
                         _=s.frame((p.score ? 96:0)+p.tempo/3600*Double(i*4),1080,pool)
                     }}
                 }

@@ -7,29 +7,18 @@ struct Burst {
     var priority:Float {light.w*shape.x*exp(-origin.z*1.25)}
 }
 
-// Shared HDR pipelines. The offline writer and preview keep independent targets.
 final class Nova {
     static let engine:Nova? = {
         do{return try Nova()}
         catch {print("Metal renderer unavailable:",error);return nil}
     }()
-    let gpu:MTLDevice,queue:MTLCommandQueue
+    let gpu:MTLDevice
     let stars:MTLRenderPipelineState,gas:MTLComputePipelineState,finish:MTLComputePipelineState
     let noise:MTLTexture
-    let scale:MPSImageBilinearScale
-    let tight:MPSImageGaussianBlur, broad:MPSImageGaussianBlur
-    let lock=NSLock()
-    // Render targets are checked out per frame, so several frames can be in
-    // flight while the lock only covers encoding.
-    var pools=[Int:[[MTLTexture]]]()
-    func recycle(_ size:Int,_ list:[MTLTexture]){lock.withLock{pools[size,default:[]].append(list)}}
     init()throws{
-        guard let device=MTLCreateSystemDefaultDevice(),let queue=device.makeCommandQueue() else{
-            throw Problem("No Metal device")
-        }
-        gpu=device;self.queue=queue
-        guard let url=Bundle.main.url(forResource:"Nova",withExtension:"metal") else{throw Problem("Missing Nova.metal")}
-        let lib=try device.makeLibrary(source:try String(contentsOf:url,encoding:.utf8),options:nil)
+        guard let shared=Gpu.shared else{throw Problem("No Metal device")}
+        let device=shared.device,lib=try shared.library("Nova")
+        gpu=device
         let render=MTLRenderPipelineDescriptor()
         render.vertexFunction=lib.makeFunction(name:"stars")
         render.fragmentFunction=lib.makeFunction(name:"spark")
@@ -40,9 +29,6 @@ final class Nova {
         stars=try device.makeRenderPipelineState(descriptor:render)
         gas=try device.makeComputePipelineState(function:lib.makeFunction(name:"gas")!)
         finish=try device.makeComputePipelineState(function:lib.makeFunction(name:"finish")!)
-        scale=MPSImageBilinearScale(device:device)
-        tight=MPSImageGaussianBlur(device:device,sigma:2.6)
-        broad=MPSImageGaussianBlur(device:device,sigma:10.5)
         let d=MTLTextureDescriptor()
         d.textureType = .type3D;d.width=64;d.height=64;d.depth=64
         d.pixelFormat = .r8Unorm;d.storageMode = .shared
@@ -54,74 +40,41 @@ final class Nova {
         }
         bytes.withUnsafeBytes{noise.replace(region:MTLRegionMake3D(0,0,0,64,64,64),mipmapLevel:0,slice:0,withBytes:$0.baseAddress!,bytesPerRow:64,bytesPerImage:4096)}
     }
-    func textures(_ size:Int)->[MTLTexture] {
-        if let list=pools[size]?.popLast() {return list}
-        func surface(_ n:Int,_ ldr:Bool=false)->MTLTexture {
-            let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:ldr ? .bgra8Unorm:.rgba16Float,width:n,height:n,mipmapped:false)
-            d.storageMode=ldr ? .shared:.private
-            d.usage=[.renderTarget,.shaderRead,.shaderWrite]
-            return gpu.makeTexture(descriptor:d)!
+    // The cloud in linear light: grains at full size and gas at half. Eventide
+    // reads both before it reuses the grains for water.
+    func cloud(_ take:Take,_ input:[Burst],_ n:Int)->(grains:MTLTexture,dust:MTLTexture) {
+        let bursts=Array(input.sorted{$0.priority>$1.priority}.prefix(18)),grains=take.light(n),dust=take.light(n/2)
+        take.render([grains]) {encoder in
+            encoder.setRenderPipelineState(stars)
+            for var b in bursts {
+                // Fade the outer part of the point buffer with the burst instead
+                // of switching its particle count when another note hits.
+                let budget=clamp(b.priority*2,0.06,1)
+                let count=Int(86000*budget)
+                b.optics.y=Float(n)
+                b.optics.z=min(2.2,1/sqrt(budget));b.optics.w=Float(count)
+                encoder.setVertexBytes(&b,length:MemoryLayout<Burst>.stride,index:0)
+                encoder.drawPrimitives(type:.point,vertexStart:0,vertexCount:count)
+            }
         }
-        let list=[surface(size),surface(size/2),surface(size/2),surface(size/2),surface(size/4),surface(size/4),surface(size,true),surface(size,true)]
-        return list
-    }
-    private func dispatch(_ encoder:MTLComputeCommandEncoder,_ size:Int) {
-        encoder.dispatchThreads(MTLSize(width:size,height:size,depth:1),threadsPerThreadgroup:MTLSize(width:16,height:8,depth:1))
-        encoder.endEncoding()
-    }
-    // Caller holds the texture-pool lock. Eventide reads both linear HDR
-    // surfaces before reusing the grain target for water and tone mapping.
-    func encodeCloud(_ input:[Burst],_ n:Int,_ surfaces:[MTLTexture],_ command:MTLCommandBuffer){
-        let bursts=Array(input.sorted{$0.priority>$1.priority}.prefix(18))
-        let pass=MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture=surfaces[0]
-        pass.colorAttachments[0].loadAction = .clear
-        pass.colorAttachments[0].storeAction = .store
-        let encoder=command.makeRenderCommandEncoder(descriptor:pass)!
-        encoder.setRenderPipelineState(stars)
-        for var b in bursts {
-            // Fade the outer part of the point buffer with the burst instead
-            // of switching its particle count when another note hits.
-            let budget=clamp(b.priority*2,0.06,1)
-            let count=Int(86000*budget)
-            b.optics.y=Float(n)
-            b.optics.z=min(2.2,1/sqrt(budget));b.optics.w=Float(count)
-            encoder.setVertexBytes(&b,length:MemoryLayout<Burst>.stride,index:0)
-            encoder.drawPrimitives(type:.point,vertexStart:0,vertexCount:count)
+        take.compute(gas,[dust,noise]) {haze in
+            bursts.withUnsafeBytes{haze.setBytes($0.baseAddress!,length:$0.count,index:0)}
+            var count=UInt32(bursts.count)
+            haze.setBytes(&count,length:4,index:1)
         }
-        encoder.endEncoding()
-        let haze=command.makeComputeCommandEncoder()!
-        haze.setComputePipelineState(gas)
-        haze.setTexture(surfaces[1],index:0);haze.setTexture(noise,index:1)
-        bursts.withUnsafeBytes{haze.setBytes($0.baseAddress!,length:$0.count,index:0)}
-        var count=UInt32(bursts.count)
-        haze.setBytes(&count,length:4,index:1)
-        dispatch(haze,n/2)
+        return (grains,dust)
     }
-    @discardableResult
-    func draw(_ input:[Burst],_ ctx:CGContext,output:MTLTexture?=nil)->Bool {
-        guard !input.isEmpty else{return false}
-        return autoreleasepool {
-            let n=ctx.width,surfaces=lock.withLock{textures(n)},region=MTLRegionMake2D(0,0,n,n)
-            ctx.flush()
-            surfaces[6].replace(region:region,mipmapLevel:0,withBytes:ctx.data!,bytesPerRow:ctx.bytesPerRow)
-            defer{recycle(n,surfaces)}
-            lock.lock()
-            let command=queue.makeCommandBuffer()!
-            encodeCloud(input,n,surfaces,command)
-            scale.encode(commandBuffer:command,sourceTexture:surfaces[0],destinationTexture:surfaces[2])
-            tight.encode(commandBuffer:command,sourceTexture:surfaces[2],destinationTexture:surfaces[3])
-            scale.encode(commandBuffer:command,sourceTexture:surfaces[3],destinationTexture:surfaces[4])
-            broad.encode(commandBuffer:command,sourceTexture:surfaces[4],destinationTexture:surfaces[5])
-            let composite=command.makeComputeCommandEncoder()!
-            composite.setComputePipelineState(finish)
-            for (i,j) in [0,1,3,5,6,7].enumerated(){composite.setTexture(j==7 ? (output ?? surfaces[j]):surfaces[j],index:i)}
-            dispatch(composite,n)
-            command.commit();lock.unlock();command.waitUntilCompleted()
-            if let error=command.error {print(error);return false}
-            if output==nil {surfaces[7].getBytes(ctx.data!,bytesPerRow:ctx.bytesPerRow,from:region,mipmapLevel:0)}
-            return true
-        }
+    // Two sizes of bloom.
+    func bloom(_ take:Take,_ light:MTLTexture)->(tight:MTLTexture,broad:MTLTexture) {
+        let n=light.width,a=take.light(n/2),tight=take.light(n/2),b=take.light(n/4),broad=take.light(n/4)
+        take.shrink(light,a);take.blur(2.6,a,tight);take.shrink(tight,b);take.blur(10.5,b,broad)
+        take.done(a,b)
+        return (tight,broad)
+    }
+    func encode(_ take:Take,_ bursts:[Burst],_ base:MTLTexture,_ out:MTLTexture) {
+        let (grains,dust)=cloud(take,bursts,out.width),(tight,broad)=bloom(take,grains)
+        take.compute(finish,[grains,dust,tight,broad,base,out],over:out)
+        take.done(grains,dust,tight,broad)
     }
 }
 

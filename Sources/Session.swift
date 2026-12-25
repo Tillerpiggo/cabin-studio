@@ -153,7 +153,8 @@ struct Scene {
     var events=[[E]](), notes=[Note]()
     var spectrum=[Float](), audition=false
     // Hosts with inserts are drawn on their own, then laid over the rest.
-    var layers=[FXLayer](),rest=[Scene](),bare=false
+    // `nightly` is false when Rush leaves its night sky out.
+    var layers=[FXLayer](),rest=[Scene](),bare=false,nightly=true
     init(_ input:Project,_ clip:Clip?=nil) {
         var p=input
         for r in p.tracks.indices {

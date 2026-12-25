@@ -73,22 +73,16 @@ final class Helix {
     static let engine:Helix? = {
         do{return try Helix()}catch{print("Helix shader error",error);return nil}
     }()
-    let device:MTLDevice,queue:MTLCommandQueue
     let wind:MTLRenderPipelineState,optics:MTLComputePipelineState
     let lattice:MTLRenderPipelineState,radiance:MTLComputePipelineState
-    let shrink:MPSImageBilinearScale,blur:MPSImageGaussianBlur
-    private let lock=NSLock()
-    private var store=[Int:[[MTLTexture]]]()
     init() throws {
-        guard let gpu=MTLCreateSystemDefaultDevice(),let q=gpu.makeCommandQueue(),
-              let url=Bundle.main.url(forResource:"Helix",withExtension:"metal") else{throw Problem("Missing Helix Metal support")}
-        device=gpu;queue=q
-        guard let url2=Bundle.main.url(forResource:"Lattice",withExtension:"metal") else{throw Problem("Missing Lattice.metal")}
+        guard let shared=Gpu.shared else{throw Problem("Missing Metal support")}
+        let gpu=shared.device
         // The two shader files are independent. Compile them side by side.
         var built=[Result<MTLLibrary,Error>?](repeating:nil,count:2)
         let gate=NSLock()
         DispatchQueue.concurrentPerform(iterations:2){i in
-            let result=Result{try gpu.makeLibrary(source:String(contentsOf:i==0 ? url:url2,encoding:.utf8),options:nil)}
+            let result=Result{try shared.library(["Helix","Lattice"][i])}
             gate.withLock{built[i]=result}
         }
         let lib=try built[0]!.get(),second=try built[1]!.get()
@@ -105,60 +99,23 @@ final class Helix {
         color.isBlendingEnabled=false
         lattice=try gpu.makeRenderPipelineState(descriptor:d)
         radiance=try gpu.makeComputePipelineState(function:second.makeFunction(name:"radiance")!)
-        shrink=MPSImageBilinearScale(device:gpu)
-        blur=MPSImageGaussianBlur(device:gpu,sigma:4)
     }
-    func targets(_ n:Int)->[MTLTexture] {
-        if let existing=store[n]?.popLast() {return existing}
-        func texture(_ size:Int,_ byte:Bool=false)->MTLTexture {
-            let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:byte ? .bgra8Unorm:.rgba16Float,width:size,height:size,mipmapped:false)
-            d.storageMode=byte ? .shared:.private
-            d.usage=[.renderTarget,.shaderRead,.shaderWrite]
-            return device.makeTexture(descriptor:d)!
-        }
-        let t=[texture(n*3/2),texture(n/3),texture(n/3),texture(n,true),texture(n,true)]
-        return t
-    }
-    @discardableResult
-    func draw(_ data:[SIMD4<Float>],_ ctx:CGContext?,_ mixed:Bool=false,symmetry:Bool=false,output:MTLTexture?=nil)->Bool {
-        return autoreleasepool {
-            let n=output?.width ?? ctx!.width,t=lock.withLock{targets(n)},area=MTLRegionMake2D(0,0,n,n)
-            if mixed,let ctx {
-                ctx.flush()
-                t[3].replace(region:area,mipmapLevel:0,withBytes:ctx.data!,bytesPerRow:ctx.bytesPerRow)
+    func encode(_ take:Take,_ data:[SIMD4<Float>],symmetry:Bool,_ base:MTLTexture?,_ out:MTLTexture) {
+        let n=out.width,fine=take.light(n*3/2,.ink),low=take.light(n/3),soft=take.light(n/3)
+        var values=data;values[4].z=base==nil ? 0:1
+        if symmetry {values[4].w=Float(fine.width)}
+        take.render([fine],clear:MTLClearColorMake(0,0,0,1)) {raster in
+            raster.setRenderPipelineState(symmetry ? lattice:wind)
+            values.withUnsafeBytes{
+                if symmetry {raster.setFragmentBytes($0.baseAddress!,length:$0.count,index:0)}
+                else{raster.setVertexBytes($0.baseAddress!,length:$0.count,index:0)}
             }
-            defer{lock.withLock{store[n,default:[]].append(t)}}
-            var values=data;values[4].z=mixed ? 1:0
-            lock.lock()
-            let cmd=queue.makeCommandBuffer()!,pass=MTLRenderPassDescriptor()
-            let a=pass.colorAttachments[0]!
-            a.texture=t[0];a.loadAction = .clear;a.storeAction = .store
-            a.clearColor=MTLClearColorMake(0,0,0,1)
-            let raster=cmd.makeRenderCommandEncoder(descriptor:pass)!
-            if symmetry {
-                values[4].w=Float(t[0].width)
-                raster.setRenderPipelineState(lattice)
-                values.withUnsafeBytes{raster.setFragmentBytes($0.baseAddress!,length:$0.count,index:0)}
-                raster.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:3)
-            }else{
-            raster.setRenderPipelineState(wind)
-            values.withUnsafeBytes{raster.setVertexBytes($0.baseAddress!,length:$0.count,index:0)}
-            raster.drawPrimitives(type:.triangleStrip,vertexStart:0,vertexCount:4,instanceCount:513*8)
-            }
-            raster.endEncoding()
-            shrink.encode(commandBuffer:cmd,sourceTexture:t[0],destinationTexture:t[1])
-            blur.encode(commandBuffer:cmd,sourceTexture:t[1],destinationTexture:t[2])
-            let film=cmd.makeComputeCommandEncoder()!
-            film.setComputePipelineState(symmetry ? radiance:optics)
-            for (i,image) in [output ?? t[4],t[0],t[2],t[3]].enumerated(){film.setTexture(image,index:i)}
-            values.withUnsafeBytes{film.setBytes($0.baseAddress!,length:$0.count,index:0)}
-            film.dispatchThreads(MTLSize(width:n,height:n,depth:1),threadsPerThreadgroup:MTLSize(width:16,height:8,depth:1))
-            film.endEncoding()
-            cmd.commit();lock.unlock();cmd.waitUntilCompleted()
-            if cmd.error != nil {return false}
-            if let ctx {t[4].getBytes(ctx.data!,bytesPerRow:ctx.bytesPerRow,from:area,mipmapLevel:0)}
-            return true
+            if symmetry {raster.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:3)}
+            else{raster.drawPrimitives(type:.triangleStrip,vertexStart:0,vertexCount:4,instanceCount:513*8)}
         }
+        take.shrink(fine,low);take.blur(4,low,soft)
+        take.compute(symmetry ? radiance:optics,[out,fine,soft,base ?? fine],values)
+        take.done(fine,low,soft)
     }
 }
 
