@@ -19,6 +19,11 @@ func shoot()throws {
     let look=option("look").flatMap{Int($0)},pads=(option("pads") ?? "").split(separator:",").compactMap{Int($0)}
     list=list.flatMap{p in (option("model")?.split(separator:",").map(String.init) ?? [""]).map{id in
         var p=p
+        // One model or a few pads are looked at alone.
+        if !id.isEmpty || !pads.isEmpty,let r=p.tracks.firstIndex(where:\.staged) {
+            let own=p.tracks[r].midi?.id
+            p.tracks[r].curves=nil;p.tracks.removeAll{$0.staged && $0.midi?.id != own}
+        }
         for r in p.tracks.indices where p.tracks[r].staged {
             if !id.isEmpty {p.tracks[r].show(id)}
             if let look {p.tracks[r].helixMode=look}

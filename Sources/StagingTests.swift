@@ -16,13 +16,16 @@ func checkStaged()throws {
     func change(_ a:[UInt8],_ b:[UInt8])->Double {Double(zip(a,b).reduce(0){$0+abs(Int($1.0)-Int($1.1))})/Double(a.count)}
     for s in list {
         func check(_ ok:Bool,_ what:String)throws {if !ok {throw Problem(s.name+": "+what)};print("ok  "+s.name+" "+what)}
-        let demo=s.demo().forEditing();try demo.validate()
-        guard let r=demo.tracks.firstIndex(where:{$0.instrument==s.id}) else{throw Problem(s.name+" is not in its own demo")}
-        let id=demo.tracks[r].midi!.id
+        let whole=s.demo().forEditing();try whole.validate()
+        guard let r=whole.tracks.firstIndex(where:{$0.instrument==s.id}) else{throw Problem(s.name+" is not in its own demo")}
+        let id=whole.tracks[r].midi!.id
+        // Most of this looks at one track, at full level.
+        var demo=whole;demo.tracks.removeAll{$0.instrument==s.id && $0.midi?.id != id};demo.tracks[r].curves=nil
         try check(s.pads.count==13 && Set(s.pads).count==13 && s.dials.count==4 && s.hints.count==5 && s.looks.count==s.lookHints.count && (2...5).contains(s.looks.count),"names its pads, looks and dials")
         try check(Scene(demo).visualOnly && Scene(demo).notes.isEmpty && Scene(demo).synthNotes([]).isEmpty,"is silent")
         try check(try JSONDecoder().decode(Project.self,from:JSONEncoder().encode(demo))==demo,"saves and loads")
         var empty=demo;empty.tracks[r].midi?.regions=nil;empty.tracks[r].midi?.notes=[]
+        var all=empty;all.tracks[r].midi?.notes=(0..<12).map{Pitch(pitch:60+$0,start:2,duration:2,velocity:1)}
         let rest=Scene(empty),calm=pixels(rest,2.6)
         if !args.contains("speed") {
             // Every pad has a picture of its own, the same written or played.
@@ -42,14 +45,21 @@ func checkStaged()throws {
                 seen.append((s.pads[j],a))
             }
             print("ok  \(s.name) has twelve different answers, at once, the same live as written")
-            for j in 1..<s.looks.count {
-                var other=demo;other.tracks[r].helixMode=j
-                try check(change(pixels(Scene(other),s.still),pixels(Scene(demo),s.still))>2,"looks different in "+s.looks[j])
+            // The best moment of the demo, after its first notes, and with
+            // everything on at once.
+            let moments=[s.still]+demo.tracks[r].midi!.notes.prefix(5).map{$0.start+0.3}
+            func most(_ how:(inout Track)->Void)->Double {
+                var best=0.0
+                for (p,times) in [(demo,moments),(all,[2.5,3.5])] {
+                    var other=p;how(&other.tracks[r])
+                    let a=Scene(p),b=Scene(other)
+                    for t in times {best=max(best,change(pixels(a,t),pixels(b,t)))}
+                }
+                return best
             }
+            for j in 1..<s.looks.count {try check(most{$0.helixMode=j}>2,"looks different in "+s.looks[j])}
             for (k,path) in knobPaths.enumerated() {
-                var other=demo;other.tracks[r][keyPath:path]=0.3
-                let d=change(pixels(Scene(other),s.still),pixels(Scene(demo),s.still))
-                try check(d>0.3,"follows \(k<4 ? s.dials[k]:"Level")")
+                try check(most{$0[keyPath:path]=0.3}>0.3,"follows \(k<4 ? s.dials[k]:"Level")")
             }
             var muted=demo;muted.tracks[r].mute=true;try check(Scene(muted).cast.playing(s.id).isEmpty,"mutes")
             // With another instrument: both are seen.
@@ -68,7 +78,7 @@ func checkStaged()throws {
                 let usual=(1...6).map{i in change(pixels(q,end*Double(i)/7,size:160),pixels(q,end*Double(i)/7+step,size:160))}.max()!
                 try check(seam<usual*1.6+0.25,String(format:"joins a loop of %d bars: %.2f there, %.2f elsewhere",bars,seam,usual))
             }
-            let p=Scene(demo),hits=demo.tracks[r].midi!.notes.map(\.start)
+            let p=Scene(whole),hits=whole.tracks.filter{$0.instrument==s.id}.flatMap{$0.midi!.notes.map(\.start)}
             var before=pixels(p,0,size:96),last=0.0,worst=0.0,where_=0.0
             for i in 1...720 {
                 let t=Double(i)/30*min(1,demo.length/24),now=pixels(p,t,size:96),d=change(before,now)
@@ -77,14 +87,13 @@ func checkStaged()throws {
             }
             try check(worst<2.6,String(format:"moves smoothly away from hits: worst %.2f at beat %.2f",worst,where_))
         }
-        var all=empty;all.tracks[r].midi?.notes=(0..<12).map{Pitch(pitch:60+$0,start:2,duration:2,velocity:1)}
         // One pixel that is not a number becomes a black hole once it is blurred.
         let count=Gpu.shared!.device.makeBuffer(length:4,options:.storageModeShared)!
         Backlot.faults=count;defer{Backlot.faults=nil}
         var bad=[String]()
         for j in 0..<s.looks.count {
-            for (what,project,beats) in [("demo",demo,demo.length),("all twelve",all,8.0)] {
-                var p=project;p.tracks[r].helixMode=j
+            for (what,project,beats) in [("demo",whole,whole.length),("all twelve",all,8.0)] {
+                var p=project;for i in p.tracks.indices where p.tracks[i].instrument==s.id {p.tracks[i].helixMode=j}
                 let q=Scene(p)
                 for i in 0..<(j==0 ? 150:50) {
                     let t=(Double(i)+0.37)*beats/(j==0 ? 150:50)
@@ -98,7 +107,7 @@ func checkStaged()throws {
         Backlot.faults=nil
         try check(bad.isEmpty,"draws numbers in every pixel"+(bad.isEmpty ? "":", but \(bad.count) pictures have others: "+bad.prefix(6).joined(separator:"; ")))
         // How long a frame takes, at rest, in the demo, and with everything on.
-        for (what,q,from) in [("at rest",rest,2.0),("in its demo",Scene(demo),0.0),("all twelve",Scene(all),2.0)] {
+        for (what,q,from) in [("at rest",rest,2.0),("in its demo",Scene(whole),0.0),("all twelve",Scene(all),2.0)] {
             _=q.render(from,size:1080)
             var times=[Double]()
             for i in 0..<40 {

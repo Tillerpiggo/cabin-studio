@@ -367,9 +367,10 @@ def lotus():
         parts = []
         for r, (count, long, wide, (shut, wide_open), offset, c0, c1) in enumerate(rings):
             for k in range(count):
-                lean = mix(shut, wide_open, o ** (1.0 + 0.25 * r)) + 0.05 * math.sin(k * 2.4 + r)
+                own = float(smooth(0.13 * r + 0.018 * (k % 3), 0.58 + 0.14 * r, o))
+                lean = mix(shut, wide_open, own) + 0.05 * math.sin(k * 2.4 + r)
 
-                def petal(p, q, lean=lean, long=long, wide=wide, r=r):
+                def petal(p, q, lean=lean, long=long, wide=wide, r=r, o=own):
                     s = (q - 0.5) * 2
                     w = wide * np.sin(np.clip(p * 0.90 + 0.10, 0, 1) ** 0.85 * math.pi) ** 0.62 * (1 - 0.22 * p)
                     a = lean * (1 - (1 - o) * 1.12 * p ** 1.1) + 0.30 * o * p ** 2 * (0.6 - 0.2 * r)
@@ -425,17 +426,21 @@ def reeds():
         a, d = rng.uniform(0, TAU), 0.17 * math.sqrt(rng.random())
         l = rng.uniform(0.55, 1.35)
         parts.append(blade(l, rng.uniform(0.008, 0.014), rng.uniform(0.25, 1.15), 0x0c2f36, 0x3f8f86, 0, rng.uniform(-1.5, 1.5), n=16, m=3, fold=0.5).turn(rng.uniform(0, TAU)).move(d * math.cos(a), d * math.sin(a), 0))
+        # Light runs up along them, a short one is reached sooner.
+        parts[-1].glow[:] = 0.16
+        parts[-1].along *= l / 1.6
     for k in range(9):
         a, d, h = rng.uniform(0, TAU), 0.13 * math.sqrt(rng.random()), rng.uniform(0.95, 1.55)
         lean = rng.uniform(0.02, 0.16)
         way = rng.uniform(0, TAU)
         u = np.linspace(0, 1, 16)
         path = np.stack([d * math.cos(a) + lean * u ** 2 * math.cos(way), d * math.sin(a) + lean * u ** 2 * math.sin(way), h * u], 1)
-        parts.append(tube(path, 0.0055 * (1 - 0.4 * u), 6, material=0, color=W(0x2a6a66), glow=0))
+        parts.append(tube(path, 0.0055 * (1 - 0.4 * u), 6, material=0, color=W(0x2a6a66), glow=0.30))
+        parts[-1].along *= h / 1.6
         v = np.linspace(0, 1, 14)
         head = np.stack([0.0165 * np.sin(np.clip(v, 0.01, 0.99) * math.pi) ** 0.35, 0.17 * v], 1)
         parts.append(lathe(head, 12, 1, color=mix(W(0xffd0a0), W(0xffffff), v[:, None]), glow=0.35 + 0.65 * v, thin=1.0).move(*path[-1]))
-        parts[-1].along[:] = k / 8
+        parts[-1].along[:] = h / 1.6 + 0.02
     place("Reeds", join(parts), [paint("Blades", rough=0.5, skin=0x60d0b0, thin=0.8), paint("Seeds", closed=True, rough=0.6, skin=0xffd8a0, thin=1, glow=0xffffff, strength=0.08, played=0.9)])
     return {"title": "Reeds"}
 
