@@ -61,7 +61,7 @@ struct Bars {
 final class Notes {
     let all:[Pitch]
     private let bars:Bars,gate=NSLock()
-    private var places:[UUID:Int]?
+    private var places:[UUID:Int]?,sum:Int?
     init(_ list:[Pitch]) {all=list;bars=Bars(list.map{($0.start,$0.end)})}
     // Every note that may still show at beat t, in the order of the lane.
     func near(_ t:Double,back:Double,ahead:Double=0,lap:Double?)->[Pitch] {
@@ -79,6 +79,17 @@ final class Notes {
         gate.withLock {
             if places==nil {places=Dictionary(all.enumerated().map{($1.id,$0)},uniquingKeysWith:{a,_ in a})}
             return places![id]
+        }
+    }
+    // The same for a copy, which has other ids.
+    func matches(_ other:Notes)->Bool {all.count==other.all.count && (holds(other.all) || content==other.content)}
+    private var content:Int {
+        gate.withLock {
+            if let sum {return sum}
+            var h=Hasher()
+            for n in all {h.combine(n.pitch);h.combine(n.start);h.combine(n.duration);h.combine(n.velocity)}
+            sum=h.finalize()
+            return sum!
         }
     }
     // Edits leave the notes of other lanes where they are in memory.

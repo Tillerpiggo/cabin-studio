@@ -247,6 +247,42 @@ func fxChecks()throws {
         }
         try check(idle && weak.isEmpty,instruments[host]+": idle effects change nothing, played effects show, bypass is clean"+(weak.isEmpty ? "":" · no change from \(weak) idle \(idle)"))
     }
+    // Two copies of a track with different effects draw their instrument once.
+    if on("twins") {
+        for demo in try benchProjects() {
+            guard let r=demo.tracks.indices.first(where:{$0>=3 && demo.tracks[$0].instrument>=helixID && demo.tracks[$0].visualFX}) else{continue}
+            let kind=demo.tracks[r].instrument
+            if kind==riftID || kind==masqueID {continue}
+            var p=demo.forEditing();p.version=5
+            let first=p.tracks.firstIndex{$0.midi?.id==demo.tracks[r].midi!.id}!
+            guard case .lane(let copy)?=p.duplicate([.lane(first)]).first else{throw Problem("No copy of "+instruments[kind])}
+            let ids=[first,copy].map{p.tracks[$0].midi!.id}
+            func row(_ i:Int)->Int {p.tracks.firstIndex{$0.midi?.id==ids[i]}!}
+            for (i,fx) in [placeFX,colorFX].enumerated() {
+                let lane=p.insertEffect(fx,on:row(i)),whole=p.length
+                p.tracks[lane].midi?.notes=[Pitch(pitch:61+i,start:0,duration:whole,velocity:1)]
+            }
+            // The same picture from a track that is not quite a copy.
+            var other=p;other.tracks[row(1)].curves=(p.tracks[row(1)].curves ?? [:]).merging(["Nothing":[0:1]]){a,_ in a}
+            let a=Scene(p),b=Scene(other),name=instruments[kind].lowercased()
+            func drawn(_ s:Scene,_ t:Double)->([UInt8],Int) {
+                Take.ledger=[:];defer{Take.ledger=nil}
+                let picture=pixels(s.render(t,size:n))
+                return (picture,Take.ledger!.filter{$0.key.lowercased().hasPrefix(name+" ")}.reduce(0){$0+$1.value.passes})
+            }
+            let two=a.backstage.layers.filter{ids.contains(p.tracks[$0.host].midi!.id)}.map(\.twin)
+            guard two.count==2,two[0]==two[1],Set(b.backstage.layers.map(\.twin)).count==b.backstage.layers.count else{throw Problem("\(name): copies are not known as such")}
+            for t in [1.3,p.length*0.6] {
+                let x=drawn(a,t),y=drawn(b,t)
+                guard x.0==y.0 else{throw Problem("\(name): a shared picture is another one at \(t), by \(far(x.0,y.0))")}
+                guard x.1<y.1 || y.1==0 else{throw Problem("\(name): drawn \(x.1) times for two copies, \(y.1) times apart")}
+            }
+            // Hands on one of them must not show on the other.
+            let live=pixels(a.render(1.3,size:n,midi:[ids[1]:[Pitch(pitch:63,start:1,duration:1,velocity:1)]]))
+            guard live==pixels(b.render(1.3,size:n,midi:[ids[1]:[Pitch(pitch:63,start:1,duration:1,velocity:1)]])) else{throw Problem("\(name): playing one copy changes the other")}
+            print("ok  \(instruments[kind]): two copies are drawn once and look the same")
+        }
+    }
     guard on("mixer") else{print("fx checks passed");return}
     // Structure.
     var p=Project.fxDemo();let host=p.tracks.firstIndex{$0.instrument==helixID}!

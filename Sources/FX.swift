@@ -371,6 +371,16 @@ struct FXLayer {
     var host:Int,scene:Scene,units:[FXUnit],paper:Bool
     // What it shows as an instrument, after its first insert, and so on.
     var reels:[Reel]
+    // The first host whose instrument shows exactly the same, often its own.
+    var twin:Int
+}
+extension Track {
+    // All that decides its picture, apart from its notes and its place.
+    var look:Track {
+        var t=self
+        t.name="";t.mute=false;t.solo=false;t.pan=nil;t.parent=nil;t.laneOrder=nil;t.host=nil;t.hits=[:];t.midi=nil
+        return t
+    }
 }
 // Hosts with inserts are drawn on their own, then laid over the rest.
 struct Stagehand {
@@ -413,12 +423,21 @@ extension Scene {
             guard cast.only==nil else{return made}
             let hosts=inserts.keys.sorted().filter{project.tracks[$0].instrument != riftID && project.tracks[$0].instrument != masqueID}
             if hosts.isEmpty {return made}
+            // Copies of a track differ in their effects, not in what they play.
+            var looks=[[Int]:[(host:Int,look:Track,notes:Notes)]]()
             for r in hosts {
                 var scene=self
                 scene.cast=Cast(project,only:[r]);scene.bare=true;scene.nightly=false
                 let kind=project.tracks[r].instrument,units=inserts[r]!,player=scene.cast.players as [AnyObject]
+                var twin=r
+                // The bursts and the lake look at the row as well.
+                if r>=3,!(6...8).contains(kind),let own=scene.cast.players.first {
+                    let key=[kind,own.notes.all.count],look=own.track.look
+                    if let first=looks[key]?.first(where:{$0.look==look && $0.notes.matches(own.notes)}) {twin=first.host}
+                    else{looks[key,default:[]].append((r,look,own.notes))}
+                }
                 made.layers.append(FXLayer(host:r,scene:scene,units:units,paper:kind==rosetteID || kind==loomID,
-                                           reels:(0...units.count).map{Reel.of(player+units.prefix($0).map{$0 as AnyObject},project,spectrum)}))
+                                           reels:(0...units.count).map{Reel.of(player+units.prefix($0).map{$0 as AnyObject},project,spectrum)},twin:twin))
             }
             var scene=self
             scene.cast=Cast(project,only:Set(cast.players.map(\.row)).subtracting(hosts))
@@ -493,8 +512,9 @@ let fxShaders=["echo","invert","reverb","distort","symmetry","light","motion","t
 // chain before it for older pictures, so any order of effects is exact.
 final class FXFrame {
     let engine:FXEngine,scene:Scene,layers:[FXLayer],take:Take
-    // The host at each moment and size it was asked for, until its layer is done.
-    private struct Moment:Hashable {var size:Int,time:Int}
+    // The host at each moment and size it was asked for, until its layer is
+    // done and those of all its twins.
+    private struct Moment:Hashable {var look:Int,size:Int,time:Int}
     private var drawn=[Moment:MTLTexture]()
     init(_ engine:FXEngine,_ scene:Scene,_ layers:[FXLayer],_ take:Take) {self.engine=engine;self.scene=scene;self.layers=layers;self.take=take}
     private func run(_ name:String,_ out:MTLTexture,_ textures:[MTLTexture],_ values:[SIMD4<Float>]=[],_ taps:[SIMD4<Float>]=[]) {
@@ -508,13 +528,13 @@ final class FXFrame {
     func draw(_ t:Double,_ input:FXInput,_ rest:MTLTexture,_ paper:Bool,_ out:MTLTexture) {
         let n=out.width
         var under=take.sheet(rest,paper:paper)
-        for layer in layers {
+        for (i,layer) in layers.enumerated() {
             let sheet=take.scope {
                 let top=signal(layer,layer.units.count-1,t,input,n,0),sheet=take.light(n)
                 run("lay",sheet,[under,top])
                 return sheet
             }
-            take.letGo(Array(drawn.values));drawn=[:]
+            for (k,t) in drawn where !layers[(i+1)...].contains(where:{$0.twin==k.look}) {take.letGo([t]);drawn[k]=nil}
             take.done(under)
             under=sheet
         }
@@ -523,7 +543,7 @@ final class FXFrame {
     }
     // The instrument itself at any beat.
     private func instrument(_ layer:FXLayer,_ time:Double,_ input:FXInput,_ n:Int)->MTLTexture {
-        let key=Moment(size:n,time:Int((time*100000).rounded()))
+        let key=Moment(look:rests([layer.host],input) ? layer.twin:-1-layer.host,size:n,time:Int((time*100000).rounded()))
         if let t=drawn[key] {return t}
         var s=layer.scene,t=time,input=input
         if t<0 && s.project.looping {
@@ -557,7 +577,12 @@ final class FXFrame {
         let tracks=scene.project.tracks,row=layer.host
         guard input.clock==nil,scene.coast==0 || tracks[row].instrument != passageID,
               row>=3 || !input.live.indices.contains(row) || input.live[row]>=10 else{return false}
-        return ([row]+layer.units.prefix(k+1).map(\.row)).allSatisfy {r in
+        return rests([row]+layer.units.prefix(k+1).map(\.row),input)
+    }
+    // Nobody has a hand on these lanes.
+    private func rests(_ rows:[Int],_ input:FXInput)->Bool {
+        let tracks=scene.project.tracks
+        return rows.allSatisfy {r in
             guard input.pads[r]?.isEmpty != false else{return false}
             guard let id=tracks[r].midi?.id else{return true}
             return input.midi[id]?.isEmpty != false && !scene.touches.contains{$0.lane==id}
