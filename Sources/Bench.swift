@@ -290,6 +290,46 @@ func bench()throws {
             }
         }
     }
+    // Frames in a row from a few places in the song, as playback and export ask
+    // for them. Each is drawn twice, once with every echo drawn anew, so what
+    // other programs do meanwhile slows both down alike.
+    if only?.contains("play")==true {
+        for n in [720,1080] {
+            print("— frames in a row \(n), and with every echo drawn anew")
+            for p in projects {
+                let s=Scene(p.forEditing(),try p.audioURL.map{try Clip($0)}),gpu=Gpu.shared!,places=5,run=40
+                autoreleasepool{_=s.render(1,size:n)}
+                Archive.shared.empty();_=Archive.shared.tally()
+                var cost=[[Double]](repeating:[0,0,0],count:2),first=0.0,count=0.0,most=0,drawn=[0,0]
+                let end=benchClock()+(args.contains("--long") ? 40:14)
+                for k in 0..<places where benchClock()<end {
+                    let from=p.length*(Double(k)+0.41)/Double(places)
+                    for i in 0..<run where benchClock()<end-Double(places-1-k)*2 {
+                        for j in 0..<2 {
+                            let anew=(i+j)%2
+                            Archive.closed=anew==1
+                            let t=benchClock(),busy=Gpu.busy()
+                            _=gpu.spent()
+                            autoreleasepool {
+                                let take=Take(gpu),out=take.picture(n)
+                                s.picture(take,from+(Double(i)+0.3)*p.tempo/3600,s.playing(),out);take.finish()
+                            }
+                            let now=[Gpu.busy()-busy,gpu.spent().cpu,benchClock()-t],tally=Archive.shared.tally()
+                            most=max(most,tally.megabytes)
+                            if i==0 {first=max(first,anew==0 ? now[2]:0);continue}
+                            for q in 0..<3 {cost[anew][q]+=1000*now[q]}
+                            drawn[anew]+=tally.drawn
+                        }
+                        if i>0 {count+=1}
+                    }
+                }
+                Archive.closed=false
+                func each(_ m:Int)->String {String(format:"graphics %7.2f  prepare %5.2f  wall %7.1f  past pictures drawn %4.1f",cost[m][0]/count,cost[m][1]/count,cost[m][2]/count,Double(drawn[m])/count)}
+                print(String(format:"%-18@ %3.0f frames  ",p.name as NSString,count)+each(0)+String(format:"  | first %.0f ms, %d MB",1000*first,most))
+                print(String(format:"%-18@   drawn anew  ","" as NSString)+each(1));fflush(stdout)
+            }
+        }
+    }
     // Everything a frame needs from the processor, without drawing it.
     if only?.contains("prepare")==true {
         for p in projects {

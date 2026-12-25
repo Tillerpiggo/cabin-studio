@@ -12,6 +12,7 @@ func songURL() throws->URL {
     return url
 }
 func tests() throws{
+    try paceCheck()
     let song=try songURL()
     let p=try Project.song()
     let scene=Scene(p)

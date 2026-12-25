@@ -139,16 +139,10 @@ final class Player:Automation {
         super.init(track,old)
     }
     // Every edit makes a new scene, and nearly every lane is still the same.
-    private static var known=[UUID:(player:Player,used:Double)](),gate=NSLock(),swept=0.0
+    private static let known=Lasting<UUID,Player>()
     static func of(_ row:Int,_ track:Track)->Player {
         guard let id=track.midi?.id else{return Player(row,track,nil)}
-        let now=ProcessInfo.processInfo.systemUptime,old=gate.withLock{known[id]?.player}
-        let player=old.flatMap{$0.row==row && $0.track==track ? $0:nil} ?? Player(row,track,old)
-        gate.withLock {
-            known[id]=(player,now)
-            if now-swept>10 {swept=now;known=known.filter{now-$0.value.used<60}}
-        }
-        return player
+        return known.keep(id){old in old.flatMap{$0.row==row && $0.track==track ? $0:nil} ?? Player(row,track,old)}
     }
 }
 

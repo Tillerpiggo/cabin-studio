@@ -60,6 +60,17 @@ final class Gpu {
         return total
     }
 
+    // Takes back a texture that nothing reads any more.
+    func shelve(_ p:Paper,_ t:MTLTexture) {lock.withLock{shelf[p,default:[]].append((t,CACurrentMediaTime()))}}
+    // Sizes nobody draws any more go after a few seconds.
+    func tidy() {lock.withLock{tidy(CACurrentMediaTime())}}
+    private func tidy(_ now:Double) {
+        swept=now
+        for key in shelf.keys {
+            shelf[key]!.removeAll{now-$0.1>4}
+            if shelf[key]!.isEmpty {shelf[key]=nil}
+        }
+    }
     fileprivate func texture(_ p:Paper)->MTLTexture {
         if let t=lock.withLock({shelf[p]?.popLast()}) {return t.0}
         let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:p.format,width:max(1,p.w),height:max(1,p.h),mipmapped:p.kind == .mips)
@@ -90,13 +101,7 @@ final class Gpu {
             for b in buffers where b.length==1<<20 {pages.append(b)}
             for (l,k) in used {lenses[l,default:[]].append(k)}
             total.gpu+=cost.gpu;total.cpu+=cost.cpu;total.frames+=1
-            // Sizes nobody draws any more go after a few seconds.
-            guard now-swept>2 else{return}
-            swept=now
-            for key in shelf.keys {
-                shelf[key]!.removeAll{now-$0.1>4}
-                if shelf[key]!.isEmpty {shelf[key]=nil}
-            }
+            if now-swept>2 {tidy(now)}
         }
     }
     // A window onto a video frame's own memory.
@@ -116,7 +121,12 @@ final class Gpu {
 // run in the order they are added. Nothing waits until `finish`.
 final class Take {
     let gpu:Gpu
-    private(set) var cmd:MTLCommandBuffer
+    private var buffer:MTLCommandBuffer,dispatches:MTLComputeCommandEncoder?
+    // For passes of any other kind.
+    var cmd:MTLCommandBuffer {
+        dispatches?.endEncoding();dispatches=nil
+        return buffer
+    }
     // For --bench --only parts: drawing time by part of the picture. It costs
     // a wait at every change, so it stays off otherwise.
     static var ledger:[String:(seconds:Double,passes:Int)]?
@@ -142,8 +152,10 @@ final class Take {
         if load>1_600_000 && !dry {send()}
     }
     private func send() {
-        cmd.commit();sent.append(cmd);load=0
-        cmd=gpu.queue.makeCommandBuffer()!
+        let job=cmd
+        job.commit();sent.append(job);load=0
+        buffer=gpu.queue.makeCommandBuffer()!
+        if published<fresh.count {Archive.shared.add(Array(fresh[published...]),job);published=fresh.count}
     }
     private var borrowed=[(Gpu.Paper,MTLTexture)](),idle=[Gpu.Paper:[MTLTexture]]()
     private var open=[ObjectIdentifier:(Gpu.Paper,MTLTexture)](),kept=Set<ObjectIdentifier>()
@@ -153,7 +165,7 @@ final class Take {
     private(set) var seconds=0.0
     // A dry take is prepared but never drawn, to time the preparation alone.
     private let dry:Bool
-    init(_ gpu:Gpu,dry:Bool=false) {self.gpu=gpu;self.dry=dry;cmd=gpu.queue.makeCommandBuffer()!}
+    init(_ gpu:Gpu,dry:Bool=false) {self.gpu=gpu;self.dry=dry;buffer=gpu.queue.makeCommandBuffer()!}
     var blank:MTLTexture {gpu.blank}
 
     private func borrow(_ p:Gpu.Paper)->MTLTexture {
@@ -167,20 +179,55 @@ final class Take {
     // Lets the passes that follow draw over textures nobody needs any more.
     func done(_ list:MTLTexture...) {
         for t in list {
-            let id=ObjectIdentifier(t)
-            guard !kept.contains(id),let (p,_)=open.removeValue(forKey:id) else{continue}
+            let id=ObjectIdentifier(body(t))
+            guard !kept.contains(id),let (p,t)=open.removeValue(forKey:id) else{continue}
             idle[p,default:[]].append(t)
         }
     }
     // Everything borrowed inside is free again afterwards, except the result
     // and what was asked to be kept.
-    func scope(_ body:()->MTLTexture)->MTLTexture {
-        let before=Set(open.keys),out=body()
-        for (id,(_,t)) in open where !before.contains(id) && t !== out {done(t)}
+    func scope(_ make:()->MTLTexture)->MTLTexture {
+        let before=Set(open.keys),out=make(),result=body(out)
+        for (id,(_,t)) in open where !before.contains(id) && t !== result {done(t)}
         return out
     }
-    func keep(_ t:MTLTexture) {kept.insert(ObjectIdentifier(t))}
-    func letGo(_ list:[MTLTexture]) {for t in list {kept.remove(ObjectIdentifier(t));done(t)}}
+    func keep(_ t:MTLTexture) {kept.insert(ObjectIdentifier(body(t)))}
+    func letGo(_ list:[MTLTexture]) {for t in list {kept.remove(ObjectIdentifier(body(t)));done(t)}}
+
+    // The same picture as a layer of effects: its alpha says how much of it is
+    // paper, which is 0 for light on black and 1 for ink.
+    private var faces=[ObjectIdentifier:(face:MTLTexture,body:MTLTexture)]()
+    func sheet(_ t:MTLTexture,paper:Bool)->MTLTexture {
+        let face=t.makeTextureView(pixelFormat:t.pixelFormat,textureType:.type2D,levels:0..<1,slices:0..<1,
+                                   swizzle:MTLTextureSwizzleChannels(red:.red,green:.green,blue:.blue,alpha:paper ? .one:.zero))!
+        faces[ObjectIdentifier(face)]=(face,t)
+        return face
+    }
+    private func body(_ t:MTLTexture)->MTLTexture {faces[ObjectIdentifier(t)]?.body ?? t}
+
+    // Pictures of the past in this one, by moment and by texture.
+    private var prints=[Reel.Key:Print](),owners=[ObjectIdentifier:Print]()
+    private var fresh=[(Reel.Key,Print)](),published=0,needs=[MTLCommandBuffer]()
+    // A picture that later frames will ask for again. `draw` only runs if no
+    // earlier one has made it.
+    func recall(_ key:Reel.Key,_ draw:()->MTLTexture)->MTLTexture {
+        if let p=prints[key] {return p.picture}
+        if !dry,let (p,job)=Archive.shared.find(key) {
+            if let job,!needs.contains(where:{$0===job}) {needs.append(job)}
+            prints[key]=p;owners[ObjectIdentifier(p.texture)]=p
+            faces[ObjectIdentifier(p.picture)]=(p.picture,p.texture)
+            return p.picture
+        }
+        let picture=draw(),texture=body(picture),id=ObjectIdentifier(texture)
+        if owners[id]==nil {
+            guard let i=borrowed.lastIndex(where:{$0.1===texture}) else{return picture}
+            owners[id]=Print(borrowed.remove(at:i).0,texture,picture)
+            open[id]=nil;kept.remove(id)
+        }
+        let p=owners[id]!
+        prints[key]=p;fresh.append((key,p))
+        return p.picture
+    }
     // Copies numbers into memory the graphics processor can read until the
     // picture is finished.
     func store<T>(_ list:[T])->(MTLBuffer,Int) {
@@ -194,13 +241,14 @@ final class Take {
     }
 
     func compute(_ state:MTLComputePipelineState,_ images:[MTLTexture],_ rows:[SIMD4<Float>]=[],over:MTLTexture?=nil,grid:(Int,Int)?=nil,_ more:((MTLComputeCommandEncoder)->Void)?=nil) {
-        let pass=cmd.makeComputeCommandEncoder()!,out=over ?? images[0],(w,h)=grid ?? (out.width,out.height)
+        // Dispatches in a row share one encoder. Each sees what the last one wrote.
+        let pass=dispatches ?? buffer.makeComputeCommandEncoder()!,out=over ?? images[0],(w,h)=grid ?? (out.width,out.height)
+        dispatches=pass
         pass.setComputePipelineState(state)
         for (i,t) in images.enumerated() {pass.setTexture(t,index:i)}
         pass.rows(rows,0,self)
         more?(pass)
         pass.dispatchThreads(MTLSize(width:w,height:h,depth:1),threadsPerThreadgroup:MTLSize(width:16,height:8,depth:1))
-        pass.endEncoding()
     }
     // Draws into one or more targets, over what is there or from `clear`.
     // Targets that never leave the tile always start empty.
@@ -240,18 +288,23 @@ final class Take {
         send()
         let ready=CACurrentMediaTime()-began
         sent.last!.waitUntilCompleted()
-        let error=sent.lazy.compactMap(\.error).first
+        var error=sent.lazy.compactMap(\.error).first
+        // What this picture took from others has to have worked as well.
+        for job in needs where error==nil {job.waitUntilCompleted();error=job.error}
+        Archive.shared.settle(fresh,error==nil)
         if error==nil {use()}else{print("Metal",error!)}
         seconds=sent.last!.gpuEndTime-sent[0].gpuStartTime
         gpu.give(borrowed,pages,lenses,(seconds,ready))
-        borrowed=[];pages=[];lenses=[];sent=[]
+        borrowed=[];pages=[];lenses=[];sent=[];clean()
         return error==nil
     }
     // Gives everything back without drawing.
     func drop() {
+        _=cmd
         gpu.give(borrowed,pages,lenses,(0,CACurrentMediaTime()-began))
-        borrowed=[];pages=[];lenses=[]
+        borrowed=[];pages=[];lenses=[];clean()
     }
+    private func clean() {prints=[:];owners=[:];fresh=[];needs=[];faces=[:]}
     // Draws one thing by itself and brings it back to the processor.
     static func still(_ n:Int,_ body:(Take,MTLTexture)->Void)->CGContext? {
         guard let gpu=Gpu.shared else{return nil}

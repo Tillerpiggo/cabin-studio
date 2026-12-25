@@ -23,7 +23,7 @@ final class LiveDisplay {
     var frames=0,directFrames=0
     var lastSize=0
     var captureImage:CGImage?
-    var average=0.0,lastSubmit=0.0
+    var average=0.0,lastSubmit=0.0,pace=Pace()
     var refine=0,fastMotionUntil=0.0,pressureUntil=0.0
     var motionCost=0.0
     let lowPriority=DispatchQueue(label:"studio.cabin.preview.navigation",qos:.utility,autoreleaseFrequency:.workItem)
@@ -203,12 +203,13 @@ extension Editor {
         let realtime=playing || coastSpeed>0 || navigating || !held.isEmpty || !tails.isEmpty || !padFlashes.isEmpty
         let mirrored=perform || external
         let pixels=stageRect.width*(window?.backingScaleFactor ?? 2)
-        let size:Int
-        if mirrored {size=1080}
-        else if !realtime {size=pixels>720 ? 960:720}
-        else if pixels<=480 || pressure {size=480}
-        else if pixels<=600 || (navigating && d.average>0.014) {size=600}
-        else {size=pixels>800 && !navigating ? 960:720}
+        let full:Int
+        if mirrored {full=1080}
+        else if !realtime {full=pixels>720 ? 960:720}
+        else if pixels<=480 || pressure {full=480}
+        else if pixels<=600 || (navigating && d.average>0.014) {full=600}
+        else {full=pixels>800 && !navigating ? 960:720}
+        let moving=realtime && !navigating,size=moving ? d.pace.fit(full,clock):full
         // The second window shares a still picture with the main one.
         let direct=d.metalAvailable && !external && window?.isVisible==true
         let plane=direct ? d.metal:nil
@@ -231,6 +232,7 @@ extension Editor {
                 d.busy=false
                 guard revision==self.previewRevision else{d.pending=true;return}
                 d.average=d.average==0 ? elapsed:d.average*0.85+elapsed*0.15
+                if moving {d.pace.learn(size,elapsed)}
                 d.frames+=1;d.lastFrame=time
                 if d.frames==1 {trace("first stage frame")}
                 let changed=d.showMetal != (drawable != nil)
