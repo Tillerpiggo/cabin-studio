@@ -51,7 +51,8 @@ extension Diorama {
             lean+=eye*w;look+=aim*w;sharp+=at*w;all+=w
         }
         // Several at once pull it in different directions.
-        lean/=max(1,all-0.35);look/=max(1,all-0.35)
+        let several=max(1,all-0.35)
+        lean/=several;look/=several;lean.z+=0.75*min(1.4,several-1)
         s.eye=V3(0.70*sin(crane),0.74+0.26*sin(crane+1.1),(5.0-0.35*cos(crane*2))*far-0.06*kick)+lean
         s.aim=V3(0.10*sin(crane),0.28+0.80*far,0)+look;s.angle=41
         s.lean=0.014*sin(c.turn(40,0.1))
@@ -192,9 +193,9 @@ extension Diorama {
         for (i,(p,size,turn)) in [(V3(0.10,0.015,1.18),Float(0.60),Float(0.2)),(V3(-0.93,0.010,0.78),0.36,1.4),(V3(1.03,0.010,0.38),0.30,2.8)].enumerated() {
             // It keeps opening for as long as the note lasts, and folds after it.
             let late=Double(i)*0.12,quick=c.hold(3,rise:0.5,fall:2.0,late:late),slow=c.hold(3,rise:3.0,fall:1.6,late:late)
-            let open=min(1,(0.52*quick+0.48*slow)*(0.55+0.5*grow)),on=c.hold(3,rise:0.04,fall:2.0,late:late)*shine
+            let open=min(1,(0.36*quick+0.64*slow)*(0.55+0.5*grow)),on=c.hold(3,rise:0.04,fall:2.0,late:late)*shine
             var q=Prop(at:p+V3(0,0.006*sin(c.turn(6)+Float(i)*2),0),size:size*(0.82+0.62*open),turn:spin(turn+0.05*sin(c.turn(16)+Float(i))))
-            q.move.x=0.5*(0.10+0.90*open);q.glow=V4(blend(m.lotus,V3(1,0.55,0.35),0.25)*0.55*on,0.07+1.5*on)
+            q.move.x=0.5*(0.10+0.90*open);q.glow=V4(blend(m.lotus,V3(1,0.55,0.35),0.25)*0.55*on*(0.75+0.6*slow),0.07+1.5*on)
             s.add("lotus",[q])
             if on>0.02 || i==0 {s.lamps.append(Lamp(at:p+V3(0,0.30*size,0.05),reach:1.9,color:blend(m.lotus,V3(1,0.58,0.18),0.75)*(0.006+0.42*on)*size*1.6,size:0.10))}
             for n in c.of(3) where n.age>=late {s.ring(p.x,p.z,Float(n.age-late),0.34*n.v*size)}
@@ -234,10 +235,10 @@ extension Diorama {
             // Out of the haze on one side, banked in front of the moon so that all
             // of it can be seen, and close by overhead on the other.
             let side:Float=n.luck()<0.5 ? -1:1,v=1-(1-u)*(1-u)*0.55-(1-u)*0.45
-            func path(_ v:Float)->V3 {V3(side*(3.0-6.2*v)+0.25,1.45+1.35*sin(v*2.4)+0.2*(n.luck(1)-0.5),-6.6+5*v+3*v*v*v)}
-            let at=path(v),way=simd_normalize(path(v+0.02)-at),turn=(v-0.45)/0.26,bank=side*(0.20+0.95*exp(-turn*turn))
+            func path(_ v:Float)->V3 {V3(side*(3.3-6.6*v)+0.45,1.35+1.45*sin(v*2.6)+0.2*(n.luck(1)-0.5),-5.2+7.4*v-0.6*v*v)}
+            let at=path(v),way=simd_normalize(path(v+0.02)-at),turn=(v-0.48)/0.24,bank=side*(0.15+1.05*exp(-turn*turn))
             let q0=simd_quatf(from:V3(0,0,-1),to:way)
-            var q=Prop(at:at,size:1.15*(0.8+0.25*grow),turn:q0*spin(bank,V3(0,0,1)))
+            var q=Prop(at:at,size:1.25*(0.8+0.25*grow),turn:q0*spin(bank,V3(0,0,1)))
             q.move.x=(age*0.55).truncatingRemainder(dividingBy:1);q.glow=V4(m.manta*2.8*n.v*shine*(1-smooth(0.8,1,u)),1)
             rays.append(q)
             s.lamps.append(Lamp(at:at+V3(0,-0.1,0),reach:3,color:m.manta*0.9*n.v*shine*smooth(0,0.1,u)*(1-smooth(0.75,1,u)),size:0.4))
@@ -268,12 +269,15 @@ extension Diorama {
             for i in 0..<many {
                 let l=(0..<5).map{Played.luck(n.start*1.9+Double(i),$0+5)},u=Float(i)/Float(many),lag=1.55*pow(u,1.25)
                 if lead-lag<0 {continue}
-                let ring=(0.035+0.10*l[0])*(1+1.3*lag+0.55*age*l[4]),spinning=age*(3+3*l[1])*(l[2]<0.5 ? 1:-1)+l[3]*6.3
+                // Two streams wind around each other. They swing apart between
+                // the beats and snap together on them.
+                let far=Float(n.start+n.age).truncatingRemainder(dividingBy:1),apart=(1-exp(-far*7))*(1-smooth(0.72,1,far))
+                let loose=0.018+0.035*l[0]+0.05*max(0,lag-0.7)+0.05*max(0,age-2)*l[4]
                 let shimmer=0.70+0.30*sin(age*(7+5*l[1])+l[2]*6.3)
                 for k in 0..<5 {
-                    let back=Float(k)*0.045,t=lead-lag-back,b=spinning-back*5
+                    let back=Float(k)*0.045,t=lead-lag-back,b=t*6.5+Float(i%2)*Float.pi,ring=0.03+0.17*apart
                     if t<0 || age<back*0.6 && lag>0.55 {continue}
-                    let p=way(t)+V3(cos(b)*ring,sin(b)*ring*0.9,sin(b*0.7+1)*ring)
+                    let p=way(t)+V3(cos(b)*ring,sin(b)*ring,sin(b)*ring*0.6)+(V3(l[1],l[2],l[4])-0.5)*2*loose
                     s.spark(V3(p.x,max(0.03,p.y),p.z),(0.013+0.010*l[3])*(1-0.15*Float(k)),blend(m.fly,V3(1,0.42,0.12),Float(k)*0.2)*(4.6*n.v*shine*shimmer*gone*exp(-age*0.30)*pow(0.55,Float(k))))
                 }
             }
@@ -305,11 +309,10 @@ extension Diorama {
                     }
                     s.spark(V3(x,0.02,z),first ? 0.16:0.035,cool*(first ? 2.0:1.6)*n.v*exp(-age*(first ? 5:9)))
                 }
-                let dots=first ? 48:z>0.4 && i%3==0 ? 14:0
-                for k in 0..<dots {
-                    let a=Float(k)/Float(dots)*Float(tau),r=0.04+(first ? 0.62:0.30)*age
-                    s.spark(V3(x+cos(a)*r,0.012,z+sin(a)*r),(first ? 0.010:0.005)+0.008*age,cool*(first ? 2.6:0.9)*n.v*exp(-age*(first ? 1.9:3.2)))
-                }
+                if first {
+                    s.circle(V3(x,0.012,z),0.03+0.62*age,0.0045,cool*2.2*n.v*exp(-age*1.9),64)
+                    s.circle(V3(x,0.012,z),0.02+0.40*age,0.0030,cool*1.0*n.v*exp(-age*2.4),48)
+                }else if z>0 && i%2==0 {s.circle(V3(x,0.010,z),0.02+0.30*age,0.0022,cool*0.9*n.v*exp(-age*3.2),20)}
                 if first {s.lamps.append(Lamp(at:V3(x,0.25,z),reach:2.2,color:V3(0.7,0.85,1)*0.5*n.v*exp(-age*4),size:0.2))}
             }
         }

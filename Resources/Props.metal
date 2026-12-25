@@ -298,6 +298,9 @@ static Point flung(uint v,uint i,const device Corner *corners,const device Prop 
     float3 way=normalize(heart-s.center.xyz+(luck-0.5)*big*0.5+1e-4),axis=normalize(luck.yzx-0.5+1e-4);
     float turn=((0.8+2.6*fract(luck.x*7.7))*(1-exp(-t*1.1))+0.30*t)*(luck.z>0.5 ? 1:-1);
     float3 at=heart+rotate(spun(w,s,p,strands,faces[v],placed(s,c))-heart,axis,turn)+way*away*big*1.25,n=rotate(upright(c),axis,turn);
+    // They hang in the air for a moment, then drop to the floor and lie there.
+    float up=heart.y+way.y*away*big*1.25-(s.center.y-s.extent.y)-0.02*big;
+    at.y-=min(max(0.0,up),big*(0.55+0.5*luck.x)*t*t);
     Point o=cast_(w,materials,c,p,at,n);
     o.crack=half4(half3(code&1,code>>1&1,code>>2&1),half(p.move.z));
     return o;
