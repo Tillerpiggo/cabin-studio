@@ -17,7 +17,7 @@ private func must(_ ok:Bool,_ what:@autoclosure()->String)throws {if !ok {throw 
 
 // The definitions `heard`, `members` and `rack` have to agree with.
 private func plainlyEnabled(_ p:Project,_ r:Int)->Bool {
-    if p.tracks[r].mute {return false}
+    if p.tracks[r].mute || p.tracks[r].gone==true {return false}
     if p.tracks[r].isFX {return p.tracks.firstIndex{$0.midi?.id==p.tracks[r].host}.map{plainlyEnabled(p,$0)} ?? false}
     var solo=p.tracks[r].solo
     for id in p.lineage(.lane(r)) {
@@ -26,7 +26,7 @@ private func plainlyEnabled(_ p:Project,_ r:Int)->Bool {
             if g.solo {solo=true}
         }
     }
-    return solo || !(p.tracks.contains{$0.solo} || p.groups.contains{$0.solo})
+    return solo || !(p.tracks.contains{$0.solo && $0.gone != true} || p.groups.contains{$0.solo})
 }
 private func checkLookups(_ d:inout Dice)throws {
     for _ in 0..<60 {
@@ -39,6 +39,7 @@ private func checkLookups(_ d:inout Dice)throws {
         for i in p.tracks.indices {
             if d.chance(15) {p.tracks[i].mute=true}
             if d.chance(5) {p.tracks[i].solo=true}
+            if i<3 && d.chance(20) {p.tracks[i].gone=true}
         }
         for i in p.groups.indices {
             if d.chance(12) {p.stacks?[i].mute=true}
@@ -76,7 +77,7 @@ private func change(_ p:inout Project,_ d:inout Dice) {
     case 15:p.tracks[r].pan=x*2-1
     case 16:p.tracks[r].curves=d.chance(30) ? nil:["Level":Dictionary(uniqueKeysWithValues:(0..<d.roll(9)).map{($0*7,x*Double($0)/4)})]
     case 17:p.tracks[r].mute.toggle()
-    case 18:p.tracks[r].solo=d.chance(20)
+    case 18:if r<3 && d.chance(50) {p.tracks[r].gone=d.chance(60) ? true:nil}else{p.tracks[r].solo=d.chance(20)}
     case 19:if !p.groups.isEmpty {let g=d.roll(p.groups.count);if d.chance(50) {p.stacks?[g].mute.toggle()}else{p.stacks?[g].solo=d.chance(20)}}
     case 20:if r>=3 {let gone=p.tracks[r].midi?.id;p.tracks.remove(at:r);p.tracks.removeAll{$0.host != nil && $0.host==gone};p.prune()}
     case 21:var t=p.tracks[r];if !t.isFX {t.midi?.id=UUID();p.tracks.insert(t,at:max(3,r))}

@@ -27,7 +27,7 @@ struct World {
     float4 lamps[48];              // small lights: place + reach, color + size
 };
 struct Corner {packed_short4 at;packed_short2 normal;packed_uchar4 color,extra;packed_half2 uv;};
-struct Shape {float4 center,extent,motion;};  // motion: frames, first, second, blend
+struct Shape {float4 center,extent,motion;};  // motion: poses, corners, 1 with strands, -
 struct Prop {
     float4 x,y,z,tint,glow,move;
     float4 skin;   // how much it is gold, glass, wire, wet
@@ -184,12 +184,28 @@ static float misty(constant World &w,float3 at) {
     float low=exp(-max(0.0,(at.y+w.eye.y)*0.5-w.air.z)*w.air.y);
     return 1-exp(-w.fog.w*far*low);
 }
+// Four samples make up a pixel. Between them, light is kept in a form that
+// never reaches 1, or a very bright edge would drown the other three and be a
+// staircase. `unpack` turns the pixel back into light.
+static float top3(float3 c) {return max(c.r,max(c.g,c.b));}
+static float3 held(constant World &w,float3 c) {return w.air.w>0.5 ? c:c/(1+top3(c));}
+kernel void unpack(texture2d<float,access::write> out [[texture(0)]],texture2d<float,access::read> in [[texture(1)]],uint2 tid [[thread_position_in_grid]]) {
+    float4 c=in.read(tid);float a=max(c.a,1e-4);
+    float3 q=c.rgb/a;
+    out.write(float4(q/max(1-top3(q),1/64.0)*a,c.a),tid);
+}
 static Painted finished(constant World &w,float3 c,float3 at,float alpha,float soft) {
     float m=misty(w,at),d=distance(at,w.eye.xyz);
     Painted o;
     // Over other instruments there is no air to turn into, so things fade away.
-    if(w.clock.w>0.5) c=mix(c,w.fog.rgb,m)*alpha;else{alpha*=1-m;c*=alpha;}
-    o.color=half4(half3(clamp(c,0.0,60.0)),half(alpha));
+    c=clamp(c,0.0,60.0);
+    if(w.clock.w>0.5) {
+        // Light on clear things is added to what is behind them. In the form
+        // that never reaches 1, that is a bit of cover.
+        c=held(w,mix(c,w.fog.rgb,m)*alpha);
+        if(w.air.w<0.5) alpha+=top3(c)*(1-alpha);
+    }else{alpha*=1-m;c=held(w,c)*alpha;}
+    o.color=half4(half3(c),half(alpha));
     o.deep=half2(half(d),half(soft*(1-m)));
     return o;
 }
@@ -213,9 +229,19 @@ static Point cast_(constant World &w,constant Material *materials,const device C
     return o;
 }
 static float3 upright(const device Corner &c) {return unfold(float2(c.normal[0],c.normal[1])/32767);}
+// Hairs, stems and blades never get thinner than a pixel. They would be dashes.
+static float3 spun(constant World &w,constant Shape &s,const device Prop &p,const device half4 *strands,uint v,float3 at) {
+    if(s.motion.z<=0) return at;
+    float3 out=float3(strands[v].xyz);
+    float wide=length(out)*length(float3(p.x.x,p.y.x,p.z.x));
+    if(wide<=0) return at;
+    float4 q=float4(at,1);
+    float least=1.3*distance(float3(dot(p.x,q),dot(p.y,q),dot(p.z,q)),w.eye.xyz)/(w.project[1].y*w.eye.w);
+    return at+out*(clamp(least/wide,1.0,8.0)-1);
+}
 // `Prop.move` for plain models: how far the baked motion is, sway, twist, how
 // far it has melted.
-static Point posed(uint v,uint i,const device Corner *corners,const device Prop *props,constant World &w,constant Shape &s,constant Material *materials,const device Moved *motion) {
+static Point posed(uint v,uint i,const device Corner *corners,const device Prop *props,constant World &w,constant Shape &s,constant Material *materials,const device Moved *motion,const device half4 *strands) {
     const device Corner &c=corners[v];const device Prop &p=props[i];
     float3 at=placed(s,c),n=upright(c);
     if(s.motion.x>1) {
@@ -228,6 +254,7 @@ static Point posed(uint v,uint i,const device Corner *corners,const device Prop 
         float4 q=float4(e.x&255,e.x>>8,e.y&255,e.y>>8)/127.5-1;
         n=normalize(mix(unfold(q.xy),unfold(q.zw),k));
     }
+    at=spun(w,s,p,strands,v,at);
     if(p.move.z != 0) {float a=p.move.z*(at.y-s.center.y);at=rotate(at,float3(0,1,0),a);n=rotate(n,float3(0,1,0),a);}
     if(p.move.y != 0) {
         float h=at.y-(s.center.y-s.extent.y),b=p.move.y*h;
@@ -248,18 +275,18 @@ static Point posed(uint v,uint i,const device Corner *corners,const device Prop 
 }
 vertex Point propCorner(uint v [[vertex_id]],uint i [[instance_id]],const device Corner *corners [[buffer(0)]],const device Prop *props [[buffer(1)]],
                         constant World &w [[buffer(2)]],constant Shape &s [[buffer(3)]],constant Material *materials [[buffer(4)]],
-                        const device Moved *motion [[buffer(5)]]) {return posed(v,i,corners,props,w,s,materials,motion);}
+                        const device Moved *motion [[buffer(5)]],const device half4 *strands [[buffer(8)]]) {return posed(v,i,corners,props,w,s,materials,motion,strands);}
 struct Dark {float4 clip [[position]];};
 vertex Dark propShade(uint v [[vertex_id]],uint i [[instance_id]],const device Corner *corners [[buffer(0)]],const device Prop *props [[buffer(1)]],
                       constant World &w [[buffer(2)]],constant Shape &s [[buffer(3)]],constant Material *materials [[buffer(4)]],
-                      const device Moved *motion [[buffer(5)]]) {
-    Point p=posed(v,i,corners,props,w,s,materials,motion);
+                      const device Moved *motion [[buffer(5)]],const device half4 *strands [[buffer(8)]]) {
+    Point p=posed(v,i,corners,props,w,s,materials,motion,strands);
     return {w.shade*float4(p.at,1)};
 }
 // The model in shards that fly out and tumble. `Prop.move`: pose, how far they
 // are out, how brightly the cracks glow, -. The color of that is in `Prop.run`.
 struct Shard {packed_float3 heart;float code;};   // from Shards.cpp
-static Point flung(uint v,uint i,const device Corner *corners,const device Prop *props,constant World &w,constant Shape &s,constant Material *materials,const device uint *faces,const device Shard *shards) {
+static Point flung(uint v,uint i,const device Corner *corners,const device Prop *props,constant World &w,constant Shape &s,constant Material *materials,const device uint *faces,const device Shard *shards,const device half4 *strands) {
     const device Corner &c=corners[faces[v]];const device Prop &p=props[i];
     const device Shard &h=shards[v/3];
     uint code=uint(h.code);float seed=float(code>>3)+3;
@@ -267,18 +294,18 @@ static Point flung(uint v,uint i,const device Corner *corners,const device Prop 
     float big=max(s.extent.x,max(s.extent.y,s.extent.z)),away=p.move.y*(0.45+1.1*luck.x*luck.x);
     float3 way=normalize(heart-s.center.xyz+(luck-0.5)*big*0.5+1e-4),axis=normalize(luck.yzx-0.5+1e-4);
     float turn=away*(1.5+3.2*luck.y)*(luck.z>0.5 ? 1:-1);
-    float3 at=heart+rotate(placed(s,c)-heart,axis,turn)+way*away*big*1.25,n=rotate(upright(c),axis,turn);
+    float3 at=heart+rotate(spun(w,s,p,strands,faces[v],placed(s,c))-heart,axis,turn)+way*away*big*1.25,n=rotate(upright(c),axis,turn);
     Point o=cast_(w,materials,c,p,at,n);
     o.crack=half4(half3(code&1,code>>1&1,code>>2&1),half(p.move.z));
     return o;
 }
 vertex Point brokenCorner(uint v [[vertex_id]],uint i [[instance_id]],const device Corner *corners [[buffer(0)]],const device Prop *props [[buffer(1)]],
-                          constant World &w [[buffer(2)]],constant Shape &s [[buffer(3)]],constant Material *materials [[buffer(4)]],const device uint *faces [[buffer(6)]],const device Shard *shards [[buffer(7)]]) {
-    return flung(v,i,corners,props,w,s,materials,faces,shards);
+                          constant World &w [[buffer(2)]],constant Shape &s [[buffer(3)]],constant Material *materials [[buffer(4)]],const device uint *faces [[buffer(6)]],const device Shard *shards [[buffer(7)]],const device half4 *strands [[buffer(8)]]) {
+    return flung(v,i,corners,props,w,s,materials,faces,shards,strands);
 }
 vertex Dark brokenShade(uint v [[vertex_id]],uint i [[instance_id]],const device Corner *corners [[buffer(0)]],const device Prop *props [[buffer(1)]],
-                        constant World &w [[buffer(2)]],constant Shape &s [[buffer(3)]],constant Material *materials [[buffer(4)]],const device uint *faces [[buffer(6)]],const device Shard *shards [[buffer(7)]]) {
-    return {w.shade*float4(flung(v,i,corners,props,w,s,materials,faces,shards).at,1)};
+                        constant World &w [[buffer(2)]],constant Shape &s [[buffer(3)]],constant Material *materials [[buffer(4)]],const device uint *faces [[buffer(6)]],const device Shard *shards [[buffer(7)]],const device half4 *strands [[buffer(8)]]) {
+    return {w.shade*float4(flung(v,i,corners,props,w,s,materials,faces,shards,strands).at,1)};
 }
 static Surface described(Seen in,bool front,constant World &w,Material m,texture2d<half> base,texture2d<half> bump,texture2d<half> parts,texture2d<half> shine,thread float3 &light) {
     Surface s;
@@ -453,7 +480,7 @@ fragment Painted backdrop(Frame in [[stage_in]],constant World &w [[buffer(2)]])
     if(w.aurora.w>0) c+=curtains(w,d);
     if(w.moon.w>0) c=length(d-w.moon.xyz)<w.moon.w ? moonlit(w,d,px):c+moonlit(w,d,px);
     Painted o;
-    o.color=half4(half3(mix(c,w.fog.rgb,haze)),1);o.deep=half2(1000,0);
+    o.color=half4(half3(held(w,clamp(mix(c,w.fog.rgb,haze),0.0,60.0))),1);o.deep=half2(1000,0);
     return o;
 }
 // A disc of floor that the camera cannot see the end of.

@@ -70,6 +70,8 @@ struct ModelFile {
 
 final class Model {
     let head:ModelHead,corners:MTLBuffer,faces:MTLBuffer,motion:MTLBuffer?,materials:MTLBuffer,pictures:[MTLTexture]
+    // For corners of hairs and blades, the way out from the middle of theirs.
+    let strands:MTLBuffer?
     // The rows of `Shape` in Props.metal.
     let shape:[SIMD4<Float>]
     let center:SIMD3<Float>,extent:SIMD3<Float>
@@ -87,7 +89,14 @@ final class Model {
         corners=try buffer(file.corners);faces=try buffer(file.faces);motion=file.motion.isEmpty ? nil:try buffer(file.motion)
         if !head.baked {Model.bake(gpu,file,corners,faces)}
         center=SIMD3(head.center[0],head.center[1],head.center[2]);extent=SIMD3(head.extent[0],head.extent[1],head.extent[2])
-        shape=[SIMD4(center,0),SIMD4(extent,0),SIMD4(Float(head.poses),Float(head.corners),0,0)]
+        var places=Model.places(head,corners),thin=[Float](repeating:0,count:places.count)
+        CabinStudio.strands(&places,Int32(head.corners),faces.contents().assumingMemoryBound(to:UInt32.self),Int32(head.parts.map{$0.start+$0.count}.max() ?? 0),&thin)
+        if thin.contains(where:{$0 != 0}) {
+            var rows=[Float16](repeating:0,count:head.corners*4)
+            for i in 0..<head.corners {for k in 0..<3 {rows[4*i+k]=Float16(thin[3*i+k])}}
+            strands=try buffer(rows.withUnsafeBytes{Data($0)})
+        }else{strands=nil}
+        shape=[SIMD4(center,0),SIMD4(extent,0),SIMD4(Float(head.poses),Float(head.corners),strands==nil ? 0:1,0)]
         var rows=[SIMD4<Float>]()
         for m in head.materials {
             var bits=0
@@ -121,13 +130,18 @@ final class Model {
         }
     }
     private func broken()->MTLBuffer? {
-        let n=head.corners,raw=corners.contents(),ends=steps.map{Int32($0.all.map{$0.start+$0.count}.max() ?? 0)}
+        let ends=steps.map{Int32($0.all.map{$0.start+$0.count}.max() ?? 0)}
         guard let last=ends.last,last>0,zip(ends,ends.dropFirst()).allSatisfy({$0<$1}),
               let out=Gpu.shared?.device.makeBuffer(length:Int(last)/3*16,options:.storageModeShared) else{return nil}
-        var places=[Float](repeating:0,count:3*n)
-        for i in 0..<n {for k in 0..<3 {places[3*i+k]=center[k]+Float(raw.loadUnaligned(fromByteOffset:24*i+2*k,as:Int16.self))/32767*extent[k]}}
-        CabinStudio.shards(places,Int32(n),faces.contents().assumingMemoryBound(to:UInt32.self),ends,Int32(ends.count),2*extent.max(),out.contents().assumingMemoryBound(to:Float.self))
+        CabinStudio.shards(Model.places(head,corners),Int32(head.corners),faces.contents().assumingMemoryBound(to:UInt32.self),ends,Int32(ends.count),2*extent.max(),out.contents().assumingMemoryBound(to:Float.self))
         return out
+    }
+    private static func places(_ head:ModelHead,_ corners:MTLBuffer)->[Float] {
+        let raw=corners.contents(),center=head.center,extent=head.extent
+        return [Float](unsafeUninitializedCapacity:3*head.corners){out,n in
+            for i in 0..<head.corners {for k in 0..<3 {out[3*i+k]=center[k]+Float(raw.loadUnaligned(fromByteOffset:24*i+2*k,as:Int16.self))/32767*extent[k]}}
+            n=3*head.corners
+        }
     }
     // Which version to draw where a unit is so many pixels wide.
     func step(_ pixels:Float,_ most:Float=0.6)->Int {steps.lastIndex{$0.error*pixels<=most*Model.slack} ?? 0}

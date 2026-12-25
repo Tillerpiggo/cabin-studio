@@ -131,7 +131,7 @@ final class Backlot {
     private let wholeBelow:[MTLRenderPipelineState],glassBelow:[MTLRenderPipelineState],skyBelow:MTLRenderPipelineState,sparkBelow:MTLRenderPipelineState,beamBelow:MTLRenderPipelineState
     private let hull:MTLRenderPipelineState,hullBelow:MTLRenderPipelineState
     private let near:MTLDepthStencilState,look:MTLDepthStencilState,any:MTLDepthStencilState
-    private let down:MTLComputePipelineState,up:MTLComputePipelineState,occlude:MTLComputePipelineState,soften:MTLComputePipelineState,defocus:MTLComputePipelineState,develop:MTLComputePipelineState
+    private let down:MTLComputePipelineState,up:MTLComputePipelineState,occlude:MTLComputePipelineState,soften:MTLComputePipelineState,defocus:MTLComputePipelineState,develop:MTLComputePipelineState,unpack:MTLComputePipelineState
     private let bright:MTLTexture
     static let shadows=2048
     // While this is set, pixels that are not numbers are counted in it.
@@ -180,7 +180,7 @@ final class Backlot {
         }
         near=depth(.greater,true);look=depth(.greaterEqual,false);any=depth(.always,false)
         func kernel(_ name:String)throws->MTLComputePipelineState {try gpu.device.makeComputePipelineState(function:lib.makeFunction(name:name)!)}
-        down=try kernel("bloomDown");up=try kernel("bloomUp");occlude=try kernel("occlude");soften=try kernel("soften");defocus=try kernel("defocus");develop=try kernel("develop");fault=try kernel("faults")
+        down=try kernel("bloomDown");up=try kernel("bloomUp");occlude=try kernel("occlude");soften=try kernel("soften");defocus=try kernel("defocus");develop=try kernel("develop");fault=try kernel("faults");unpack=try kernel("unpack")
         let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.r8Unorm,width:1,height:1,mipmapped:false)
         bright=gpu.device.makeTexture(descriptor:d)!
         bright.replace(region:MTLRegionMake2D(0,0,1,1),mipmapLevel:0,withBytes:[UInt8(255)],bytesPerRow:1)
@@ -222,7 +222,7 @@ final class Backlot {
             let set=c.set
             pass.setVertexBuffer(set.model.corners,offset:0,index:0);pass.setVertexBuffer(c.buffer,offset:c.offset,index:1)
             pass.setVertexBytes(set.model.shape,length:48,index:3);pass.setVertexBuffer(set.model.materials,offset:0,index:4)
-            pass.setVertexBuffer(set.model.motion ?? set.model.corners,offset:0,index:5)
+            pass.setVertexBuffer(set.model.motion ?? set.model.corners,offset:0,index:5);pass.setVertexBuffer(set.model.strands ?? set.model.corners,offset:0,index:8)
             if set.style == .broken {pass.setVertexBuffer(set.model.faces,offset:0,index:6);pass.setVertexBuffer(set.model.shards,offset:0,index:7)}
         }
         func draw(_ pass:MTLRenderCommandEncoder,_ c:Diorama.Cast,_ start:Int,_ count:Int,_ first:Int,_ many:Int) {
@@ -314,10 +314,10 @@ final class Backlot {
             shoot(pass,sets,rows(s,view*flip,project,shadow,under,m.width,below:true),below:true)
             pass.endEncoding();take.mips(m);take.done(deep,depth);mirror=m
         }}
-        let scene=take.light(n),far=take.light(n,.plain,.rg16Float),air=take.light(n)
+        let raw=take.light(n),scene=take.light(n),far=take.light(n,.plain,.rg16Float),air=take.light(n)
         take.enter("Models: camera") {
             let color=take.light(n,.samples),deep=take.light(n,.samples,.rg16Float),lit=take.light(n,.samples),depth=take.light(n,.samples,.depth32Float),d=MTLRenderPassDescriptor()
-            for (i,(t,to)) in [(color,scene),(deep,far),(lit,air)].enumerated() {
+            for (i,(t,to)) in [(color,raw),(deep,far),(lit,air)].enumerated() {
                 let a=d.colorAttachments[i]!
                 a.texture=t;a.resolveTexture=to;a.loadAction = .clear;a.storeAction = .multisampleResolve
                 a.clearColor=i==1 ? MTLClearColorMake(1000,0,0,0):MTLClearColorMake(0,0,0,0)
@@ -326,6 +326,7 @@ final class Backlot {
             let pass=take.cmd.makeRenderCommandEncoder(descriptor:d)!
             shoot(pass,sets,world,below:false);pass.endEncoding();take.done(color,deep,lit,depth)
         }
+        take.compute(unpack,[scene,raw]);take.done(raw)
         if let count=Backlot.faults {for t in [scene,far,air] {take.compute(fault,[t]){$0.setBuffer(count,offset:0,index:1)}}}
         take.done(map)
         if let mirror {take.done(mirror)}
