@@ -151,6 +151,8 @@ final class EditIndex {
         }
         heard=p.heard()
     }
+    // `heard` for one paint. Asking lane by lane walks the stacks every time.
+    func listen(_ p:Project) {heard=p.heard()}
     // Whether a lane still has the very notes and regions of the last visit.
     func knows(_ p:Project,_ r:Int)->Bool {
         guard lanes.indices.contains(r),let old=lanes[r].part,let part=p.tracks[r].midi else{return false}

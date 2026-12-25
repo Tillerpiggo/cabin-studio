@@ -136,6 +136,7 @@ extension Editor {
         let scrollOffset=Double(trackTop)+trackFraction
         let layout=[w,height,dockY,bottom,top,start,span,scrollOffset,row,Double(laneCount),Double(selected),activeRegion?.start ?? -1]
         let ctx=NSGraphicsContext.current!.cgContext
+        index.listen(p)
         if Sketch.live != nil || (now<navigationUntil && layout != cacheLayout) || endPreview != nil || noteDrag != nil || trackBox != nil {
             ctx.saveGState()
             ctx.translateBy(x:left,y:y)
@@ -323,7 +324,7 @@ extension Editor {
                 let step=h/Double(max(1,members.count))
                 for (k,r) in members.enumerated() {
                     let tr=scene.project.tracks[r],c=tones[tr.color]
-                    let lineY=topY+Double(k)*step,alpha=p.enabled(r) ? 0.76:0.19
+                    let lineY=topY+Double(k)*step,alpha=index.heard[r] ? 0.76:0.19
                     if let m=tr.midi,let sketch=Sketch.live,sketch.takes(ctx) {
                         let high=max(1,step*0.78)
                         sketch.notes(index.table(r,m.notes),NoteLook(from:viewStart.nextDown,to:end,start:viewStart,scale:scale,least:1.3,middle:lineY+high/2,unit:0,high:high,corner:1),NoteDyes(dye(c,alpha)),nil)
@@ -339,7 +340,7 @@ extension Editor {
                 continue
             }
             guard let r=strip.track else{continue}
-            let tr=scene.project.tracks[r],c=tones[tr.color],gain=p.enabled(r) ? 1.0:0.23
+            let tr=scene.project.tracks[r],c=tones[tr.color],gain=index.heard[r] ? 1.0:0.23
             if let name=strip.parameter {
                 let path=NSBezierPath()
                 func point(_ t:Double,_ v:Double)->P {P(x:x(t),y:topY+h*(1-v/2))}

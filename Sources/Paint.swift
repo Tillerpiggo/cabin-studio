@@ -46,22 +46,40 @@ final class Stamp {
         data=calloc(max(1,w*h),dense ? 4:1)
     }
     deinit {free(data)}
-    // Draws into the stamp with rows from the top and one unit for each pixel.
-    func fill(_ draw:(CGContext)->Void) {
-        guard let ctx=dense ? Stamp.colors(data,w,h):CGContext(data:data,width:w,height:h,bitsPerComponent:8,bytesPerRow:w,space:CGColorSpaceCreateDeviceGray(),bitmapInfo:CGImageAlphaInfo.alphaOnly.rawValue) else{return}
-        ctx.translateBy(x:0,y:Double(h));ctx.scaleBy(x:1,y:-1);draw(ctx)
-    }
     static func colors(_ data:UnsafeMutableRawPointer?,_ w:Int,_ h:Int)->CGContext? {
         CGContext(data:data,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,space:rgbSpace,bitmapInfo:flags)
     }
-    // The coverage of text comes from drawing it in its own color, since
-    // Core Graphics makes light letters a little thinner than dark ones.
-    func fillText(_ draw:(CGContext)->Void) {
-        let pixels=calloc(w*h,4)!;defer{free(pixels)}
-        guard let ctx=Stamp.colors(pixels,w,h) else{return}
-        ctx.translateBy(x:0,y:Double(h));ctx.scaleBy(x:1,y:-1);draw(ctx)
-        let from=pixels.assumingMemoryBound(to:UInt8.self),to=data.assumingMemoryBound(to:UInt8.self)
-        for i in 0..<w*h {to[i]=from[i*4+3]}
+}
+// The bitmaps one thread draws its stamps in. Making a bitmap takes a lock
+// that all threads share, and there can be a hundred new stamps in a frame.
+final class Easel {
+    private var mask:CGContext?,colors:CGContext?
+    private static func make(_ w:Int,_ h:Int,_ dense:Bool)->CGContext? {
+        dense ? Stamp.colors(nil,w,h):CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w,space:CGColorSpaceCreateDeviceGray(),bitmapInfo:CGImageAlphaInfo.alphaOnly.rawValue)
+    }
+    // Draws with rows from the top and one unit for each pixel. The coverage
+    // of text comes from drawing it in its own color, since Core Graphics
+    // makes light letters a little thinner than dark ones.
+    func fill(_ s:Stamp,_ text:Bool,_ draw:(CGContext)->Void) {
+        let deep=s.dense || text
+        var ctx:CGContext?
+        if s.w<=512 && s.h<=64 {
+            if deep {colors=colors ?? Self.make(512,64,true);ctx=colors}else{mask=mask ?? Self.make(512,64,false);ctx=mask}
+        }else{ctx=Self.make(s.w,s.h,deep)}
+        guard let ctx,let from=ctx.data else{return}
+        ctx.saveGState()
+        ctx.translateBy(x:0,y:Double(ctx.height));ctx.scaleBy(x:1,y:-1);draw(ctx)
+        ctx.restoreGState()
+        let row=ctx.bytesPerRow
+        for y in 0..<s.h {
+            if text && !s.dense {
+                let a=(from+y*row).assumingMemoryBound(to:UInt8.self),b=(s.data+y*s.w).assumingMemoryBound(to:UInt8.self)
+                for x in 0..<s.w {b[x]=a[x*4+3]}
+            }else{
+                let n=s.w*(deep ? 4:1);memcpy(s.data+y*n,from+y*row,n)
+            }
+        }
+        memset(from,0,row*ctx.height)
     }
 }
 // Stamps that were used lately. When the newer half is full, the older goes.
@@ -132,11 +150,11 @@ final class Sketch {
     // The last step that covers a tile entirely. Nothing before it shows.
     private var first=[Int32]()
     private var steps=[Step](),crops=[Crop]()
-    private var pending=[()->Void](),kept=[AnyObject](),rowsOfNotes=[UnsafeMutablePointer<NoteRow>]()
+    private var pending=[(Easel)->Void](),kept=[AnyObject](),rowsOfNotes=[UnsafeMutablePointer<NoteRow>]()
     private var blank=[UInt8](),marks=[Int](),turn:UInt64=0
     // About how many notes there are to draw.
     private var crowd=0
-    private let book=StampBook(48<<20)
+    private let book=StampBook(48<<20),easels=(0..<8).map{_ in Easel()}
     // Where the last step was drawn.
     private var ctm=CGAffineTransform.identity,clip=R.null,plain=false
     private var s=1.0,tx=0.0,ty=0.0,crop=Int32(0),edge=Cut(),soft=false
@@ -162,9 +180,9 @@ final class Sketch {
         }
         // New stamps are filled even when nothing is painted now, since later
         // sketches will find them.
-        let jobs=pending
-        if jobs.count<6 {for draw in jobs {draw()}}
-        else{DispatchQueue.concurrentPerform(iterations:jobs.count){jobs[$0]()}}
+        let jobs=pending,hands=min(easels.count,jobs.count/3)
+        if hands<2 {for draw in jobs {draw(easels[0])}}
+        else{DispatchQueue.concurrentPerform(iterations:hands){k in for i in stride(from:k,to:jobs.count,by:hands) {jobs[i](easels[k])}}}
         pending.removeAll(keepingCapacity:true)
     }
     private func reset(_ w:Int,_ h:Int) {
@@ -252,7 +270,7 @@ final class Sketch {
     private func stamp(_ key:UInt64,_ w:Int,_ h:Int,_ midX:Int=0,_ midY:Int=0,dense:Bool=false,text:Bool=false,_ draw:@escaping(CGContext)->Void)->Stamp {
         if let known=book.find(key) {return known}
         let new=Stamp(w,h,midX,midY,dense)
-        book.keep(key,new);pending.append{text && !dense ? new.fillText(draw):new.fill(draw)}
+        book.keep(key,new);pending.append{$0.fill(new,text,draw)}
         return new
     }
     // Fractions of a pixel are the same wherever a shape stands.

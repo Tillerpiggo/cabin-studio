@@ -297,7 +297,7 @@ extension Editor {
     func regionBand(_ h:Double)->Double {h>=30 ? (h>=48 ? 16:13):0}
     func drawPhrase(_ r:Int,_ c:MIDIRegion,_ rect:R,_ ghost:Bool=false){
         let active=regionKeys.contains(RegionKey(r,c))
-        let enabled=p.enabled(r),tone=tones[p.tracks[r].color]
+        let enabled=index.heard[r],tone=tones[p.tracks[r].color]
         let tint=ghost && regionDrag?.valid==false ? red:enabled ? (active ? mix(tone,white,0.30):mix(tone,ground,0.16)):0x6b7079
         let ctx=NSGraphicsContext.current!.cgContext
         ctx.saveGState();defer{ctx.restoreGState()}
