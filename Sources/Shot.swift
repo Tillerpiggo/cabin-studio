@@ -1,8 +1,10 @@
 import AppKit
 
 // `--shot NAME… at=1,2.5 [size=480] [columns=4] [out=build/shot.png] [file=a.cabin]
-// [steps]`: moments of a demo or a saved project on one sheet, to look at. With
-// `steps` it prints how far each moment is from the one before.
+// [steps] [look=1] [model=koi,moth] [pads=0,3]`: moments of a demo or a saved
+// project on one sheet, to look at. With `steps` it prints how far each moment is
+// from the one before. `look` is another look of the instrument, `model` puts
+// other models on the Exhibit, and `pads` plays only these, one every 8 beats.
 func shoot()throws {
     let args=Array(CommandLine.arguments[(CommandLine.arguments.firstIndex(of:"--shot")!+1)...])
     func option(_ name:String)->String? {args.first{$0.hasPrefix(name+"=")}.map{String($0.dropFirst(name.count+1))}}
@@ -13,6 +15,19 @@ func shoot()throws {
         list=names.compactMap{n in all.first{$0.name.lowercased()==n.lowercased()}}
         guard !list.isEmpty else{throw Problem("No demo has that name. There are: "+all.map(\.name).joined(separator:", "))}
     }
+    let look=option("look").flatMap{Int($0)},pads=(option("pads") ?? "").split(separator:",").compactMap{Int($0)}
+    list=list.flatMap{p in (option("model")?.split(separator:",").map(String.init) ?? [""]).map{id in
+        var p=p
+        for r in p.tracks.indices where p.tracks[r].staged {
+            if !id.isEmpty {p.tracks[r].show(id)}
+            if let look {p.tracks[r].helixMode=look}
+            if !pads.isEmpty {
+                p.tracks[r].midi?.regions=nil;p.bars=pads.count*2
+                p.tracks[r].midi?.notes=pads.enumerated().map{Pitch(pitch:60+$1,start:Double($0*8),duration:2,velocity:1)}
+            }
+        }
+        return p
+    }}
     // Times are beats, or `from-to/count` for a run of them.
     let times=(option("at") ?? "1,2,3,4").split(separator:",").flatMap{part->[Double] in
         if let v=Double(part) {return [v]}
