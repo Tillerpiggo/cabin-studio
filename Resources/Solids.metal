@@ -197,7 +197,8 @@ static float3 shine(float3 p,float3 n,float3 v,float3 c,float gloss,thread const
     }
     return sum;
 }
-static float4 look(float2 p,float px,constant float4 *u,constant uint *path) {
+// Color, and how far away it is. Nothing is met before `clear`.
+static float4 look(float2 p,float px,float clear,constant float4 *u,constant uint *path) {
     Stage s={u[0].y,u[1].x,u[1].y,u[1].z,u[2].rgb};
     float3 o=float3(0,0,3.6),d=normalize(float3(p.x,-p.y,-3.6));
     float best=1e9;int hit=-1;Found found;Voice who;
@@ -205,7 +206,7 @@ static float4 look(float2 p,float px,constant float4 *u,constant uint *path) {
         Voice v=voice(u,k);if(v.size<0.004) continue;
         float3 w=o-v.at;float b=dot(w,d),c=dot(w,w)-v.size*v.size*1.12,h=b*b-c;
         if(h<=0) continue;
-        h=sqrt(h);float near=max(0.0,-b-h);if(near>best) continue;
+        h=sqrt(h);float near=max(clear,-b-h);if(near>best) continue;
         // Walk in the object's own space, where its ball has radius one.
         float3 lo=v.turn*(w/v.size),ld=v.turn*d;
         Found f=walk(v.kind,lo,ld,near/v.size,min(best,-b+h)/v.size,96,max(0.0011,0.45*px/v.size),s,path);
@@ -255,25 +256,30 @@ static float4 look(float2 p,float px,constant float4 *u,constant uint *path) {
     out+=(c*0.55+0.25)*flash*(0.30+rim);
     // Far parts sink a little into the dark.
     out*=clamp(1+0.30*(P.z-who.at.z)/max(who.size,0.1),0.55,1.2);
-    return float4(max(out,0.0),1);
+    return float4(max(out,0.0),best);
 }
 
 kernel void trace(texture2d<float,access::write> out [[texture(0)]],constant float4 *u [[buffer(0)]],constant uint *path [[buffer(1)]],
                   uint2 id [[thread_position_in_grid]]) {
     float n=out.get_width();
-    out.write(look((float2(id)+0.5)/n*2-1,2/n,u,path),id);
+    out.write(look((float2(id)+0.5)/n*2-1,2/n,0,u,path),id);
 }
 // Only pixels on an edge are worth looking at again.
 kernel void polish(texture2d<float,access::write> out [[texture(0)]],texture2d<float> first [[texture(1)]],constant float4 *u [[buffer(0)]],constant uint *path [[buffer(1)]],
                    uint2 id [[thread_position_in_grid]]) {
-    int n=out.get_width();float4 c=first.read(id),mine=min(c,1.0);float edge=0;
-    for(int k=0;k<4;k++) {
-        int2 q=clamp(int2(id)+int2(k==0 ? 1:k==1 ? -1:0,k==2 ? 1:k==3 ? -1:0),0,n-1);
-        float4 g=abs(min(first.read(uint2(q)),1.0)-mine);edge=max(edge,max(max(g.r,g.g),max(g.b,g.a)));
+    int n=out.get_width();float4 c=first.read(id),mine=min(c,1.0);float edge=0,clear=c.a>0 ? c.a:9;
+    for(int y=-1;y<2;y++) for(int x=-1;x<2;x++) {
+        if(x==0 && y==0) continue;
+        float4 g=first.read(uint2(clamp(int2(id)+int2(x,y),0,n-1)));
+        if(g.a>0) clear=min(clear,g.a);
+        if(x*y==0) {g=abs(min(g,1.0)-mine);edge=max(edge,max(max(g.r,g.g),max(g.b,g.a)));}
     }
+    c.a=mine.a;
     if(edge>0.11) {
-        c=0;
-        for(int k=0;k<4;k++) c+=min(look((float2(id)+float2(k==0 ? 0.375:k==1 ? 0.875:k==2 ? 0.125:0.625,k==0 ? 0.125:k==1 ? 0.375:k==2 ? 0.625:0.875))/n*2-1,2.0/n,u,path),4.0)*0.25;
+        // These rays pass between the ones already drawn, so they start just
+        // before the nearest of those ended.
+        clear=clear*0.99-0.01;c=0;
+        for(int k=0;k<4;k++) c+=min(look((float2(id)+float2(k==0 ? 0.375:k==1 ? 0.875:k==2 ? 0.125:0.625,k==0 ? 0.125:k==1 ? 0.375:k==2 ? 0.625:0.875))/n*2-1,2.0/n,clear,u,path),float4(4,4,4,1))*0.25;
     }
     out.write(c,id);
 }
