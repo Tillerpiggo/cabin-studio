@@ -419,12 +419,13 @@ private struct Rig {
             if dim<=0 {continue}
             heart=max(heart,l.beam*(0.09*dim))
             var k=x.stops[0],a=lens(x.from,places[k]),b=places[k]
-            // One leg on every quarter of a beat, for as long as the note lasts.
-            let legs=min(13,1+Int((min(t,Float(n.long))+0.001)*4))
+            // For as long as the note lasts, light reaches another mirror on every quarter of a beat. It runs there just before.
+            let run:Float=0.10,legs=min(13,1+Int((min(t,Float(n.long))+run)*4))
             for j in 0..<legs {
-                let fresh=t-Float(j)*0.25
-                ray(a,b,dim*pow(0.965,Float(j))*(0.80+1.0*exp(-fresh*7)))
-                if j==12 {break}
+                let left=t-Float(j)*0.25,fresh=max(0,left),far=j==0 ? 1:min(1,(left+run)/run)
+                ray(a,a+(b-a)*far,dim*pow(0.965,Float(j))*(0.80+1.0*exp(-fresh*7)))
+                if far<1 {s.spark(a+(b-a)*far,0.10,l.beam*(1.6*dim))}
+                if j==12 || far<1 {break}
                 spots[k]=max(spots[k],dim*(0.6+1.6*exp(-fresh*5)))
                 let way=simd_normalize(b-a)
                 if simd_dot(way,faces[k])>=0 {break}
