@@ -5,6 +5,8 @@ extension Editor {
     var showingNotes:Bool {docked || (!arranging && roll && isPart && !automate)}
     var tracksOnly:Bool {arranging && maximized}
     var minimumRoll:Double {height<790 ? 134:148}
+    // Twelve rows with room for a clip on each key.
+    static let clipDock=93+12*17.0
     var dockHeight:Double {
         guard docked else{return 0}
         let available=height-bottom-129-audioHeight
@@ -12,7 +14,7 @@ extension Editor {
         let row=clamp(available*0.53/tracks,28,50)
         let room=max(minimumRoll,available-tracks*row)
         let ideal=tracksOnly ? min(available*0.61,room):room
-        return clamp(splitHeight ?? (p.tracks[selected].visualFX ? max(221,ideal):ideal),minimumRoll,max(minimumRoll,available-49))
+        return clamp(splitHeight ?? (p.tracks[selected].visualFX ? max(Self.clipDock,ideal):ideal),minimumRoll,max(minimumRoll,available-49))
     }
     var dockY:Double {height-26-dockHeight}
     var stripHeight:Double {19}
@@ -23,11 +25,12 @@ extension Editor {
     }
     var pitchStep:Double {fixedPitches?.step ?? keyArea.height/pitchExtent}
     var rowTotal:Int {Int(ceil(pitchExtent))}
-    func fitPitches(){
+    func fitPitches(all:Bool=false){
         guard let m=p.tracks[selected].midi else{return}
+        let roomy=Int(keyArea.height/16)
         if p.tracks[selected].drumPads && m.notes.isEmpty {
-            // Start on the drum keys, with rows tall enough for their names.
-            pitchFraction=0;pitchRows=Double(clamp(Int(keyArea.height/11),8,25));low=35;return
+            // Start on the drum keys, with rows tall enough for their clips.
+            pitchFraction=0;pitchRows=Double(clamp(roomy,8,25));low=36;return
         }
         if p.tracks[selected].visualFX && m.notes.allSatisfy({(60...71).contains($0.pitch)}) {
             pitchFraction=0;pitchRows=12;low=60;return
@@ -35,7 +38,15 @@ extension Editor {
         let center=selected<3 ? p.tracks[selected].root(selected):(p.tracks[selected].instrument==8 ? 30:64)
         let lowKey=m.notes.map(\.pitch).min() ?? center
         let highKey=m.notes.map(\.pitch).max() ?? lowKey
-        pitchFraction=0;pitchRows=Double(clamp(max(highKey-lowKey+3,Int(keyArea.height/16)),8,128))
+        if !all,roomy>=8,highKey-lowKey+3>roomy {
+            // A few stray notes would make every row too low for its clip.
+            var count=[Int](repeating:0,count:128)
+            for n in m.notes {count[clamp(n.pitch,0,127)]+=1}
+            func held(_ k:Int)->Int {count[k..<(k+roomy)].reduce(0,+)}
+            let best=(max(0,lowKey-1)...max(0,min(128-roomy,highKey))).max{held($0)<held($1)}!
+            if held(best)*10>=m.notes.count*9 {pitchFraction=0;pitchRows=Double(roomy);low=best;return}
+        }
+        pitchFraction=0;pitchRows=Double(clamp(max(highKey-lowKey+3,roomy),8,128))
         low=clamp((lowKey+highKey+1-rowTotal)/2,0,128-rowTotal)
     }
     func fitPart(){
@@ -46,7 +57,7 @@ extension Editor {
                 rollLength=end-start;rollStart=start;rollFollow=false
             }
         }
-        constrainWindow();fitPitches();invalidate()
+        constrainWindow();fitPitches(all:true);invalidate()
     }
     func openDock(_ r:Int){
         guard p.tracks.indices.contains(r) else{return}
@@ -208,54 +219,67 @@ extension Editor {
         zoneClip=R(x:0,y:grid.minY,width:grid.maxX,height:grid.height)
         ctx.clip(to:zoneClip!)
         let sounding=playing && !rasterUI ? Set((scene.project.tracks[selected].midi?.notes ?? []).filter{$0.start<=pos && $0.end>pos}.map(\.pitch)):Set<Int>()
-        let topPitch=keyOffset+pitchExtent
+        let topPitch=keyOffset+pitchExtent,cast=castKeys(),picked=pickedPitches
+        var screens=[KeyScreens.Place]()
         for key in low..<min(128,Int(ceil(topPitch))) {
             let sy=grid.minY+(topPitch-Double(key+1))*dy,black=[1,3,6,8,10].contains(key%12)
             let region=R(x:keys.minX,y:sy,width:keys.width,height:max(0.9,dy-0.45))
             let active=held.contains{$0.lane==m.id && $0.event.pitch==key} || sounding.contains(key)
             let hover=hot(region),lit=active || hover
-            let split=region.maxX-min(103,keys.width*0.48)
-            box(R(x:split,y:sy,width:region.maxX-split,height:dy),lit ? c:0xcbd0d7)
+            let split=region.maxX-min(103,keys.width*0.48),ebony=(region.maxX-split)*0.66
+            let tint=tr.visualFX ? helixColors[tr.effect(key)]:c,marked=picked.contains(key)
+            func face(_ plain:Int)->Int {lit ? c:marked ? mix(plain,tint,0.42):plain}
+            box(R(x:split,y:sy,width:region.maxX-split,height:dy),black && !lit ? 0xcbd0d7:face(0xcbd0d7))
             if black {
-                box(R(x:split,y:sy,width:(region.maxX-split)*0.66,height:dy),lit ? c:0x11141a,1.4)
-                box(R(x:split+(region.maxX-split)*0.66,y:sy+dy*0.5,width:(region.maxX-split)*0.34,height:0.55),ground)
+                box(R(x:split,y:sy,width:ebony,height:dy),face(0x11141a),1.4)
+                box(R(x:split+ebony,y:sy+dy*0.5,width:region.maxX-split-ebony,height:0.55),ground)
             }
             if [0,5].contains(key%12) {box(R(x:split,y:sy+dy-0.55,width:region.maxX-split,height:0.55),ground)}
             if key%12==0 {box(R(x:region.minX,y:sy+dy-0.7,width:split-region.minX,height:0.7),border)}
             if lit {box(R(x:region.minX,y:sy,width:split-region.minX,height:dy),c,0,0.24)}
+            else if marked {box(R(x:region.minX,y:sy,width:split-region.minX,height:dy),tint,0,0.17)}
+            if let cast,let r=keyScreen(R(x:split,y:sy,width:region.maxX-split,height:dy),ebony-22,cast.aspect),let action=keyAction(key) {
+                box(r,0x0a0c11,2);box(r,tint,2,0.16)
+                screens.append(.init(pitch:key,action:action,rect:r))
+                if printingFrame {printKey(action,r)}
+            }
+            if dy>=9,let letter=keyLetter(key) {text(letter,split+ebony-10,region.midY,min(10,dy-2),black && !lit ? soft:0x343946,.bold,0.5)}
             let root=tr.kitVoice.map{drumRoots[$0]==key} ?? false
             if root {
                 box(R(x:region.minX,y:sy,width:split-region.minX,height:dy),c,0,0.18)
                 if dy>=8 {text(tr.soundTitle,region.minX+5,region.midY,10,c,.bold)}
             }
             if dy>=12 || (tr.visualFX && dy>=9) || (key%12==0 && dy>=1.3) || root {
-                text(pitchName(key),split-10,region.midY,min(11,max(9,dy-1)),key%12==0 ? white:soft,.semibold,1,true)
+                text(pitchName(key),split-10,region.midY,min(11,max(9,dy-1)),marked || key%12==0 ? white:soft,.semibold,1,true)
                 if dy>=14 && !root && !tr.visualFX {
                     let label=tr.kitVoice.map{String(format:"%+d st",key-drumRoots[$0])} ?? String(format:"%.1f Hz",hertz(key))
                     text(label,region.minX+4,region.midY,10,soft,.medium,0,true)
                 }
             }
-            box(R(x:x,y:sy,width:grid.width,height:dy),black ? 0x1e2027:0x2b2e36)
-            if root {box(R(x:x,y:sy,width:grid.width,height:dy),c,0,0.10)}
+            let row=R(x:x,y:sy,width:grid.width,height:dy),bed=black ? 0x1e2027:0x2b2e36
+            if marked {markRow(row,bed,tint)}else{box(row,bed)}
+            if root {box(row,c,0,0.10)}
             if key%12==0 {box(R(x:x,y:sy+dy-1,width:grid.width,height:1),dim,0,0.32)}
-            tap(region,"Play "+pitchName(key)+" · Scroll vertically for more pitches"){
-                let token=UUID().uuidString
-                self.press(self.selected,key,0.86,token)
-                DispatchQueue.main.asyncAfter(deadline:.now()+0.32){self.release(token)}
+            zone(region,"Play "+pitchName(key)+" · Hold to keep it going · Scroll vertically for more pitches"){pt,first in
+                self.strikeKey(first ? key:self.pianoKey(P(x:region.midX,y:pt.y))?.pitch ?? key,first)
             }
             if tr.visualFX {
                 let j=tr.effect(key),color=helixColors[j]
                 let label=R(x:region.minX,y:sy,width:split-region.minX-34,height:dy)
                 box(R(x:label.minX,y:label.minY+0.5,width:3,height:max(1,dy-1)),color,0.8)
                 if dy>=9 {
-                    text((tr.instrument==masqueID ? tr.effectLabel(key):tr.effectNames[j])+" ⌄",label.minX+7,label.midY,min(11,dy-0.5),color,.semibold,0,false,label.width-7)
+                    // Masque has an ink in each octave. It is named where it fits.
+                    let size=min(11,dy-0.5),full=tr.effectLabel(key)+" ⌄"
+                    text(tr.instrument==masqueID && deck.breadth(full)*size<=label.width-7 ? full:tr.effectNames[j]+" ⌄",label.minX+7,label.midY,size,color,.semibold,0,false,label.width-7)
                 }
                 tap(label,"Assign "+pitchName(key)+" to an effect · Click the piano key to audition"){
+                    self.deck.hush=true
                     self.showMenu(self.effectRows(key),nil,self,P(x:label.maxX,y:label.minY-3))
                 }
             }
         }
         ctx.restoreGState();zoneClip=nil
+        showKeys(screens,in:keys)
         for b in noteGrid.lines(rollStart,rollVisible,step) where b<editLimit {
             let px=x+(b-rollStart)*step
             if px>=x && px<grid.maxX {box(R(x:px,y:grid.minY,width:1,height:grid.height),white,0,0.05)}

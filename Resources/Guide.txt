@@ -6,7 +6,8 @@ Press ⌘K or choose View → Show / Hide Musical Typing. Move or resize the
 floating keyboard, then click any instrument track in the main window.
 Play chords with your computer keyboard or drag across the piano keys.
 The window shows the selected track, sound and pitches you are holding.
-Helix and Lattice show the effect assigned to each key and stay silent.
+Every key shows a small film of what it does. Visual instruments and effects
+name each key and stay silent.
 For Seismic, choose Synth to hear bass or MIDI to play the water silently.
 
 White keys     A S D F G H J K L ; '
@@ -318,6 +319,16 @@ between steps, Carry how far it takes the picture along, and Mix blends with
 the untouched picture. Put Rift in the same project to break the masks too.
 Cut, and fast steps, flash the whole stage. Take care with sensitive viewers.
 
+SEE WHAT A KEY DOES BEFORE YOU PLAY IT
+
+Every key of the piano roll and of Musical Typing shows a small film of what it
+does on this track: pressed, held and let go, with the settings you have now.
+On an effect's lane the film shows the effect at work on its own instrument.
+Rest on a key or its name to see the whole picture beside it.
+The films follow when you turn a knob or give a key another effect, and they are
+kept for the next time you open the project. Low rows have no room for them. Click
+Pitch + for taller rows. Resting on a key works at any height.
+
 TO ADD A VISUAL PART TO YOUR OWN PROJECT
 
 Click + Track, rest on 3D and choose Lattice or Helix, or press ⇧⌘Y or ⇧⌘U.
@@ -325,7 +336,7 @@ Both instruments are silent. Other tracks and backing audio keep playing.
 To use existing notes, click the lane, set the library to 1 track and click
 Lattice or Helix. This silences that lane's sound.
 
-Click and hold a pad, play a MIDI keyboard, or use the computer keys below.
+Click and hold a piano key, play a MIDI keyboard, or use the computer keys below.
 Play several together. Velocity sets strength. Hold to sustain a change,
 or tap for an accent. Shift gives a softer touch on the computer keys.
 R starts recording. Press R again to finish. ⌘S saves your notes and map.
@@ -348,7 +359,8 @@ Click an effect name left of the piano keys to reassign that row. Map rows
 → All MIDI Rows reaches every pitch from 0 to 127. The initial map repeats
 each octave. Each change affects only that pitch on that track. Use Off to
 ignore a row. Map rows → Reset Row Assignments restores this track's defaults.
-The piano keys audition the effects. ⌘-drag on the grid to draw a long note.
+Click a piano key to try an effect, and slide to try the next. ⌘-drag on the
+grid to draw a long note.
 
 Several tracks of the same instrument control one shared scene. A stronger
 hit wins when two notes drive the same effect. Lattice and Helix draw over
@@ -395,7 +407,7 @@ You can still audition a live drum with the pads. Press F or Escape to return.
 SEISMIC    /    9
 
 Start with the Sub bass track selected. Hold Q, W and E in turn, or press
-and hold the three pads beside the stage. Try them while stopped first.
+and hold the piano keys marked Q, W and E. Try them while stopped first.
 The main number shows the strongest active frequency. The meters show
 the response in each overlapping band.
 
@@ -784,14 +796,24 @@ SEE THE WHOLE SONG
   time. The arrows in the toolbars toggle playhead follow in each pane.
   Panning turns follow off in the pane you move.
 
+TWO PICTURES ON THE STAGE
+
+The picture on the right is the finished one. The one on the left is what you are
+working on, alone: the selected track with its effects. Select an effect to see
+its instrument with every effect up to that one, or a stack to see its tracks.
+Rift and Masque change the whole stage, so there the left side shows it before
+they do. Both pictures play, scrub and follow your hands together. The button
+with two halves above the stage hides the left one. Fullscreen and the separate
+stage window show only the finished picture.
+
 LIVE PREVIEW
 
 The editor prioritizes scrolling and editing. The stage renders separately
 and follows the audio clock. When the GPU is busy, the preview skips stale
 frames. Its resolution follows the displayed size and can step down during
 navigation. Under load the moving pane can draw at 1× and the preview can
-drop to 30 fps. Retina detail returns when motion ends. F and the detached
-stage use 1080 × 1080. Movie export keeps
+drop to 30 fps. The left picture always gives way first. Retina detail returns
+when motion ends. F and the detached stage use 1080 × 1080. Movie export keeps
 full resolution, including water reflections and particle lighting.
 
 RESIZE AND NAVIGATE
@@ -851,82 +873,9 @@ to switch to track color on wide windows.
 
 Click a note to select it, hear it and see its hit on the stage while stopped.
 Moving or copying a note plays the hit again where it lands. Selected notes
-turn white.
-Select is the default. PLAY THE SELECTED TRACK    /    ⌘K
-
-Press ⌘K or choose View → Show / Hide Musical Typing. Move or resize the
-floating keyboard, then click any instrument track in the main window.
-Play chords with your computer keyboard or drag across the piano keys.
-The window shows the selected track, sound and pitches you are holding.
-Helix and Lattice show the effect assigned to each key and stay silent.
-For Seismic, choose Synth to hear bass or MIDI to play the water silently.
-
-White keys     A S D F G H J K L ; '
-Black keys     W E   T Y U   O P
-Z / X          Lower / raise the octave for the selected track
-C / V          Lower / raise velocity. Hold Shift for a softer touch.
-Tab            Toggle sustain. Press again to release sustained notes.
-R              Start or finish recording to the selected track
-Space          Play / pause
-⌘K             Close the keyboard and restore regular pad shortcuts
-
-While Musical Typing is open, use ⌘F for performance mode and ⌘P for
-the piano roll. Close it to use the pad shortcuts described below.
-Split Region at Playhead has moved to ⇧⌘K.
-
-PLAY THE MIRROR STAGE
-
-Press Space to play Lattice. Press F for fullscreen. To try the effects
-yourself, pause, hold C for wireframe globes, add V to fold them into a
-radial pattern, and tap W for a halo. Release and try B + Q for a rainbow
-tunnel. The Vault, Globes and Portal buttons change the starting geometry.
-
-Choose File → Load Helix · Stacked Shapes for a second silent performance.
-Hold C and the period key for gold petals. Try M + Q for three iridescent
-spirals, then V + N for rippling twins. Try Silk, Petals or Facets as a base.
-Both eight-bar demos use editable MIDI notes. They contain bright flashes.
-
-TO ADD A VISUAL PART TO YOUR OWN PROJECT
-
-Click + Track, rest on 3D and choose Lattice or Helix, or press ⇧⌘Y or ⇧⌘U.
-Both instruments are silent. Other tracks and backing audio keep playing.
-To use existing notes, click the lane, set the library to 1 track and click
-Lattice or Helix. This silences that lane's sound.
-
-Click and hold a pad, play a MIDI keyboard, or use the computer keys below.
-Play several together. Velocity sets strength. Hold to sustain a change,
-or tap for an accent. Shift gives a softer touch on the computer keys.
-R starts recording. Press R again to finish. ⌘S saves your notes and map.
-
-Key   MIDI    Note    Lattice       Helix
- Z     60      C4     Strike        Pulse
- X     61      C♯4    Rotate        Twist
- C     62      D4     Globes        Petals
- V     63      D♯4    Radial        Twin
- B     64      E4     Portal        Fold
- N     65      F4     Bend          Ripple
- M     66      F♯4    Tiles         Trio
- ,     67      G4     Crystal       Hexagon
- .     68      G♯4    Gold          Ember
- /     69      A4     UV            Glacier
- Q     70      A♯4    Rainbow       Spectrum
- W     71      B4     Halo          Rim light
-
-Click an effect name left of the piano keys to reassign that row. Map rows
-→ All MIDI Rows reaches every pitch from 0 to 127. The initial map repeats
-each octave. Each change affects only that pitch on that track. Use Off to
-ignore a row. Map rows → Reset Row Assignments restores this track's defaults.
-The piano keys audition the effects. ⌘-drag on the grid to draw a long note.
-
-Several tracks of the same instrument control one shared scene. A stronger
-hit wins when two notes drive the same effect. Lattice and Helix draw over
-each other. Use Intensity to balance the two. Use Depth for sensitivity,
-Width for line or ribbon thickness, Speed for motion and Spacing for spread.
-Both demos use the square Cabin stage. They render live on the Mac GPU.
-
-EDIT THE TIMELINE
-
-Drag from empty space to select notes in a box.
+turn white. Their rows are tinted across the grid, along with the key and the
+name at the left, so you can see what each of them plays.
+Select is the default. Drag from empty space to select notes in a box.
 Shift-drag from blank space to add more. ⌘-click an existing note to toggle
 its selection. ⌘A selects the entire MIDI lane.
 ⌘-click empty space to write a note one grid step long, or ⌘-drag right to write a longer

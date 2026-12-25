@@ -68,11 +68,11 @@ extension Editor {
             let n=min(width,height)
             return R(x:(width-n)/2,y:(height-n)/2,width:n,height:n)
         }
-        let a=stage,n=floor(min(a.width-32,a.height-36))
-        return R(x:floor(a.midX-n/2),y:floor(a.midY-n/2),width:n,height:n)
+        return stagePair.final
     }
     func installDisplay() {
-        if let layer {display.attach(layer)}
+        if let layer {display.attach(layer);duo.attach(layer,display.metal)}
+        deck.store.ready={[weak self] in self?.freshKeys()}
         let blank=bitmap(2).makeImage()!
         thumbs=Array(repeating:blank,count:instruments.count)
         let work={ () -> [CGImage] in
@@ -129,38 +129,22 @@ extension Editor {
             lit.frame=convertToLayer(rect);lit.isHidden=false
             count+=1
         }
-        if !perform,let lane=scene.project.tracks[selected].midi {
-            let tr=p.tracks[selected]
-            let pads=tr.visualFX && !tracksOnly
-            var active=Set<Int>()
-            if playing && (docked || pads) {
-                let grid=keyArea,h=pitchStep
-                let w=min(103,(grid.minX-18)*0.48)
-                for note in lane.notes where note.start<=pos && note.end>pos {
-                    if pads {active.insert(note.pitch)}
-                    guard docked else {continue}
-                    let y=grid.maxY-(Double(note.pitch+1)-keyOffset)*h
-                    let black=[1,3,6,8,10].contains(note.pitch%12)
-                    let bar=R(x:grid.minX-6-w,y:y,width:w*(black ? 0.66:1),height:max(1,h-0.5))
-                    let rect=bar.intersection(R(x:grid.minX-w-6,y:grid.minY,width:w,height:grid.height))
-                    if !rect.isEmpty {highlight(rect,rgb(accentColor))}
-                }
-            }
-            if pads {
-                for key in held where key.lane==lane.id {active.insert(key.event.pitch)}
-                for key in active {
-                    if let pad=effectPads[key] ?? effectPads[tr.padKey(min(11,tr.defaultEffect(key)))] {highlight(pad,rgb(helixColors[tr.effect(key)],0.31),6)}
-                }
+        if !perform,docked,playing,let lane=scene.project.tracks[selected].midi {
+            let grid=keyArea,h=pitchStep
+            let w=min(103,(grid.minX-18)*0.48)
+            for note in lane.notes where note.start<=pos && note.end>pos {
+                let y=grid.maxY-(Double(note.pitch+1)-keyOffset)*h
+                let black=[1,3,6,8,10].contains(note.pitch%12)
+                let bar=R(x:grid.minX-6-w,y:y,width:w*(black ? 0.66:1),height:max(1,h-0.5))
+                let rect=bar.intersection(R(x:grid.minX-w-6,y:grid.minY,width:w,height:grid.height))
+                if !rect.isEmpty {highlight(rect,rgb(accentColor))}
             }
         }
         for extra in d.litKeys.dropFirst(count) {extra.isHidden=true}
     }
     func updateMeters(){
         guard rasterUI,!tracksOnly,!perform,p.tracks[selected].instrument==8 else{return}
-        let a=stage,rect=stageRect,margin=rect.minX-a.minX
-        let compact=margin<93 || a.height<260
-        let band=compact ? R(x:a.midX-55,y:a.maxY-17,width:110,height:15):
-            R(x:a.minX+floor(margin/2)-min(64,margin/2-3),y:a.midY-118,width:min(128,margin-6),height:228)
+        let band=meterBand.rect
         let scale=window?.backingScaleFactor ?? 2
         let w=Int(ceil(band.width*scale)),h=Int(ceil(band.height*scale))
         guard let ctx=CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,space:rgbSpace,bitmapInfo:flags) else{return}
@@ -169,7 +153,7 @@ extension Editor {
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current=NSGraphicsContext(cgContext:ctx,flipped:true)
         box(band,0x0c0d11)
-        drawSeismic(rect,a,meterOnly:true)
+        drawSeismic()
         NSGraphicsContext.restoreGraphicsState()
         CATransaction.begin();CATransaction.setDisableActions(true)
         display.meters.frame=convertToLayer(band);display.meters.contents=ctx.makeImage()
@@ -187,6 +171,7 @@ extension Editor {
         d.meters.isHidden=true
         d.image.isHidden=hidden || d.showMetal
         d.metal.isHidden=hidden || !d.showMetal
+        layoutSolo();restKeys()
         CATransaction.commit()
         updateCursors()
         if tracksOnly || perform,shelves.field != nil {DispatchQueue.main.async{[weak self] in self?.endSearch()}}
@@ -222,10 +207,11 @@ extension Editor {
         d.pending=false;d.busy=true;d.lastSubmit=clock
         let snapshot=liveScene(scene),revision=previewRevision
         let time=pos,bursts=flashes(),parts=liveParts(),ages=live.map{(clock-$0)*beatRate}
-        let worker=navigating ? d.lowPriority:d.renderer
+        let worker=navigating ? d.lowPriority:d.renderer,twin=direct ? twinLayer(size):nil
         worker.async { [weak self] in
             let begin=CACurrentMediaTime()
-            let drawable=plane.flatMap{snapshot.renderDirect($0,time,size,ages,parts,bursts)}
+            var copy:CAMetalDrawable?
+            let drawable=plane.flatMap{snapshot.renderDirect($0,time,size,ages,parts,bursts){copy=twin?.twin(of:$1,$0)}}
             let image=drawable==nil ? snapshot.render(time,size:size,live:ages,midi:parts,pads:bursts):nil
             let elapsed=CACurrentMediaTime()-begin
             DispatchQueue.main.async { [weak self] in
@@ -248,6 +234,7 @@ extension Editor {
                         view.present(image)
                     }
                 }
+                self.followFinal(copy,image)
                 CATransaction.commit()
                 if changed {self.layoutDisplay()}
                 if d.pending && self.now>=self.navigationUntil {self.requestPreview()}
@@ -257,12 +244,14 @@ extension Editor {
 }
 
 extension Scene {
-    // Draws straight into the memory the screen shows.
-    func renderDirect(_ layer:CAMetalLayer,_ t:Double,_ n:Int,_ ages:[Double],_ parts:[UUID:[Pitch]],_ pads:[Int:[Pitch]])->CAMetalDrawable? {
+    // Draws straight into the memory the screen shows. `then` may use the picture
+    // once more before it is sent off.
+    func renderDirect(_ layer:CAMetalLayer,_ t:Double,_ n:Int,_ ages:[Double],_ parts:[UUID:[Pitch]],_ pads:[Int:[Pitch]],then:((Take,MTLTexture)->Void)?=nil)->CAMetalDrawable? {
         precondition(!Thread.isMainThread)
         guard let gpu=Gpu.shared,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
         let take=Take(gpu)
         picture(take,t,playing(ages,parts,pads),dst.texture)
+        then?(take,dst.texture)
         return take.finish() ? dst:nil
     }
 }

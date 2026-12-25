@@ -597,15 +597,7 @@ func riftUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     precondition(e.p.tracks[4].instrument==riftID && !e.scene.visualOnly)
     e.window?.setContentSize(NSSize(width:1440,height:950))
     e.seek(16.5);try capture("RiftStudio")
-    precondition(Set(e.effectPads.keys)==Set(rosetteKeys))
-    func zone(_ s:String)throws->Zone {
-        guard let z=e.zones.first(where:{$0.help.hasPrefix(s)}) else{throw Problem("No control: "+s)}
-        return z
-    }
-    let pad=try zone("Strike Z ·")
-    pad.action(pad.rect.origin,true)
-    precondition(e.held.first?.event.pitch==36)
-    e.release("helixPad");e.seek(16.5)
+    let keys=try e.struck();precondition(keys==rosetteKeys)
     // Both rows of options, the sliders, then undo.
     e.openPlugin(4)
     guard let view=e.plugins[demo.tracks[4].midi!.id]?.view else{throw Problem("No Rift window")}

@@ -403,21 +403,17 @@ func passageUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     try need(e.selected==3 && e.scene.visualOnly && e.p.allPassage,"the demo must open on its track")
     e.window?.setContentSize(NSSize(width:1440,height:950))
     e.seek(17);try capture("PassageStudio")
-    try need(Set(e.effectPads.keys)==Set(60...71),"twelve pads from C4")
+    try need(try e.struck()==Array(60...71),"twelve pads from C4")
     func look()->[SIMD4<Double>] {e.liveScene(e.scene).passageLook(e.pos,e.liveParts(),e.flashes())!}
-    func pad(_ letter:String)throws {
-        guard let z=e.zones.first(where:{$0.help.hasPrefix("Hold \(letter) ·")}) else{throw Problem("No pad "+letter)}
-        z.action(z.rect.origin,true);e.release("helixPad")
-    }
     // A tap on a stopped stage chooses for good, even after the tap is forgotten.
-    try pad("V");try need(e.grips.count==1 && e.grips[0].idle,"a tap must be kept")
+    try e.strike("v");try need(e.grips.count==1 && e.grips[0].idle,"a tap must be kept")
     e.grips[0].started-=30;e.tails=[]
     try need(look()[0]==SIMD4(0,0,0,1),"the star must stay")
     try need(e.p==demo,"playing must not edit")
     _=e.coastPassage(0.02);try need(e.coast>=0 && e.liveScene(e.scene).touches.count==1,"the stage must hear about it")
     e.freePassage();e.grips[0].freed! -= 10;_=e.coastPassage(0.02)
     try need(e.grips.isEmpty,"play must let go")
-    try pad("C");e.seek(17);try need(e.grips.isEmpty && e.coast==0,"seeking must return to the notes")
+    try e.strike("c");e.seek(17);try need(e.grips.isEmpty && e.coast==0,"seeking must return to the notes")
 
     e.openPlugin(3)
     guard let view=e.plugins[demo.tracks[3].midi!.id]?.view else{throw Problem("No Passage window")}
