@@ -251,7 +251,7 @@ extension Editor {
                     text((tr.instrument==masqueID ? tr.effectLabel(key):tr.effectNames[j])+" ⌄",label.minX+7,label.midY,min(11,dy-0.5),color,.semibold,0,false,label.width-7)
                 }
                 tap(label,"Assign "+pitchName(key)+" to an effect · Click the piano key to audition"){
-                    self.effectMenu(key).popUp(positioning:nil,at:P(x:label.maxX,y:label.midY),in:self)
+                    self.showMenu(self.effectRows(key),nil,self,P(x:label.maxX,y:label.minY-3))
                 }
             }
         }

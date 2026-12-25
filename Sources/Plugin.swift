@@ -281,19 +281,19 @@ final class PluginView:Desk {
         change{$0.device=next.state};desk.message(track.instrumentName+" · "+next.name)
     }
     func presetMenu(_ at:P) {
-        let mine=PresetStore.all[track.instrumentName] ?? [],kind=track.instrumentName
-        var list:[(String,Bool,Action?)]=track.factory.map{d in (d.name,matches(d),{self.change{$0.device=d.state}})}
-        if !mine.isEmpty {list.append(("",false,nil))}
-        for d in mine {list.append((d.name,matches(d),{self.change{$0.device=d.state}}))}
-        list.append(("",false,nil))
-        list.append(("Save Preset…",false,{
+        let kind=track.instrumentName,mine=PresetStore.all[kind] ?? []
+        var list=desk.presetItems(row)+[.line,MenuItem("Save Preset…"){
             let a=NSAlert(),field=NSTextField(frame:R(x:0,y:0,width:240,height:25))
             a.messageText="Save \(kind) preset";a.accessoryView=field;a.window.initialFirstResponder=field
             a.addButton(withTitle:"Save");a.addButton(withTitle:"Cancel")
             if a.runModal() == .alertFirstButtonReturn && !field.stringValue.isEmpty {self.savePreset(field.stringValue)}
-        }))
-        for d in mine {list.append(("Delete “\(d.name)”",false,{PresetStore.all[kind]?.removeAll{$0==d};self.needsDisplay=true}))}
-        desk.popUp(list,nil,self,at)
+        }]
+        if !mine.isEmpty {
+            list.append(MenuItem("Delete Saved",children:mine.map{d in
+                MenuItem(d.name){PresetStore.all[kind]?.removeAll{$0==d};self.needsDisplay=true}
+            }))
+        }
+        desk.showMenu(list,nil,self,at)
     }
     func savePreset(_ name:String) {
         PresetStore.all[track.instrumentName,default:[]].removeAll{$0.name==name}
@@ -402,7 +402,7 @@ final class PluginView:Desk {
         let b=R(x:x+58,y:y+54,width:w-62,height:22)
         text(t.visualFX ? "Pads":"Sound",x,y+65,10.5,dim,.semibold)
         chip(b,t.visualFX ? "Assign effects to notes  ⌄":t.soundTitle+"  ⌄",t.visualFX ? "Choose what each MIDI note does":"MIDI note sound",t.sounding,c){
-            self.desk.selectLane(self.row);self.desk.soundMenu(self.convert(P(x:b.minX,y:b.maxY),to:nil),self)
+            self.desk.selectLane(self.row);self.desk.soundMenu(P(x:b.minX,y:b.maxY),self)
         }
     }
     override func paint() {

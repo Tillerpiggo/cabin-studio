@@ -34,7 +34,7 @@ class Editor:NSView {
     var regionRows=[[MIDIRegion]](),regionDrag:RegionDrag?,trackBox:TrackBox?
     var regionKeys=Set<RegionKey>() {didSet{if oldValue != regionKeys {trackCache=nil}}}
     var strips=[Strip](), folded=Set<UUID>(),openControls=Set<Int>(),marked=Set<Int>()
-    var moving:Node?,stackActions=[Action](),nesting=0
+    var moving:Node?,activeMenu:StudioMenu?,nesting=0
     var cachedSelection=Set<UUID>()
     var trackCache:Plate?, cacheLayout=[Double]()
     var tails=[Held](),padFlashes=[(row:Int,start:Double,velocity:Double,serial:Int)]()
@@ -388,6 +388,7 @@ class Editor:NSView {
             openControls=Set(q.tracks.indices.filter{q.tracks[$0].curves != nil || !q.tracks[$0].envelope.isEmpty})
         }
         sync()
+        activeMenu?.close()
         let first=p.tracks.count>3 && p.name != "Supernova" && p.name != "Eventide" ? 3:0
         openDock(first)
         if let source {Library.remember(source)}

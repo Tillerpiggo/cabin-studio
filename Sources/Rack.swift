@@ -135,35 +135,9 @@ extension Editor {
             checkpoint();setAmount(k,beats ? v:v/100);sync()
         }
     }
-    // A menu made of closures. Used by every context menu on the boards.
+    // Plain rows, for the boards' own small menus.
     func popUp(_ entries:[(String,Bool,Action?)],_ event:NSEvent?,_ view:NSView,_ at:P) {
-        let menu=NSMenu();menu.autoenablesItems=false
-        stackActions=[]
-        for (name,on,action) in entries {
-            if name.isEmpty {menu.addItem(.separator());continue}
-            let item=menu.addItem(withTitle:name,action:action==nil ? nil:#selector(stackCommand(_:)),keyEquivalent:"")
-            item.state=on ? .on:.off;item.isEnabled=action != nil
-            if let action {item.target=self;item.tag=stackActions.count;stackActions.append(action)}
-        }
-        if let event {NSMenu.popUpContextMenu(menu,with:event,for:view)}
-        else {menu.popUp(positioning:nil,at:at,in:view)}
-    }
-    func knobMenu(_ k:Knob,_ event:NSEvent,_ view:NSView) {
-        var list:[(String,Bool,Action?)]=[
-            ("Reset to \(Int((standard(k)*100).rounded()))%",false,{self.checkpoint();self.setAmount(k,self.standard(k));self.sync()}),
-            ("Type a Value…",false,{self.typeAmount(k)})]
-        if case .track(let id,let j)=k,let r=lane(id) {
-            list.append(("",false,nil))
-            list.append(("Show \(p.tracks[r].knobTitle(j,r)) Automation",false,{self.showAutomation(r,parameters[j])}))
-            if !p.tracks[r].points(parameters[j]).isEmpty {
-                list.append(("Clear Automation",false,{self.edit{$0.tracks[r].clearPoints(parameters[j])}}))
-            }
-        }
-        list.append(("",false,nil))
-        let links=(p.links ?? []).filter{$0.knob==k}
-        list.append((learning==k ? "Stop MIDI Learn":"MIDI Learn",learning==k,{self.learn(self.learning==k ? nil:k)}))
-        for l in links {list.append(("Forget "+l.title,true,{self.edit{$0.links?.removeAll{$0==l}}}))}
-        popUp(list,event,view,.zero)
+        showMenu(entries.map{name,on,action in name.isEmpty ? .line:MenuItem(name,on:on,enabled:action != nil,action ?? {})},event,view,at)
     }
     func showAutomation(_ r:Int,_ key:String) {
         if !arranging {showTracks()}
@@ -333,45 +307,29 @@ extension Editor:Board {
         edit{$0=q}
         message(p.tracks[lane].name+" · Insert \(place+1) on "+p.tracks[host].name)
     }
-    func addEffect(_ kind:Int,on r:Int,open:Bool=true) {
+    func addEffect(_ kind:Int,on r:Int,open:Bool=true,preset:DeviceState?=nil) {
         let host=p.hostIndex(r) ?? r
         guard p.tracks[host].midi != nil,takesEffects(host) else{return}
         let slot=p.tracks[r].isFX ? (p.rack(host).firstIndex(of:r) ?? 0)+1:Int.max
         var lane=0
-        edit{q in lane=q.insertEffect(kind,on:host,at:slot);q.version=max(q.version,5)}
+        edit{q in
+            lane=q.insertEffect(kind,on:host,at:slot);q.version=max(q.version,5)
+            if let preset {q.tracks[lane].device=preset}
+        }
         if let id=p.tracks[host].midi?.id {folded.remove(id)}
         all=false
         openDock(lane)
         if open {openPlugin(lane)}
         message(fxKinds[kind].name+" on "+p.tracks[host].name+" · Play the pads or draw notes in its lane")
     }
-    func effectAdder(_ r:Int,_ view:NSView,_ at:P) {
-        popUp(fxKinds.indices.map{j in (fxKinds[j].name+"   ·   "+fxKinds[j].family,false,{self.addEffect(j,on:r)})},nil,view,at)
-    }
-    func slotMenu(_ r:Int,_ event:NSEvent,_ view:NSView) {
-        let tr=p.tracks[r]
-        var list:[(String,Bool,Action?)]=[("Open \(tr.instrumentName)",false,{self.openPlugin(r)}),
-                                          (tr.mute ? "Turn On":"Bypass",false,{self.edit{$0.tracks[r].mute.toggle()}}),
-                                          ("Edit Notes in Piano Roll",false,{self.openDock(r)}),("",false,nil)]
-        if tr.isFX {
-            for j in fxKinds.indices where j != tr.fx {list.append(("Replace with \(fxKinds[j].name)",false,{self.swapEffect(r,j)}))}
-            list.append(("",false,nil))
-            list.append(("Duplicate Effect",false,{self.duplicateTrack(r)}))
-            list.append(("Remove Effect",false,{self.removeLane(r)}))
-        }else{
-            for j in instruments.indices {list.append((instruments[j],j==tr.instrument,{self.selectLane(r);let was=self.all;self.all=false;self.choose(j);self.all=was}))}
-            list.append(("",false,nil))
-            for j in fxKinds.indices {list.append(("Insert \(fxKinds[j].name)",false,{self.addEffect(j,on:r)}))}
-        }
-        popUp(list,event,view,.zero)
-    }
-    func swapEffect(_ r:Int,_ kind:Int) {
+    func swapEffect(_ r:Int,_ kind:Int,_ preset:DeviceState?=nil) {
         edit{q in
             let old=q.tracks[r]
             guard let host=old.host else{return}
             var t=Track.effect(kind,on:host)
             t.midi=old.midi;t.laneOrder=old.laneOrder;t.mute=old.mute
             if old.name != old.instrumentName {t.name=old.name}
+            if let preset {t.device=preset}
             q.tracks[r]=t
         }
     }
@@ -412,19 +370,6 @@ extension Editor:Board {
         }
         openDock(first)
         message("Duplicated as \(p.tracks[first].name) · ⌘Z to undo")
-    }
-    func trackMenu(_ r:Int,_ event:NSEvent?,_ view:NSView,_ at:P) {
-        var list:[(String,Bool,Action?)]=[
-            ("Rename…",false,{self.selectLane(r);self.renameInline(r)}),
-            ("MIDI Input…",false,{self.selectLane(r);self.settings()}),
-            ("Duplicate Track",false,{self.duplicateTrack(r)}),
-            ("Reset Controls",false,{self.edit{$0.tracks[r].resetControls()}})]
-        if r>=3 {list.append(("Delete Track",false,{self.removeLane(r)}))}
-        list.append(("",false,nil))
-        for (j,name) in ["Blue","Orange","Mint","Pink","Violet","Gold","White"].enumerated() {
-            list.append((name,p.tracks[r].color==j,{self.edit{$0.tracks[r].color=j}}))
-        }
-        popUp(list,event,view,at)
     }
     // Animated levels. Audio meters read the mixer. A track's meter follows its
     // notes, because a visual instrument has no sound of its own to measure.

@@ -126,7 +126,7 @@ extension Editor {
         let r=R(x:side-70,y:y-13,width:62,height:26)
         glow(r,6,.lit)
         text("＋ Track",r.midX,r.midY,11.5,white,.bold,0.5)
-        tap(r,"Add a track · Change its instrument any time · ⌘T"){self.addPart()}
+        tap(r,"Add a track · Pick an instrument, a plain MIDI track or a file"){self.trackAdder(P(x:r.minX,y:r.maxY))}
     }
     func drawArrangement(){
         let left=timelineX,w=timelineWidth, y=bottom+44

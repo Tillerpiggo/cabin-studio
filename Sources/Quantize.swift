@@ -147,12 +147,6 @@ extension Editor {
         pop.contentViewController=QuantizePanel(self)
         pop.show(relativeTo:at ?? (docked ? quantizeRect:R(x:timelineX+timelineWidth/2,y:laneStart,width:1,height:1)),of:self,preferredEdge:.minY)
     }
-    func quantizeEntries(_ entry:(String,@escaping Action)->Void,_ at:P){
-        let on=quantizeSettings != [nil]
-        if quantizeSettings != [Quantize(noteGrid)] {entry("Quantize to \(noteGrid.title)"){self.checkpoint();self.setQuantize(Quantize(self.noteGrid))}}
-        if on {entry("Turn Quantize Off"){self.checkpoint();self.setQuantize(nil)}}
-        entry("Quantize Settings…"){self.showQuantize(R(x:at.x,y:at.y,width:1,height:1))}
-    }
 }
 
 final class QuantizePanel:NSViewController {
