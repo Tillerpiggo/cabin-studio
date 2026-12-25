@@ -58,8 +58,9 @@ extension Track {
 // instrument is framed where it moves. The large clip beside a key has it all.
 struct KeyFrame {
     fileprivate(set) var crop=R(x:0.04,y:0.04,width:0.92,height:0.92),light=1.0,size=240
-    // Nobody picked a frame for this instrument, so its clips find their own. An
-    // effect acts on the whole picture. Its clips keep all of it.
+    // Nobody picked a frame for this instrument, so its clips find their own. Those
+    // of an effect, and of something that stands alone, keep the whole thing in view
+    // and only find out how much light they need.
     private(set) var open=false,whole=false
     var aspect:Double {crop.width/crop.height}
     init(_ look:KeyLook,_ action:Int,large:Bool=false) {
@@ -82,7 +83,11 @@ struct KeyFrame {
         case murmurID:center(0.48,2.0/3);light=3;size=480
         case masqueID,passageID:center(0.42*room,2.0/3)
         case latticeID,riftID,solidsID,popID:break
-        default:open=true
+        default:
+            open=true
+            // One thing that stands before the others is always in the middle. Its
+            // parts by themselves would say little.
+            if Staging.of(tr.instrument)?.front==true {center(0.42);whole=true}
         }
         if look.host != nil {
             whole=true
