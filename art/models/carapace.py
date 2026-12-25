@@ -456,7 +456,7 @@ def roadplate():
     parts.append(strip(arrow(1.98 + vee - 0.12, 0.43, 0), 0.030, 1, 0.0015, color=1, glow=1.0))
     parts.append(strip(arrow(1.98 + vee - 0.21, 0.30, 0), 0.012, 1, 0.0015, color=1, glow=0.55))
     parts.append(strip(arrow(0.98 + vee - 0.12, 0.16, 0), 0.014, 1, 0.0015, color=1, glow=0.45))
-    place("Road", stand(join(parts)), [paint("Black glass", rough=0.10), paint("Light", rough=0.6, base=0x050505, corners=False, glow=0x7fe8ff, strength=1.0, played=1)], sharp=30)
+    place("Road", stand(join(parts)), [paint("Black glass", rough=0.055), paint("Light", rough=0.6, base=0x050505, corners=False, glow=0x7fe8ff, strength=1.0, played=1)], sharp=30)
     return {"title": "Road"}
 
 
@@ -470,7 +470,7 @@ def roadside():
     parts.append(strip(np.array([(0.40, 0.10 - 0.2), (0.40, 1.9 - 0.2)]), 0.010, 1, 0.0015, color=1, glow=0.7))
     for y in (0.5, 1.0, 1.5):
         parts.append(strip(np.array([(0.14, y - 0.07), (0.30, y - 0.15)]), 0.010, 1, 0.0015, color=1, glow=0.35))
-    place("Road Side", stand(join(parts)), [paint("Black glass", rough=0.16), paint("Light", rough=0.6, base=0x050505, corners=False, glow=0x7fe8ff, strength=0.6, played=1)], sharp=30)
+    place("Road Side", stand(join(parts)), [paint("Black glass", rough=0.08), paint("Light", rough=0.6, base=0x050505, corners=False, glow=0x7fe8ff, strength=0.6, played=1)], sharp=30)
     return {"title": "Road Side"}
 
 

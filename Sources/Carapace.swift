@@ -13,7 +13,7 @@ extension Staging {
         hints:["How hard the beetle lands, leaps and leans","How much light everything gives off","How fast the road comes","How far behind the beetle you fly","Brightness"],
         color:0,tail:4,ahead:7,
         presets:[("Close up",[0.9,1,0.8,0.45],0),("Blast furnace",[1.5,1.3,1.2,1.1],1),("First light",[0.8,0.9,0.7,1.2],2),("Overdrive",[1.7,1.3,1.5,1.3],0)],
-        still:29.3,set:Diorama.carapace,demo:Project.carapaceDemo)
+        still:28.7,set:Diorama.carapace,demo:Project.carapaceDemo)
 }
 
 // The colors of one world. Only the mask has the color `fire`. `sun` stands
@@ -109,7 +109,7 @@ private func sq(_ x:Float)->Float {x*x}
 
 extension Diorama {
     // A ring of light between two directions.
-    fileprivate mutating func halo(_ at:V3,_ a:V3,_ b:V3,_ r:Float,_ wide:Float,_ color:V3,_ parts:Int=44) {
+    fileprivate mutating func halo(_ at:V3,_ a:V3,_ b:V3,_ r:Float,_ wide:Float,_ color:V3,_ parts:Int=88) {
         if simd_reduce_max(color)<0.003 {return}
         var last=at+a*r
         for i in 1...parts {
@@ -170,9 +170,9 @@ extension Diorama {
 
         // MARK: Camera
         let far=0.42+0.58*c.spread
-        let tall:Float=(0.90+0.05*sin(c.turn(20)))*far+0.10+high*0.42-0.07*kick,aside:Float=0.10*sin(c.turn(28,0.2))-lean*0.22
+        let tall:Float=(0.90+0.05*sin(c.turn(20)))*far+0.10+high*0.68-0.07*kick,aside:Float=0.10*sin(c.turn(28,0.2))-lean*0.22
         s.eye=blend(road[-2.75*far].at,ahead*(-2.75*far),0.62)+way(aside,tall,-0.10*kick)
-        s.aim=blend(ahead*10,road[10].at,0.34)+Y*(-0.42+high*0.30-0.16*kick)
+        s.aim=blend(ahead*10,road[10].at,0.34)+Y*(-0.42+high*0.42-0.16*kick)
         s.angle=61+4*min(1,open)-2.2*kick;s.lean=lean*0.16+0.012*sin(c.turn(24,0.4))
         s.focus=2.9;s.aperture=0
         s.beat=Float(c.beat);s.seconds=Float(c.beat*60/c.tempo)
@@ -182,7 +182,7 @@ extension Diorama {
         s.thick=c.look==2 ? 0.017:0.015;s.clear=7;s.settle=c.look==2 ? 0.05:0.07
         // At dawn the light comes low from ahead, and everything throws a long shadow towards us.
         s.key=simd_normalize(c.look==2 ? way(0.42,0.40,-0.80):way(-0.45,0.85,-0.35));s.sun=here[.key]*1.2;s.softness=0.06;s.middle=body;s.reach=3.4;s.dark=0.9
-        s.stars=c.look==2 ? 0.2:0.5;s.twinkle=c.turn(16);s.dust=c.look==1 ? 0.10:0.16;s.low=here[.rail];s.high=here[.arm]
+        s.stars=c.look==2 ? 0.2:0.5;s.twinkle=c.turn(16);s.dust=0.34;s.low=here[.sun]*2.2;s.high=here[.rail]*0.22
         s.floor=0.002;s.edge=0;s.mirror=1;s.groundRough=0.1
         s.bloom=1.1;s.vignette=0.34;s.grain=0.22;s.exposure=1.05;s.corners=0.7
         // Long soft lights over the road, and a gantry of light that passes over in time.
@@ -193,7 +193,7 @@ extension Diorama {
                  Card(way:way(0,0.10,-1),half:SIMD2(0.8,0.10),color:here[.horizon]*2.4,soft:0.12)]
         for (z,_) in road.every(Double(pace),-9,14).list.prefix(2) {
             let p=way(0,3.0,-z),d=simd_length(p)
-            s.cards.append(Card(way:p,up:ahead,half:SIMD2(2.0/d,0.14/d),color:here[.over]*1.0*(1-smooth(9,13,z)),soft:0.02))
+            s.cards.append(Card(way:p,up:ahead,half:SIMD2(1.6/d,0.05/d),color:blend(here[.over],here[.rail]*3,0.7)*(1-smooth(9,13,z)),soft:0.025))
         }
 
         // MARK: The road
@@ -224,6 +224,10 @@ extension Diorama {
             }
             for k:Float in [-1,1] {
                 var p=laid(k*1.16,k,abs(slam)*0.05*exp(-abs(d)*0.5));p.glow=V4(w[.rail]*((0.95+2.2*run+1.2*whole)*shine),0);rails.append(p)
+                if d<16 {
+                    let x=k*1.16,y=ya+0.085,ink=blend(w[.rail],V3(1,1,1),0.45)*((0.9+2*run+whole)*(1-smooth(8,16,d))*shine)
+                    s.beam(a.at+ra*x+Y*y,b.at+rb*x+Y*(y+rise),0.007,0.007,ink)
+                }
                 // Far away the tube of light is thinner than a pixel, so a line of light takes over.
                 if d>9 {
                     let x=k*1.16,y=ya+0.06,on=(0.55+1.8*run+whole)*smooth(9,22,d)*shine
@@ -280,7 +284,7 @@ extension Diorama {
             var p=Prop(at:way(0,up,back-0.85),size:1,turn:spin(-head));p.move.y=out;p.glow=V4(ink*((0.9+4.2*exp(-a*5))*n.v*shine),0);shards.append(p)
             let hit=way(0,0.45,-0.95),k=n.v*shine
             s.spark(hit,0.42,blend(ink,V3(1,1,1),0.35)*(5*k*exp(-a*13)))
-            s.halo(hit,right,Y,0.35+11*a,0.030+0.05*a,ink*(4.5*k*sq(max(0,1-a/0.42))),36)
+            s.halo(hit,right,Y,0.35+11*a,0.030+0.05*a,ink*(4.5*k*sq(max(0,1-a/0.42))),72)
             s.lamps.append(Lamp(at:hit+Y*0.2,reach:6,color:ink*(4*k*exp(-a*6)+0.5*k*on(n,0.3)),size:0.5))
             for i in 0..<54 {
                 let l=(0..<5).map{Played.luck(n.start*3.3+Double(i),$0)},t=held*0.25*(1-exp(-held*3))+min(a,0.12)+z
@@ -305,18 +309,18 @@ extension Diorama {
             }
             guard a>=0,a<max(0.25,Float(n.long))+0.6 else{continue}
             let grip=max(0.25,Float(n.long))+0.12,ink=here[.fin],from=body*V3(1,0,1)+way(side*0.76,0.09,0.12)
-            for i in 0..<78 {
+            for i in 0..<96 {
                 let l=(0..<5).map{Played.luck(n.start*2.9+Double(i),$0)},life=0.20+0.26*l[0]
                 // Each one starts again and again, so the shower lasts as long as the note.
                 let u=a/life-l[1],turn=u.rounded(.down),t=(u-turn)*life
                 if u<0 || a-t>grip {continue}
                 let m=Played.luck(Double(turn)*1.7+Double(i),9),v=V3(-side*(0.3+2.4*m)*(0.3+l[2]),1.2+4.2*l[3],pace*(0.55+0.5*l[4]))
                 func at(_ t:Float)->V3 {from+way(v.x*t,v.y*t-8*t*t,v.z*t)}
-                let p=at(t),q=at(max(0,t-0.030))
-                if p.y>0 {s.beam(p,q,0.013,0.004,ink*(14*n.v*shine*(1-t/life)*(0.5+0.5*hard)),fade:1.0)}
+                let p=at(t),q=at(max(0,t-0.045)),k=n.v*shine*(1-t/life)*(0.5+0.5*hard)*smooth(0.9,1.8,simd_length(p-s.eye))
+                if p.y>0 {s.beam(p,q,0.0055,0.0015,ink*(26*k),fade:1.6);s.spark(p,0.008,blend(ink,V3(1,1,1),0.4)*(16*k))}
             }
             let spark=n.v*shine*(1-smooth(grip,grip+0.1,a))*(0.75+0.25*sin(a*70))
-            s.spark(from+Y*0.03,0.13,ink*(6*spark))
+            s.spark(from+Y*0.03,0.10,ink*(5*spark));s.spark(from+Y*0.03,0.035,ink*(9*spark),.star)
             s.lamps.append(Lamp(at:from+Y*0.22+way(-side*0.1,0,0.1),reach:3.4,color:ink*(0.8*spark),size:0.12))
         }
         s.add("roadfin",fins,shadow:false)
@@ -355,7 +359,7 @@ extension Diorama {
                 for side:Float in [-1,1] {
                     let l=Played.luck(n.start+Double(i)*1.3+Double(side),4),big=(1.10+0.50*l)*(0.75+0.25*n.v)*(0.7+0.3*hard),f=road[d]
                     var p=Prop(at:road.place(d,side*(1.50+0.10*l),-0.12-1.5*(1-up*(1-0.93*gone))),sizes:V3(side,1,1)*big,turn:spin(-f.turn+(l-0.5)*0.5))
-                    p.glow=V4(world(d)[.spike]*((0.40+(t<0 ? 0.5:0.35+3.6*exp(-t*3.6))*(1-gone))*n.v*shine),0);spikes.append(p)
+                    p.glow=V4(world(d)[.spike]*((0.40+(t<0 ? 0.5:0.35+3.6*exp(-t*3.6))*(1-gone))*n.v*shine*(1-0.65*smooth(10,40,d))),0);spikes.append(p)
                 }
             }
             if a>=0,a<0.8 {s.lamps.append(Lamp(at:road.place(min(20,2+a*40),0,0.8),reach:7,color:here[.spike]*(4*n.v*shine*exp(-a*3)),size:1))}
@@ -440,13 +444,15 @@ extension Diorama {
             let end=road[Road.front-4].at,to=atan2(simd_dot(end,right),simd_dot(end,ahead)),held=0.34*tanh(to/0.34)
             let line=ahead*cos(held)+right*sin(held),size=5.4+2.2*bite,at=line*(Road.front-3)+Y*(1.05*size),fire=here[.fire]
             var p=Prop(at:at,size:size,turn:spin(-head-held))
-            p.move.x=0.02+0.23*bite;p.glow=V4(fire*(0.14+0.05*breath+5*burn*shine),0);p.tint=V4(1,1,1,1)
+            p.move.x=0.02+0.23*bite;p.glow=V4(fire*(0.14+0.05*breath+5*burn*shine),0);p.tint=V4(0.5,0.5,0.5,1)
             s.add("roadmask",[p],shadow:false)
             let sun=at+line*7+Y*0.12*5.4,side=V3(-line.z,0,line.x),glow=blend(here[.sun],fire*0.8,burn*0.75)
+            // It hides the stars, and then has a light of its own.
+            s.moon=Moon(way:sun-s.eye,size:11.2/simd_length(sun-s.eye),color:.zero,halo:0)
             s.spark(sun,[15,17,24][c.look],glow*(0.9+0.2*breath+0.7*burn))
-            s.spark(sun,11.2,glow*([0.10,0.95,0.75][c.look]*(1-0.6*burn)),.disc)
-            s.halo(sun,side,Y,11.2,0.09+0.12*burn,glow*((4.5+1.2*breath+9*burn)*shine),72)
-            s.halo(sun,side,Y,12.6+0.5*breath,0.035,glow*(2.2*shine),72)
+            s.spark(sun,11.2,glow*([0.30,0.95,0.85][c.look]*(1-0.6*burn)),.disc)
+            s.halo(sun,side,Y,11.2,0.09+0.12*burn,glow*((7+2*breath+8*burn)*shine),72)
+            s.halo(sun,side,Y,12.6+0.5*breath,0.035,glow*(3.4*shine),72)
             if burn>0.01 {
                 s.spark(at+Y*0.1*size,size*0.9,fire*(1.1*burn*shine))
                 s.lamps.append(Lamp(at:at-line*size*1.3-Y*0.6*size,reach:60,color:fire*(7*burn*shine),size:4))
