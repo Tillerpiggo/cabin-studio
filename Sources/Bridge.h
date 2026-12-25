@@ -11,6 +11,9 @@ typedef struct {double t,d; float frequency,level; int patch; float pan; int lan
 // How much of a track is heard from beat t on, in a straight line to the next.
 typedef struct {double t; float gain; int lane;} Gate;
 void setBass(void *p,const BassNote *notes,int count);
+// Replace the notes of some lanes and keep the rest. `notes` holds one list
+// after the other, each in time order.
+void setLanes(void *p,const int *lanes,const int *counts,int lists,const BassNote *notes);
 void keyBass(void *p,unsigned long long token,float frequency,float level,float duration,int patch);
 void bassSpectrum(const float *pcm,int frames,double rate,float *out,int ticks);
 double detectTempo(const float *pcm,int frames,double rate,double *strength);

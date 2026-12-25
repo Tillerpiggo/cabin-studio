@@ -115,18 +115,33 @@ extension Scene {
         return state
     }
     func synthNotes(_ ignore:Set<UUID>)->[BassNote] {
+        let heard=project.heard()
         var out=[BassNote]()
-        for (r,tr) in project.tracks.enumerated() where tr.patch>=0 && project.enabled(r) {
-            func add(_ pitch:Int,_ t:Double,_ d:Double,_ v:Double){
-                if t<project.length {out.append(BassNote(t:t,d:d,frequency:Float(hertz(pitch)),level:Float(v*tr.level(t)),patch:Int32(tr.patch),pan:Float(tr.pan ?? 0),lane:Int32(r)))}
-            }
-            if let part=tr.midi {
-                for e in part.notes where !ignore.contains(e.id) {add(e.pitch,e.start,e.duration,e.velocity)}
-            } else {
-                for (k,h) in tr.hits {add(bassKeys[r],Double(k)/4,0.42,h.v)}
-            }
-        }
+        for r in project.tracks.indices where heard[r] {out+=voices(r,ignore)}
         return out.sorted{$0.t<$1.t}
+    }
+    // What the synth plays for one lane, in time order.
+    func voices(_ r:Int,_ ignore:Set<UUID>)->[BassNote] {
+        let tr=project.tracks[r],patch=Int32(tr.patch),pan=Float(tr.pan ?? 0),limit=project.length
+        guard patch>=0 else{return []}
+        let ramp=tr.curves?["Level"].map(Ramp.init)
+        var out=[BassNote](),sorted=true,last = -Double.infinity
+        func add(_ pitch:Int,_ t:Double,_ d:Double,_ v:Double){
+            guard t<limit else{return}
+            let level=ramp.map{min(1,tr.volume*$0.value(t))} ?? tr.volume
+            if t<last {sorted=false}
+            last=t
+            out.append(BassNote(t:t,d:d,frequency:tuned(pitch),level:Float(v*level),patch:patch,pan:pan,lane:Int32(r)))
+        }
+        if let part=tr.midi {
+            out.reserveCapacity(part.notes.count)
+            part.notes.withUnsafeBufferPointer{notes in
+                for i in notes.indices where ignore.isEmpty || !ignore.contains(notes[i].id) {add(notes[i].pitch,notes[i].start,notes[i].duration,notes[i].velocity)}
+            }
+        } else {
+            for (k,h) in tr.hits {add(bassKeys[r],Double(k)/4,0.42,h.v)}
+        }
+        return sorted ? out:out.sorted{$0.t<$1.t}
     }
 }
 extension Project {

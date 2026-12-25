@@ -101,7 +101,7 @@ struct RegionDrag {
 
 extension Editor {
     func rebuildRegions(){
-        regionRows=p.tracks.map{$0.midi?.phrases(p.length) ?? []}
+        index.follow(p);regionRows=index.regions(p.length)
         regionKeys=Set(regionKeys.compactMap{key in
             guard regionRows.indices.contains(key.lane),
                   let clip=regionRows[key.lane].first(where:{$0.start==key.clip.start}) else{return nil}

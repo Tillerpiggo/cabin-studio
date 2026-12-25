@@ -160,8 +160,10 @@ extension Project {
 extension Editor {
     var rowCount:Int {arranging ? strips.count:p.tracks.count}
     func rebuildStrips(){
-        strips=p.rows(folded,openControls)
-        nesting=p.tracks.indices.map{p.lineage(.lane($0)).count}.max() ?? 0
+        if !index.keepsRows(p,folded,openControls) {
+            strips=p.rows(folded,openControls)
+            nesting=p.tracks.indices.map{p.lineage(.lane($0)).count}.max() ?? 0
+        }
         positionTracks(Double(trackTop)+trackFraction)
         trackCache=nil;redraw()
     }
