@@ -312,6 +312,59 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     click(cell(first));double();try once("⌘D repeats it"){e.p.tracks[0].midi!.notes.count==start.tracks[0].midi!.notes.count+1}
     e.openDock(3)
 
+    // MARK: the backing audio
+    var backed=song;backed.music="@bed";fresh(backed);e.expandTracks();paint()
+    let row0=P(x:e.audioRow.minX+60,y:e.audioRow.midY)
+    click(row0);try check(e.audio.clip != nil && e.picked == .audio,"a click on its row picks the audio");try same("  and changes nothing");try capture("DirectAudio")
+    double();try same("⌘D has nothing to repeat");erase()
+    try check(e.audio.clip==nil && e.notice.contains("The file stays"),"the message says that the file stays: "+e.notice)
+    try once("Delete takes it out of the song"){e.p.music.isEmpty && e.p.tracks==start.tracks}
+    try check(e.audio.clip != nil && e.picked == .audio,"the audio is back and picked again after the undo")
+    e.selectLane(0);e.toggleDock();e.choose(.none);paint()
+
+    // MARK: the levels of a Clones effect
+    var hall=song;let clones=hall.insertEffect(clonesFX,on:4),chain=[CloneLevel(4,[6]),CloneLevel(2,[2,2,2]),CloneLevel(0,[3])]
+    hall.tracks[clones].setChain(-1,chain);fresh(hall);e.expandTracks();paint()
+    click(head(.lane(clones)));e.openPlugin(clones)
+    let rack=hall.tracks[clones].midi!.id,deck=e.plugins[rack]!.view
+    func redraw() {let rep=deck.bitmapImageRepForCachingDisplay(in:deck.bounds)!;deck.cacheDisplay(in:deck.bounds,to:rep)}
+    func shot(_ name:String)throws {
+        deck.printing=true;defer{deck.printing=false}
+        let rep=deck.bitmapImageRepForCachingDisplay(in:deck.bounds)!;deck.cacheDisplay(in:deck.bounds,to:rep);try png(rep.cgImage!,"build/\(name).png")
+    }
+    func level(_ k:Int)->P {
+        redraw()
+        let n=Double(e.p.tracks[clones].clonePads.chain(-1).count),each=min(128,(deck.bounds.width-28-138)/n)
+        return P(x:20+each*(Double(k)+0.5),y:PluginView.rigTop+50)
+    }
+    func order()->[String] {e.p.tracks[clones].clonePads.base.map(\.title)}
+    try check(order()==["Ring 6","Cube 2","Line 3"] && e.picked == .rows([rack]),"a Clones effect with three levels under its pads")
+    deck.chain = -1
+    click(level(1),[],deck);redraw();try check(e.picked == .level(rack,-1,1) && deck.level==1,"a click picks a level");try same("  and changes nothing")
+    try shot("DirectLevel")
+    erase();try check(e.notice.contains("Cube 2"),e.notice);try once("Delete takes out the level and not the effect"){order()==["Ring 6","Line 3"]}
+    try check(e.picked == .level(rack,-1,1),"the level is picked again after the undo")
+    erase();erase();try once("a second Delete does not take the next level"){order()==["Ring 6","Line 3"]}
+    drag(level(0),level(2),[],deck);redraw();try check(deck.level==2,"the level stays in hand");try once("a drag moves it inwards"){order()==["Cube 2","Line 3","Ring 6"]}
+    drag(level(2),level(0),[],deck);try once("or outwards"){order()==["Line 3","Ring 6","Cube 2"]}
+    drag(level(0),level(2),.option,deck);try once("Option-drag copies it"){order()==["Ring 6","Cube 2","Line 3","Ring 6"]}
+    drag(level(2),level(0),.option,deck);try once("  in either direction"){order()==["Line 3","Ring 6","Cube 2","Line 3"]}
+    drag(level(1),level(1).applying(.init(translationX:9,y:0)),.option,deck);try once("  or right beside itself"){order()==["Ring 6","Cube 2","Cube 2","Line 3"]}
+    click(level(2),[],deck);grab(level(0),level(1),[],deck);option(true,deck);try check(e.copying && order()==["Ring 6","Cube 2","Ring 6","Line 3"],"Option in the middle leaves the original")
+    redraw();try shot("DirectLevelCopy")
+    option(false,deck);try check(!e.copying && order()==["Cube 2","Ring 6","Line 3"],"  or takes it along")
+    escape();redraw();try check(e.picked == .level(rack,-1,2) && deck.level==2,"Escape puts it back, and what was picked before");send(.leftMouseDragged,level(2),[],1,deck);send(.leftMouseUp,level(2),[],1,deck);try same("  for good")
+    click(level(0),[],deck);double();try check(e.picked == .level(rack,-1,1),"⌘D picks the copy");try once("  which is right after the original"){order()==["Ring 6","Ring 6","Cube 2","Line 3"]}
+    // The lit level is what Delete means, whatever else was pressed beside it.
+    click(head(.lane(clones)));redraw();click(P(x:200,y:PluginView.rigTop+159),[],deck);try check(e.picked == .level(rack,-1,0),"a press in the rig picks the level it changes");undo()
+    e.edit{$0.tracks[clones].setChain(-1,(0..<8).map{CloneLevel(0,[$0+2])})};start=e.p;steps=e.history.count
+    drag(level(0),level(3),.option,deck);try same("a full chain takes no copy");click(level(7),[],deck);double();try check(e.notice.contains("8 levels"),e.notice);try same("  in any way")
+    drag(level(7),level(0),[],deck);try once("but its levels still move"){order().first=="Line 9" && order().count==8}
+    // An undo shows the pad it brought something back to.
+    click(level(2),[],deck);erase();deck.chain=4;deck.holdLevel();try check(e.picked == .level(rack,4,0),"another pad has levels of its own")
+    undo();try check(deck.chain == -1 && deck.level==2 && e.picked == .level(rack,-1,2),"an undo goes back to the pad it changed")
+    erase();deck.window?.close();try check(e.picked==Pick.none,"a closed window leaves nothing picked");undo();try check(e.picked==Pick.none,"  also after an undo");paint()
+
     // MARK: half and double speed
     fresh(song);e.expandTracks();paint()
     let bar=NSApp.mainMenu!.items.compactMap(\.submenu)
@@ -424,6 +477,13 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     right(block(2));try check(e.regionKeys.count==1 && menuRow("Track","Delete Track") != nil && menuRow("Track","Delete Track")?.shortcut==nil,"in the menu of a region Delete is the key of the region");try snap("DirectMenuRegion","Speed")
     try take("Speed","Half Speed");try once("a region at half speed"){blocks()==[0,16] && e.p.tracks[solids].midi!.regions![0].length==16}
     right(block(2));try take("Track","More","Half Speed");try once("the whole track at half speed"){blocks()==[0,32]}
+    // The audio, and a level in its own window.
+    fresh(backed);e.expandTracks();paint();right(row0);try check(e.picked == .audio && menuRow("Tempo","Half Tempo") != nil && menuRow("Remove Audio")?.shortcut=="⌫","the audio has a menu")
+    try snap("DirectMenuAudio","Tempo");try take("Remove Audio");try once("  which can remove it"){e.p.music.isEmpty}
+    fresh(hall);e.expandTracks();e.openPlugin(clones);let again=e.plugins[rack]!.view;again.chain = -1
+    let print2=again.bitmapImageRepForCachingDisplay(in:again.bounds)!;again.cacheDisplay(in:again.bounds,to:print2)
+    right(P(x:20+128*1.5,y:PluginView.rigTop+50),again);try check(e.picked == .level(rack,-1,1) && menuRow("Delete Level")?.shortcut=="⌫","so does a level");try take("Move Inwards");try once("  which can move it"){order()==["Ring 6","Line 3","Cube 2"]}
+    again.window?.close();paint()
     // Points, notes and the space below the tracks.
     fresh(song);e.expandTracks();e.openControls=[3];e.rebuildStrips();paint()
     click(point(24,0.5));right(point(24,0.5));try take("Delete 1 Point");try once("a chosen point goes from the menu"){curve()==[8:1.5,40:1]}

@@ -164,13 +164,14 @@ extension Editor {
         addTrackButton(y+18)
         if audio.clip != nil {
             let cy=top-audioHeight/2-2
+            audioHandle()
             symbol("waveform",26,cy,15,violet)
             text(audio.url?.deletingPathExtension().lastPathComponent ?? "Audio",43,cy,11.5,soft,.medium,0,false,side-165)
             let label=p.detected.map{bpmText($0)+" BPM ⌄"} ?? "Detect ⌄"
             pill(R(x:side-119,y:cy-12,width:80,height:24),label,"Audio tempo options",true){
                 if self.p.detected==nil {self.reanalyze()}else{self.tempoMenu()}
             }
-            icon("xmark",side-24,cy,"Remove backing audio",dim,nil,22){self.detach()}
+            icon("xmark",side-24,cy,"Take the audio out of the song",dim,nil,22){self.detach()}
         }
         zone(R(x:left,y:y,width:w,height:top-y),"Drag anywhere on the ruler or waveform to scrub · ⌃ drag the ruler to loop an area"){point,_ in
             self.seek(start+(point.x-left)/scale)

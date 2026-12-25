@@ -36,7 +36,8 @@ class Editor:NSView {
     var regionKeys=Set<RegionKey>() {didSet{if oldValue != regionKeys {trackCache=nil};if !regionKeys.isEmpty {unpick()}}}
     var strips=[Strip](), folded=Set<UUID>(),openControls=Set<Int>()
     // What Delete acts on when it is not a note or a region. See Direct.swift.
-    var picked=Pick.none,direct=Direct()
+    var picked=Pick.none {didSet{if picked != oldValue {showPick(oldValue)}}}
+    var direct=Direct()
     var activeMenu:StudioMenu?,nesting=0
     var cachedSelection=Set<UUID>()
     var trackCache:Plate?, cacheLayout=[Double]()
@@ -471,8 +472,10 @@ class Editor:NSView {
         }catch{errorPanel(error)}
     }
     func detach(){
+        let name=audio.url?.deletingPathExtension().lastPathComponent ?? "the audio"
         var q=p;q.music="";q.detected=nil;q.kit=0.9
         try? audio.load(q);checkpoint();p=q;sync()
+        message("Took \(name) out of the song · The file stays · ⌘Z to undo")
     }
     override func draggingEntered(_ sender:NSDraggingInfo)->NSDragOperation{.copy}
     override func performDragOperation(_ sender:NSDraggingInfo)->Bool{

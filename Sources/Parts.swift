@@ -82,7 +82,7 @@ extension Editor {
         guard p.tracks.indices.contains(r),p.tracks[r].gone != true else{return}
         if selected != r && !isPicked(.lane(r)) {unpick()}
         if selected != r {typing?.reset();activeRegion=nil;selection=[];pitchRows=0;compactMixer=false;scrollTravel=0}
-        selected=r;typing?.needsDisplay=true
+        selected=r;typing?.needsDisplay=true;mixerPanel?.board.needsDisplay=true
         if r>=3 {all=false}
         if !docked,r>=3,let m=p.tracks[r].midi {
             all=false

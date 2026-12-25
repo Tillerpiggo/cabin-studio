@@ -173,7 +173,8 @@ A gesture remembers the project and its undo steps from the mouse-down. Escape
 restores them, and each mouse move starts from them again, so Option can change
 its mind in the middle of a drag. Haul.swift moves tracks, stacks and effects.
 The line on screen and the drop come from the same `landing`. Handles.swift
-moves markers, the loop area, automation points and drum hits.
+moves markers, the loop area, automation points and drum hits, and Levels.swift
+the levels of a Clones chain. Something new on screen needs a case in `Pick`.
 
 Copies.swift copies and removes tracks, effects and stacks as plain data and
 gives every part and note a new id. `duplicateMenu(_:)` is the menu with the

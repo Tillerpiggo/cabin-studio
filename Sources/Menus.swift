@@ -83,6 +83,7 @@ extension Editor {
     // The row under the pointer: a region, blank space, a track name, an
     // automation row or a stack. Below the last row there is only room to add.
     func rowMenu(_ event:NSEvent,_ pt:P) {
+        if audio.clip != nil,audioRow.contains(pt) {audioMenu(event);return}
         guard let index=rowAt(pt) else{
             if arranging,pt.y>=laneStart,pt.y<dockY-21 {trackAdder(pt,event)}
             return
@@ -282,16 +283,18 @@ extension Editor {
             MenuItem("Add \(n) Bar"+(n==1 ? "":"s"),enabled:p.bars+n<=512){self.changeLength(self.p.bars+n)}
         }+[.line,MenuItem("Set Length…"){self.setLength()}],nil,self,at)
     }
-    func tempoMenu() {
-        showMenu([MenuItem("Set BPM…",art:.symbol("number")){self.askTempo()},
+    var tempoItems:[MenuItem] {
+        let list=[MenuItem("Set BPM…",art:.symbol("number")){self.askTempo()},
                   MenuItem("Tap Tempo",art:.symbol("hand.tap"),shortcut:"T"){self.tapTempo()},
                   MenuItem("Half Tempo",bpmText(p.tempo/2),art:.symbol("tortoise"),enabled:p.tempo>=80){self.setTempo(self.p.tempo/2)},
                   MenuItem("Double Tempo",bpmText(p.tempo*2),art:.symbol("hare"),enabled:p.tempo<=120){self.setTempo(self.p.tempo*2)},.line,
                   MenuItem("Use Detected Tempo",p.detected.map(bpmText) ?? "None",art:.symbol("waveform"),enabled:p.detected != nil){if let v=self.p.detected {self.setTempo(v)}},
                   MenuItem("Analyze Audio Again",art:.symbol("arrow.clockwise"),enabled:audio.clip != nil){self.reanalyze()},.line,
                   MenuItem("Metronome",art:.symbol("metronome"),shortcut:"K",on:clickOn){self.toggleClick()},
-                  MenuItem("Countdown Before Recording",art:.symbol("timer"),on:countIn){self.toggleCountIn()}],nil,self,P(x:width/2+115,y:51))
+                  MenuItem("Countdown Before Recording",art:.symbol("timer"),on:countIn){self.toggleCountIn()}]
+        return list
     }
+    func tempoMenu() {showMenu(tempoItems,nil,self,P(x:width/2+115,y:51))}
     func presets() {
         func load(_ title:String,_ detail:String?=nil,_ i:Int?=nil,_ make:@escaping ()->Project)->MenuItem {
             MenuItem(title,detail,art:i.map{.instrument($0)}){self.replace(make())}

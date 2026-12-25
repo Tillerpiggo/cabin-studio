@@ -52,6 +52,7 @@ extension Editor {
         let overview=R(x:x,y:y+46,width:w,height:30)
         box(overview,ground,4)
         let audioName=audio.url?.deletingPathExtension().lastPathComponent
+        if audioName != nil {audioHandle()}
         symbol(audioName==nil ? "rectangle.split.3x1":"waveform",27,overview.midY,13,dim)
         text(audioName ?? "Arrangement",44,overview.midY,11.5,soft,.medium,0,false,side-(audioName==nil ? 88:164))
         if audioName != nil {
@@ -61,7 +62,7 @@ extension Editor {
             }
         }
         if audioName != nil {
-            icon("xmark",side-24,overview.midY,"Remove backing audio",dim,nil,22){self.detach()}
+            icon("xmark",side-24,overview.midY,"Take the audio out of the song",dim,nil,22){self.detach()}
         }
         if overviewWidth != w {overviewCache=nil}
         if overviewCache==nil {

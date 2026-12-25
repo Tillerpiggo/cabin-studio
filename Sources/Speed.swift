@@ -57,7 +57,7 @@ extension Editor {
             keys=moved
         }else{
             switch picked {
-            case .loop,.marker,.points:if only==nil {message("Choose notes, regions or a track first");return}
+            case .loop,.audio,.marker,.points,.level:if only==nil {message("Choose notes, regions or a track first");return}
             default:break
             }
             let rows=only ?? (chosenRows.isEmpty ? [.lane(selected)]:chosenRows),lanes=Array(p.under(rows).lanes)

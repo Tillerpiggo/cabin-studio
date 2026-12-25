@@ -62,7 +62,7 @@ class Desk:NSView,Board {
     }
     override func flagsChanged(with e:NSEvent) {
         option=e.modifierFlags.contains(.option)
-        if desk.haul != nil,drag != nil {desk.option=option;drag?.action(pointer,false);desk.showBadge();needsDisplay=true}
+        if desk.haul != nil || desk.direct.level != nil,drag != nil {desk.option=option;drag?.action(pointer,false);desk.showBadge();needsDisplay=true}
         else{super.flagsChanged(with:e)}
     }
     override func rightMouseDown(with e:NSEvent) {
@@ -189,7 +189,11 @@ extension Editor {
         if !CommandLine.arguments.contains("--screens") {panel.orderFront(nil)}
         redraw()
     }
-    func pluginClosed(_ id:UUID) {plugins[id]=nil;redraw()}
+    func pluginClosed(_ id:UUID) {
+        plugins[id]=nil
+        if case .level(id,_,_)=picked {unpick()}
+        redraw()
+    }
     func refreshPlugins() {
         for (id,panel) in plugins {
             if lane(id)==nil {panel.close()}else{panel.view.refresh()}
@@ -278,6 +282,7 @@ final class PluginView:Desk {
     override func mouseDown(with e:NSEvent) {
         if desk.selected != row {desk.selectLane(row)}
         super.mouseDown(with:e)
+        if track.fx==clonesFX && pointer.y>=Self.rigTop {holdLevel()}
     }
     func change(_ action:(inout Track)->Void) {
         let r=row
@@ -509,7 +514,7 @@ final class PluginView:Desk {
                 if first {e.selectLane(self.row);e.press(self.row,key,self.shift ? 0.46:1,"plugin")}
             }
         }
-        if t.fx==clonesFX {rigDeck(384)}
+        if t.fx==clonesFX {rigDeck(Self.rigTop)}
         text(hint.isEmpty ? (e.learning != nil ? "Move a control on your MIDI device to link it":"The keys on the pads play whichever device is selected"):hint,14,bounds.height-14,10.5,dim,.medium,0,false,w-28)
     }
 }

@@ -432,7 +432,7 @@ extension Project {
 
 // MARK: The rig in the device window
 extension PluginView {
-    static let rigHeight=222.0
+    static let rigTop=384.0,rigHeight=222.0
     private func pick(_ c:Int) {chain=c;level=0;needsDisplay=true}
     private func setLevels(_ levels:[CloneLevel],_ name:String?=nil) {
         let c=chain
@@ -470,24 +470,14 @@ extension PluginView {
         // Its levels, outermost first.
         let room=w-12-34-92,each=min(128,room/Double(max(1,levels.count)))
         for (k,l) in levels.enumerated() {
-            chip(R(x:x+6+each*Double(k),y:y+38,width:each-5,height:24),(k==0 ? "":"› ")+l.title,k==0 ? "The outermost level · Click to edit it":"Inside every copy of the level before it",k==level,c,each<90 ? 10:11){self.level=k}
+            levelChip(R(x:x+6+each*Double(k),y:y+38,width:each-5,height:24),l,k,each,c)
         }
         if levels.isEmpty {text(chain<0 ? "Nothing under the pads. Add a level to put every pad inside it.":"This pad adds nothing to the base.",x+10,y+50,11,dim,.medium)}
         let plus=R(x:x+w-130,y:y+38,width:30,height:24)
-        chip(plus,"＋","Nest another level inside",false,c,13) {
-            guard levels.count<cloneLevels else{self.desk.message("A chain holds \(cloneLevels) levels · Hold more pads to nest further");return}
-            var next=levels;next.append(CloneLevel(4,[6]));self.level=next.count-1;self.setLevels(next)
-        }
+        chip(plus,"＋","Nest another level inside",false,c,13){self.desk.nestLevel(self.id,self.chain)}
         for (j,(name,help)) in [("‹","Move this level outwards"),("›","Move this level inwards"),("×","Remove this level")].enumerated() {
             chip(R(x:x+w-96+Double(j)*31,y:y+38,width:29,height:24),name,help) {
-                guard levels.indices.contains(self.level) else{return}
-                var next=levels
-                if j==2 {next.remove(at:self.level)}else{
-                    let to=self.level+(j==0 ? -1:1)
-                    guard next.indices.contains(to) else{return}
-                    next.swapAt(self.level,to);self.level=to
-                }
-                self.setLevels(next)
+                if j==2 {self.desk.deleteLevel(self.id,self.chain,self.level)}else{self.desk.shiftLevel(self.id,self.chain,self.level,j==0 ? -1:1)}
             }
         }
         if levels.indices.contains(level) {

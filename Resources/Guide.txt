@@ -476,7 +476,7 @@ writes out its repeated notes so unrelated bars retain their music.
 DELETE, MOVE AND COPY ANYTHING
 
 The same few moves work on tracks, stacks, effects, regions, notes, drum hits,
-markers, automation points and the loop area:
+markers, automation points, the loop area and the levels of Clones:
 
 Click         Select it. Delete acts on the last thing you clicked
 Delete        Remove it
@@ -496,7 +496,8 @@ Deleting a stack deletes its tracks. Copying the loop area copies its music on
 every track, in place of what was there.
 
 Kick, Snare and Hi-hat can go too. + Track → Drum Tracks brings them back,
-without notes.
+without notes. To take the backing audio out of the song, click its name and
+press Delete. The file stays where it is.
 
 DUPLICATE A TRACK IN OTHER WAYS
 
@@ -665,7 +666,8 @@ key, and Radial, Dimensions, Fractals and Mandala each explore one idea.
 Mix from takes a base, all pads or one structure from another preset.
 
 The lower half of the window edits one pad at a time. Pick a pad, then a shape,
-its counts, spacing, size and turn. ＋ nests another level inside. Depth
+its counts, spacing, size and turn. ＋ nests another level inside. Drag a level
+outwards or inwards, ⌥ drag it to copy it, or press Delete to remove it. Depth
 repeats the shape inside itself, which makes a fractal. Grids, sponges,
 pyramids and flakes work in one to four dimensions. Base holds levels that sit
 under every pad. View sets how the camera moves. One picture shows up to

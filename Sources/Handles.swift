@@ -84,6 +84,20 @@ extension Editor {
         message("Copied \(from) to \(barLabel(beat)) on every track · ⌘Z to undo")
     }
 
+    // MARK: The backing audio
+    // Its row beside the waveform. It always starts with the song, so there is
+    // nowhere to drag it.
+    var audioRow:R {arranging ? R(x:10,y:laneStart-audioHeight,width:side-18,height:audioHeight-4):R(x:10,y:bottom+46,width:side-18,height:30)}
+    func audioHandle() {
+        if picked == .audio {box(audioRow,violet,5,0.16);outline(audioRow,mix(violet,white,0.6),5,0.95)}
+        zone(audioRow,"The audio of this song · Click to select it · Delete takes it out of the song, and the file stays"){_,first in if first {self.choose(.audio)}}
+    }
+    func audioMenu(_ event:NSEvent) {
+        choose(.audio)
+        showMenu([MenuItem("Tempo",bpmText(p.tempo)+" BPM",art:.symbol("metronome"),children:tempoItems),.line,
+                  MenuItem("Remove Audio","The file stays",art:.symbol("trash"),shortcut:"⌫"){self.choose(.audio);self.deletePicked()}],event,self)
+    }
+
     // MARK: Curves
     // Near a point a press takes it. Anywhere else it draws, and Shift erases.
     func bend(_ r:Int,_ name:String,_ plot:Plot,_ keys:ClosedRange<Int>,_ pt:P,_ first:Bool) {

@@ -5,11 +5,13 @@ import AppKit
 // Notes and regions keep selections of their own. The rest is picked here, and
 // the last thing clicked is what Delete acts on.
 enum Pick:Equatable {
-    case none,loop,marker(Marker)
+    case none,loop,audio,marker(Marker)
     // Tracks and effects by the id of their part, stacks by their own.
     case rows(Set<UUID>)
     // One curve: its lane, its parameter and the steps of the chosen points.
     case points(UUID,String,Set<Int>)
+    // One level of a Clones effect: its lane, the chain and the place in it.
+    case level(UUID,Int,Int)
 }
 // The project and its undo steps as they were when the button went down.
 struct Gesture {var edit:EditSnapshot,history:[EditSnapshot],future:[EditSnapshot]}
@@ -18,7 +20,7 @@ struct Direct {
     // The row a Shift-click reaches from, and the one of several chosen rows
     // that is chosen alone if the button comes up without a drag.
     var anchor:UUID?,alone:UUID?
-    var haul:Haul?,curve:CurveDrag?,steps:StepDrag?,marker:MarkerDrag?
+    var haul:Haul?,curve:CurveDrag?,steps:StepDrag?,marker:MarkerDrag?,level:LevelDrag?
     // What the card under the pointer shows, whether the pointer has a plus, and
     // whether the drag has made its undo step.
     var card="",badge=false,stepped=false
@@ -32,6 +34,12 @@ extension Editor {
         noteFocus=false;picked=next;redraw()
     }
     func unpick() {if picked != .none {picked = .none}}
+    // The mixer and the window of an effect show the pick too.
+    func showPick(_ old:Pick) {
+        mixerPanel?.board.needsDisplay=true
+        for q in [old,picked] {if case .level(let id,_,_)=q {plugins[id]?.view.needsDisplay=true}}
+        if case .level(let id,let c,let k)=picked,let v=plugins[id]?.view {v.chain=c;v.level=k}
+    }
     func rowID(_ n:Node)->UUID? {
         switch n {
         case .lane(let r):return p.tracks.indices.contains(r) ? p.tracks[r].midi?.id:nil
@@ -91,10 +99,12 @@ extension Editor {
         case .none:
             if selection.isEmpty && regionKeys.isEmpty {message("Click a note, region, track, effect or marker first, then press Delete")}else{deleteNotes()}
         case .rows:deleteRows(chosenRows)
-        case .loop:picked = .none;clearLoopArea()
+        case .loop:clearLoopArea();picked = .none
+        case .audio:detach();picked = .none
+        case .level(let id,let c,let k):deleteLevel(id,c,k)
         case .marker(let m):
-            picked = .none
             edit{q in q.markers?.removeAll{$0==m};if q.markers?.isEmpty==true {q.markers=nil}}
+            picked = .none
             message("Deleted the marker \(m.name) · ⌘Z to undo")
         case .points(let id,let name,let keys):
             guard let r=lane(id),!keys.isEmpty else{picked = .none;return}
@@ -110,6 +120,8 @@ extension Editor {
         case .loop:
             guard let a=p.loopArea else{return}
             direct.stepped=false;repeatSection(a,at:a.end)
+        case .audio:message("A song has one backing audio")
+        case .level(let id,let c,let k):repeatLevel(id,c,k)
         case .marker(let m):repeatMarker(m)
         case .points(let id,let name,let keys):repeatPoints(id,name,keys)
         }
@@ -208,7 +220,7 @@ extension Editor {
         if let d=direct.curve,!d.moved,!d.sweep,d.keys.count>1 {choose(.points(d.lane,d.name,[d.hit]))}
         if let d=direct.steps,d.now==d.at,d.ids.count>d.hit.count {selection=d.hit}
         if let n=noteDrag,!dragChanged,!shift,!option,selection.count>1,selection.contains(n.id) {selection=[n.id]}
-        direct.curve=nil;direct.steps=nil;direct.marker=nil
+        direct.curve=nil;direct.steps=nil;direct.marker=nil;direct.level=nil
         if direct.badge {direct.badge=false;NSCursor.arrow.set()}
         guard let b=direct.before,b.history.count != history.count || b.future.count != future.count,p==b.edit.project else{return}
         history=b.history;future=b.future
@@ -223,7 +235,7 @@ extension Editor {
     // An undo in the middle of a drag ends it.
     func dropGesture() {
         if haul != nil {dropHaul()}
-        direct.before=nil;direct.curve=nil;direct.steps=nil;direct.marker=nil;direct.alone=nil
+        direct.before=nil;direct.curve=nil;direct.steps=nil;direct.marker=nil;direct.level=nil;direct.alone=nil
         showBadge()
     }
     // Escape puts everything back as it was when the button went down.
@@ -233,6 +245,7 @@ extension Editor {
         guard !recording,p != b.edit.project else{return false}
         keepCurves{p=b.edit.project}
         history=b.history;future=b.future
+        if let d=direct.level {plugins[d.lane]?.view.level=d.from}
         drag=nil;noteDrag=nil;cycleFrom=nil;cycleBase=nil;cycleMoved=false
         direct.before=nil;endGesture();sync()
         if selected != b.edit.lane {selectLane(b.edit.lane)}
@@ -245,7 +258,7 @@ extension Editor {
         if let h=haul {return h.copy}
         if let d=regionDrag {return d.moved && d.copy}
         guard option,direct.before != nil else{return false}
-        return noteDrag != nil && !resizeNote || direct.curve != nil || direct.steps != nil || direct.marker != nil || cycleBase != nil && cycleMoved
+        return noteDrag != nil && !resizeNote || direct.curve != nil || direct.steps != nil || direct.marker != nil || direct.level?.moved==true || cycleBase != nil && cycleMoved
     }
     func showBadge() {
         guard copying != direct.badge else{return}
@@ -266,6 +279,8 @@ extension Editor {
         switch q {
         case .none:return .none
         case .loop:return p.loopArea==nil ? .none:.loop
+        case .audio:return audio.clip==nil ? .none:.audio
+        case .level(let id,let c,let k):return plugins[id] != nil && hasLevel(id,c,k) ? q:.none
         case .marker(let m):return p.markers?.contains(m)==true ? q:.none
         case .rows(let ids):
             let left=ids.filter{rowNode($0) != nil}
