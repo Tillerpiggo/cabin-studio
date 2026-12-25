@@ -234,7 +234,7 @@ final class StudioMenu {
     static var room:R?
     static var hidden=CommandLine.arguments.contains("--screens")
     private let room:R,start:P,corner:P,flips:Bool
-    private var focus=0,trail=[P](),timer:Timer?,monitors=[Any](),watch=[NSObjectProtocol]()
+    private var focus=0,trail=[P](),timer:Timer?,monitors=[Any](),watch=[NSObjectProtocol](),still=[NSWindow]()
     // The button that opened the menu is still down, so letting go can choose.
     private var fresh:Bool,draining=false
     // The search row shows from the start in long menus. Anywhere else it
@@ -437,6 +437,9 @@ final class StudioMenu {
 
     // MARK: Events
     func listen() {
+        // The windows below would still turn the pointer into a resize arrow.
+        NSCursor.arrow.set()
+        still=NSApp.windows.filter(\.areCursorRectsEnabled);still.forEach{$0.disableCursorRects()}
         let all:NSEvent.EventTypeMask=[.keyDown,.leftMouseDown,.rightMouseDown,.otherMouseDown,.leftMouseUp,.rightMouseUp,.leftMouseDragged,.rightMouseDragged,.mouseMoved,.scrollWheel,.magnify]
         if let m=NSEvent.addLocalMonitorForEvents(matching:all,handler:{[self] in handle($0)}) {monitors.append(m)}
         if let m=NSEvent.addGlobalMonitorForEvents(matching:[.leftMouseDown,.rightMouseDown],handler:{[weak self] _ in self?.close()}) {monitors.append(m)}
@@ -487,6 +490,7 @@ final class StudioMenu {
         watch=[]
         for panel in panels.reversed() {panel.orderOut(nil)}
         panels=[]
+        still.forEach{$0.enableCursorRects();$0.resetCursorRects()};still=[]
         if !draining {deaf()}
         if editor.activeMenu===self {editor.activeMenu=nil}
         editor.wake()

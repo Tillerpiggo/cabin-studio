@@ -274,6 +274,7 @@ extension MenuHand {
         }
         var m=open(),panel=m.panels[0]
         try check(panel.isVisible && !panel.isKeyWindow && !panel.isMainWindow,"the panel shows and leaves the keyboard with the studio")
+        try check(!e.window!.areCursorRectsEnabled,"the pointer stays an arrow")
         key(125);key(124);try check(m.panels.count==2 && m.panels[1].isVisible && lit(m,1)=="Inner","keys reach the menu")
         let inner=m.panels[1];key(53);try check(menu==nil && !panel.isVisible && !inner.isVisible,"Escape takes every level away")
         m=open();panel=m.panels[0];let at=spot(m,0,"Second")
@@ -281,7 +282,7 @@ extension MenuHand {
         try check(soon{chosen=="Second"} && menu==nil && !panel.isVisible,"so does a click")
         m=open();let away=P(x:m.panels[0].frame.minX-60,y:m.panels[0].frame.midY)
         mouse(.leftMouseDown,away,e.window!);mouse(.leftMouseUp,away,e.window!)
-        try check(menu==nil && chosen=="Second","and a click beside it")
+        try check(menu==nil && chosen=="Second" && e.window!.areCursorRectsEnabled,"and a click beside it")
     }
 }
 extension MenuHand {
