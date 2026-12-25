@@ -70,6 +70,18 @@ private func shapes(_ d:inout Dice,_ rounds:Int,_ kinds:[Int])->Apart {
                     for i in 1...6 {p.addLine(to:P(x:r.minX+r.width*Double(i)/6,y:r.minY+r.height*d.part()))}
                     trace(p,c,a,line:0.5+d.part()*3,flat:0.6)
                 case 6:text(["Lead ♯1","−12 st  ·  Q 1/16","0.50 b · Ågj","fx3 ⌄ 😀 emoji"][d.roll(4)],r.minX,r.midY,9+Double(d.roll(8)),c,[.medium,.semibold,.bold][d.roll(3)],[0,0.5,1][d.roll(3)],d.chance(40),d.chance(40) ? 40:1000)
+                case 9:
+                    // A lane of notes as one step, and note by note.
+                    let from=Double(d.roll(9)),scale=[1.7,6,23,71][d.roll(4)]+d.part(),unit=0.7+d.part()*5,corner=[0.7,1][d.roll(2)]
+                    let notes=(0..<d.roll(400)).map{_ in Pitch(pitch:50+d.roll(12),start:d.part()*24,duration:0.05+d.part()*d.part()*4,velocity:d.part())}
+                    let table=NoteTable(notes),chosen=Set(notes.indices.filter{_ in d.chance(10)})
+                    let look=NoteLook(from:from,to:from+9,start:from,scale:scale,dx:rect.minX+1.2,gap:1.45,least:max(1.8,min(7,scale*0.21)),middle:r.midY,unit:unit,high:min(4,max(2,unit*0.8)),corner:corner)
+                    if let sketch=Sketch.live,sketch.takes(ctx) {sketch.notes(table,look,table.dyes(c),NoteMarks(notes.count,Array(chosen),dye(white)))}
+                    else{for (i,n) in notes.enumerated() where n.start<look.to && n.end>from {
+                        let y=look.middle+Double(table.high+table.low-2*n.pitch)*unit/2
+                        let spot=R(x:(n.start-from)*scale+look.dx,y:y-look.high/2,width:max(look.least,n.duration*scale-look.gap),height:look.high)
+                        box(spot,chosen.contains(i) ? white:c,corner,chosen.contains(i) ? 1:0.68+0.32*n.velocity)
+                    }}
                 case 7:symbol(["plus","folder","waveform","metronome"][d.roll(4)],r.midX,r.midY,9+Double(d.roll(8)),c)
                 default:art(R(x:r.minX,y:r.minY,width:30,height:30),[c]) {ctx,r in
                     let g=CGGradient(colorsSpace:rgbSpace,colors:[rgb(c),rgb(0x23262f)] as CFArray,locations:[0,1])!
@@ -97,11 +109,12 @@ private func shapes(_ d:inout Dice,_ rounds:Int,_ kinds:[Int])->Apart {
 }
 func paintChecks()throws {
     var d=Dice(31),failed=[String]()
-    let names=["boxes","rounded boxes","outlines","header panels","arcs","curves","text","symbols","gradients"]
+    let names=["boxes","rounded boxes","outlines","header panels","arcs","curves","text","symbols","gradients","notes"]
     for (k,name) in names.enumerated() {
         let apart=shapes(&d,k<2 ? 1200:500,[k])
         print("\(name): \(apart.pixels) pixels, \(apart.summary)")
-        if apart.far(k==8 ? 4:2)>(k==0 ? 0:4) {failed.append(name)}
+        // Hundreds of see-through notes on top of each other add up their rounding.
+        if apart.far(k>=8 ? 4:2)>(k==0 || k==9 ? 0:4) {failed.append(name)}
     }
     fflush(stdout)
     // Every pane that is painted while the bench plays through its gestures.

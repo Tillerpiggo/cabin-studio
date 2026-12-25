@@ -134,6 +134,8 @@ final class Sketch {
     private var steps=[Step](),crops=[Crop]()
     private var pending=[()->Void](),kept=[AnyObject](),rowsOfNotes=[UnsafeMutablePointer<NoteRow>]()
     private var blank=[UInt8](),marks=[Int](),turn:UInt64=0
+    // About how many notes there are to draw.
+    private var crowd=0
     private let book=StampBook(48<<20)
     // Where the last step was drawn.
     private var ctm=CGAffineTransform.identity,clip=R.null,plain=false
@@ -169,7 +171,7 @@ final class Sketch {
         for p in rowsOfNotes {p.deallocate()}
         rowsOfNotes.removeAll(keepingCapacity:true);kept.removeAll(keepingCapacity:true)
         steps.removeAll(keepingCapacity:true);crops.removeAll(keepingCapacity:true);pending.removeAll(keepingCapacity:true)
-        marks.removeAll(keepingCapacity:true);book.tidy()
+        marks.removeAll(keepingCapacity:true);book.tidy();crowd=0
         self.w=w;self.h=h;cols=(w+Self.tile-1)/Self.tile;rows=(h+Self.tile-1)/Self.tile
         prints=[UInt64](repeating:1,count:cols*rows);first=[Int32](repeating:0,count:cols*rows)
         edge=Cut(x0:0,y0:0,x1:Int32(w*256),y1:Int32(h*256));soft=false;crop=0;clip = .null
@@ -375,6 +377,7 @@ final class Sketch {
             dyes:dyes.list,marked:marked?.on,dye:dyes.plain,mark:marked?.dye ?? 0,
             from:look.from,to:look.to,start:look.start,scale:look.scale,dx:look.dx,gap:look.gap,least:look.least,
             middle:look.middle,unit:look.unit,rise:look.high/2,high:look.high,corner:look.corner,sum:Int32(t.low+t.high)))
+        for b in 0..<(t.count+63)/64 where t.first[b]<look.to && t.last[b]>look.from {crowd+=64}
         rowsOfNotes.append(row);kept.append(t);kept.append(dyes);if let marked {kept.append(marked)}
         var step=Step();step.kind=Int32(stepNotes);step.area=area;step.crop=crop;step.data=UnsafeRawPointer(row)
         step.scale=s;step.tx=tx;step.ty=ty
@@ -413,14 +416,16 @@ final class Sketch {
     // the drawing code once more, for whatever was not a step.
     func paint(_ pixels:UnsafeMutableRawPointer,_ stride:Int,_ shown:[UInt64],_ rect:R,_ scale:Double,_ again:()->Void) {
         // Runs of tiles next to each other, one tile high.
+        // With many notes the runs are short, so that the cores share the work.
         var runs=[(area:Cut,first:Int32)](),count=0
+        let most=crowd>3000 ? 3:16
         let t=Self.tile,fresh=shown.count != prints.count
         for j in 0..<rows {
             var i=0
             while i<cols {
                 guard fresh || shown[j*cols+i] != prints[j*cols+i] else{i+=1;continue}
                 let from=i;var need=first[j*cols+i]
-                while i<cols && i-from<16 && (fresh || shown[j*cols+i] != prints[j*cols+i]) {need=min(need,first[j*cols+i]);i+=1}
+                while i<cols && i-from<most && (fresh || shown[j*cols+i] != prints[j*cols+i]) {need=min(need,first[j*cols+i]);i+=1}
                 runs.append((Cut(x0:Int32(from*t),y0:Int32(j*t),x1:Int32(min(w,i*t)),y1:Int32(min(h,j*t+t))),need));count+=i-from
             }
         }
@@ -429,7 +434,7 @@ final class Sketch {
         steps.withUnsafeBufferPointer{steps in
             crops.withUnsafeBufferPointer{crops in
                 func one(_ k:Int){brush(bytes,Int32(stride),steps.baseAddress!,runs[k].first,Int32(steps.count),crops.baseAddress!,runs[k].area)}
-                if count<=48 {for k in runs.indices {one(k)}}
+                if count<=48 && crowd<1500 {for k in runs.indices {one(k)}}
                 else{DispatchQueue.concurrentPerform(iterations:runs.count,execute:one)}
             }
         }

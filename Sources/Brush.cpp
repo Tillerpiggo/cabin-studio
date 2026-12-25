@@ -2,16 +2,11 @@
 // colors when several threads fill at once, even with contexts of their own.
 // Coverage, text and pictures are safe. So it only says how far shapes cover
 // a pixel, and the colors are laid down here, with the rounding it uses.
-// The system headers have a type called Style too.
-#define Style SystemStyle
-#include <CoreGraphics/CoreGraphics.h>
-#undef Style
 #include "Bridge.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <vector>
 using namespace std;
 namespace {
 typedef uint8_t Bytes __attribute__((ext_vector_type(16)));
@@ -109,23 +104,40 @@ struct Page {
    }
  }
 };
-// A small bitmap that holds only coverage.
-struct Scratch {
- vector<uint8_t> bytes;
- CGContextRef ctx=nullptr;
- int w=0,h=0;
- void size(int a,int b){
-   if(a<=w&&b<=h){memset(bytes.data(),0,size_t(w)*h);return;}
-   if(ctx)CGContextRelease(ctx);
-   w=max(a,w);h=max(b,h);bytes.assign(size_t(w)*h,0);
-   ctx=CGBitmapContextCreate(bytes.data(),w,h,8,w,nullptr,kCGImageAlphaOnly);
+// What a round corner takes away from the nine pixels around it, as shares of a
+// pixel. Core Graphics turns a corner of up to two pixels into four straight
+// pieces and gives each pixel the exact area that is covered, rounded down.
+// Asking it for every note would cost twenty times as much.
+struct Corner {
+ typedef float Four __attribute__((ext_vector_type(4)));
+ Four from,to,high,slope;
+ static Four most(Four a,Four b){return __builtin_elementwise_max(a,b);}
+ static Four least(Four a,Four b){return __builtin_elementwise_min(a,b);}
+ Corner(double r){
+   r=min(r,2.);
+   double k=r*(1-0.5522847498307934),x[5],y[5];
+   for(int i=0;i<5;i++){double t=i/4.,u=1-t;x[i]=3*u*t*t*k+t*t*t*r;y[i]=u*u*u*r+3*u*u*t*k;}
+   for(int i=0;i<4;i++){from[i]=x[i];to[i]=x[i+1];high[i]=y[i];slope[i]=(y[i]-y[i+1])/max(1e-9,x[i+1]-x[i]);}
  }
- ~Scratch(){if(ctx)CGContextRelease(ctx);}
+ // `left` and `top` say where in its pixel the corner of the frame stands.
+ void cut(float left,float top,float out[3][3])const{
+   float sum[4][4]={};
+   Four low[3],under[3];
+   for(int i=0;i<3;i++){
+     Four x=i+1-left,end=least(most(x,from),to);
+     low[i]=high-slope*(end-from);under[i]=(high+low[i])*(end-from)*.5f;
+   }
+   for(int j=0;j<3;j++){
+     // Below the pieces, and above the bottom of row j.
+     Four y=j+1-top,zero=0,a=most(high-y,zero);
+     for(int i=0;i<3;i++){Four b=most(low[i]-y,zero),v=under[i]-(a*a-b*b)/(2*slope);sum[j+1][i+1]=v[0]+v[1]+v[2]+v[3];}
+   }
+   for(int j=0;j<3;j++)for(int i=0;i<3;i++)out[j][i]=sum[j+1][i+1]-sum[j][i+1]-sum[j+1][i]+sum[j][i];
+ }
 };
 struct Painter {
  Page page;
  Cut job;
- Scratch scratch;
  // The pixels a clip covers wholly. The ones it cuts through are done apart.
  static Cut inside(const Cut &e){return {(e.x0+255)>>8,(e.y0+255)>>8,e.x1>>8,e.y1>>8};}
  // Calls `paint` for each pixel a soft clip cuts through, with its share.
@@ -165,6 +177,7 @@ struct Painter {
    const NoteRow &n=*(const NoteRow*)q.data;
    Cut part=meet(job,q.area);
    if(empty(part))return;
+   Corner corner(n.corner*q.scale);
    // The beats this job can show, with room for the least width of a note.
    double pad=(n.least+2)/n.scale,x0=(part.x0-q.tx)/q.scale,x1=(part.x1-q.tx)/q.scale;
    double from=max(n.from,n.start+(x0-n.dx)/n.scale-pad),to=min(n.to,n.start+(x1-n.dx)/n.scale+pad);
@@ -182,35 +195,39 @@ struct Painter {
          box(clip.edge,clip.soft,edges(left,top,right,foot),c);
          continue;
        }
-       Step m=q;
-       m.area={int(floor(left)),int(floor(top)),int(ceil(right)),int(ceil(foot))};
-       int wide=m.area.x1-m.area.x0,high=m.area.y1-m.area.y0,reach=int(ceil(n.corner*q.scale))+3,cut=max(0,wide-2*reach-2);
-       m.w=wide-cut;m.h=high;m.midX=cut?reach:0;m.midY=0;
-       scratch.size(m.w,high);
-       m.w=scratch.w;
-       // The bitmap can be wider than the note. Only the columns in use count.
-       CGContextSaveGState(scratch.ctx);
-       CGContextConcatCTM(scratch.ctx,CGAffineTransformMake(q.scale,0,0,-q.scale,q.tx-m.area.x0,scratch.h-(q.ty-m.area.y0)));
-       double corner=min(n.corner,min(w*.5,n.high*.5)),less=cut/q.scale;
-       CGPathRef path=CGPathCreateWithRoundedRect(CGRectMake(x,y,w-less,n.high),corner,corner,nullptr);
-       CGContextAddPath(scratch.ctx,path);CGContextFillPath(scratch.ctx);CGPathRelease(path);
-       CGContextRestoreGState(scratch.ctx);
-       note(clip,m,cut,c);
+       rounded(clip,left,top,right,foot,corner,c);
      }
    }
  }
- void note(const Crop &clip,const Step &m,int cut,const Dye &c){
-   Cut in=meet(meet(job,inside(clip.edge)),m.area);
-   auto column=[&](int x){int i=x-m.area.x0;return cut&&i>m.midX?max(m.midX,i-cut):i;};
+ // A note, whose corners are at most two pixels round.
+ void rounded(const Crop &clip,double left,double top,double right,double foot,const Corner &corner,const Dye &c){
+   int x0=int(floor(left)),y0=int(floor(top)),x1=int(ceil(right)),y1=int(ceil(foot)),wide=x1-x0,high=y1-y0;
+   Cut area={x0,y0,x1,y1},in=meet(meet(job,inside(clip.edge)),area);
+   float l=left-x0,r=x1-right,t=top-y0,f=y1-foot,cuts[4][3][3];
+   corner.cut(l,t,cuts[0]);corner.cut(r,t,cuts[1]);corner.cut(l,f,cuts[2]);corner.cut(r,f,cuts[3]);
+   auto share=[&](int i,int j){
+     int k=wide-1-i,m=high-1-j;
+     float a=(1-(i==0?l:0)-(k==0?r:0))*(1-(j==0?t:0)-(m==0?f:0));
+     if(j<3){if(i<3)a-=cuts[0][j][i];if(k<3)a-=cuts[1][j][k];}
+     if(m<3){if(i<3)a-=cuts[2][m][i];if(k<3)a-=cuts[3][m][k];}
+     return min(255,max(0,int(a*256)));
+   };
+   uint8_t m[16];
    for(int y=in.y0;y<in.y1;y++){
-     const uint8_t *r=scratch.bytes.data()+size_t(y-m.area.y0)*m.w;
-     int x=in.x0;
-     while(x<in.x1){
-       if(cut&&x-m.area.x0>=m.midX&&x-m.area.x0<=m.midX+cut){int stop=min(in.x1,m.area.x0+m.midX+cut+1);page.run(x,y,stop-x,r[m.midX],c);x=stop;}
-       else{page.run(x,y,1,r[column(x)],c);x++;}
+     int j=y-y0,a=in.x0-x0,b=in.x1-x0;
+     if(wide<=16){
+       // Between the corners every row is the same.
+       if(y==in.y0||j<=3||j>=high-3)for(int i=a;i<b;i++)m[i-a]=share(i,j);
+       page.row(in.x0,y,b-a,m,c);
+       continue;
      }
+     int i=a;
+     for(;i<min(b,3);i++)page.run(x0+i,y,1,share(i,j),c);
+     int stop=min(b,wide-3);
+     if(i<stop){page.run(x0+i,y,stop-i,share(i,j),c);i=stop;}
+     for(;i<b;i++)page.run(x0+i,y,1,share(i,j),c);
    }
-   if(clip.soft)rim(clip.edge,m.area,[&](int x,int y,int k){page.run(x,y,1,scratch.bytes[size_t(y-m.area.y0)*m.w+column(x)]*k/255,c);});
+   if(clip.soft)rim(clip.edge,area,[&](int x,int y,int k){page.run(x,y,1,share(x-x0,y-y0)*k/255,c);});
  }
 };
 }
