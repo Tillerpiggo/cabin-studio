@@ -542,29 +542,32 @@ def cells(wide, low, high, seeds):
     return out
 
 
-def shard(outline, deep, bevel=0.013, gap=0.006, material=(0, 1), color=1.0):
-    """A piece of slab standing up, with dark faces and light on its rim: outline in (x, z), thick along y."""
+def shard(outline, deep, bevel=0.012, gap=0.006, material=0, color=1.0):
+    """A piece of dark glass standing up, lit along its edges: outline in (x, z), thick along y."""
     o = np.asarray(outline, float)
     keep = np.linalg.norm(o - np.roll(o, 1, 0), axis=1) > 1e-3
     o = o[keep]
     n, mid = len(o), o.mean(0)
+    d = unit(np.roll(o, -1, 0) - o)
+    inward = np.stack([-d[:, 1], d[:, 0]], 1)
+    room = float(np.min(np.sum((mid - o) * inward, 1)))
     def shrunk(by):
         # Every edge moves in by the same distance.
-        d = unit(np.roll(o, -1, 0) - o)
-        inward = np.stack([-d[:, 1], d[:, 0]], 1)
         rows = []
         for i in range(n):
             a, b = inward[i - 1], inward[i]
             m = unit(a + b)
             rows.append(o[i] + m * by / max(0.45, float(np.dot(m, b))))
         return np.array(rows)
-    big, small = shrunk(gap), shrunk(gap + bevel)
+    big, small, core = shrunk(gap), shrunk(gap + bevel), shrunk(max(gap + bevel + 0.004, min(gap + bevel + 0.045, room * 0.7)))
     y = deep / 2
-    rings = [(small, -y), (big, -y + bevel), (big, y - bevel), (small, y)]
-    p = np.concatenate([np.stack([r[:, 0], np.full(n, d), r[:, 1]], 1) for r, d in rings] + [[[mid[0], -y, mid[1]], [mid[0], y, mid[1]]]])
-    rim = [(l * n + i, l * n + (i + 1) % n, (l + 1) * n + (i + 1) % n, (l + 1) * n + i) for l in range(3) for i in range(n)]
-    face = [(4 * n, (i + 1) % n, i) for i in range(n)] + [(4 * n + 1, 3 * n + i, 3 * n + (i + 1) % n) for i in range(n)]
-    return Clay(p, face, material[0], color=color) + Clay(p.copy(), rim, material[1], color=1, glow=1.0)
+    half = [(core, y, 0.02), (small, y, 0.75), (big, y - bevel, 1.0), (big, y - bevel - 0.022, 0.07)]
+    rings = [(r, -h, g) for r, h, g in half] + [(r, h, g) for r, h, g in reversed(half)]
+    k = len(rings)
+    p = np.concatenate([np.stack([r[:, 0], np.full(n, h), r[:, 1]], 1) for r, h, _ in rings] + [[[mid[0], -y, mid[1]], [mid[0], y, mid[1]]]])
+    f = [(l * n + i, l * n + (i + 1) % n, (l + 1) * n + (i + 1) % n, (l + 1) * n + i) for l in range(k - 1) for i in range(n)]
+    f += [(k * n, (i + 1) % n, i) for i in range(n)] + [(k * n + 1, (k - 1) * n + i, (k - 1) * n + (i + 1) % n) for i in range(n)]
+    return Clay(p, f, material, color=color, glow=np.concatenate([np.full(n, g) for _, _, g in rings] + [[0, 0]]))
 
 
 def roadbar():

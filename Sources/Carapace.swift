@@ -41,7 +41,7 @@ private let nights:[(own:Night,other:Night)]=[
      Night([.rail:(0xff4fd8,1),.bar:(0xff9ae8,1),.fin:(0xffffff,1),.hoop:(0xb06bff,1),.spike:(0xff6bd0,1),.pillar:(0x9a7bff,1),.arm:(0xffb0f0,1),.star:(0xfff0ff,1),.fire:(0x2affe0,1),
             .top:(0x0a0216,0.3),.horizon:(0x4a0c5c,0.20),.bottom:(0x12031c,0.4),.haze:(0x3c0a4c,0.28),.sun:(0xc030ff,0.36),.deep:(0xa020d0,0.24),.key:(0xffb0f0,0.9),.over:(0xffe0fa,1.9),.back:(0xc040ff,0.25)])),
     (Night([.rail:(0x18a0ff,1),.bar:(0x4a4cff,1),.fin:(0xffffff,1),.hoop:(0x3ad0ff,1),.spike:(0x9af0ff,1),.pillar:(0x4aa0f0,1),.arm:(0x3ad8e8,1),.star:(0xffffff,1),.fire:(0xff1230,1),
-            .top:(0x2a5878,0.75),.horizon:(0xc4d4de,0.80),.bottom:(0x062030,1),.haze:(0x9db8c8,0.86),.sun:(0xffb888,0.62),.deep:(0x2a6a90,0.0),.key:(0xffd8b4,2.6),.over:(0xffffff,1.3),.back:(0x9cc8e8,0.5),.glass:(0xffffff,26),.shell:(0x4a5058,1)]),
+            .top:(0x0a5cb0,0.50),.horizon:(0xb4dcff,0.56),.bottom:(0x063a6c,0.8),.haze:(0x86b4e4,0.50),.sun:(0xffa468,0.95),.deep:(0x2a6a90,0.0),.key:(0xffc890,3.4),.over:(0xffffff,1.3),.back:(0x9cc8e8,0.5),.glass:(0xffffff,26),.shell:(0x4a5058,1)]),
      Night([.rail:(0xffb83a,1),.bar:(0xffe08a,1),.fin:(0xffffff,1),.hoop:(0xffd98a,1),.spike:(0xffe8b0,1),.pillar:(0xffb84a,1),.arm:(0xfff0c8,1),.star:(0xffffff,1),.fire:(0xff1230,1),
             .top:(0x050a26,0.45),.horizon:(0x1c2c78,0.34),.bottom:(0x01030c,1),.haze:(0x16225c,0.45),.sun:(0x5a7aff,0.30),.deep:(0x2a4ad0,0.20),.key:(0xffe0b0,1.0),.over:(0xfff0d8,2.0),.back:(0x4a6aff,0.35)]))]
 
@@ -62,14 +62,14 @@ private struct Road {
             let n=c.lap.map{max(1,($0/w.0).rounded())/$0} ?? 1/w.0
             return (Float((c.clock*n).truncatingRemainder(dividingBy:1)*tau),Float(n*tau),w.1*Float(min(1,1/(n*w.0))))
         }
-        let bends=c.strikes.filter{$0.pad==2 || $0.pad==3}.map{(age:Float($0.age),long:Float($0.long),sweep:($0.pad==2 ? -1:1)*(0.40+0.45*$0.v))}
+        let bends=c.strikes.filter{$0.pad==2 || $0.pad==3}.map{(age:Float($0.age),long:Float($0.long),sweep:($0.pad==2 ? -1:1)*(0.34+0.38*$0.v))}
         func heading(_ d:Float)->Float {
             let x=d/pace
             var h=waves.reduce(Float(0)){$0+$1.size*sin($1.at+$1.rate*x)}
             for b in bends {
                 let u=b.age+x
                 // It swings at once and finds its old way slowly.
-                if u>0 {h+=b.sweep*(1-exp(-u/0.40)+0.40*min(u,b.long))*(1-smooth(0,3.6,u-b.long))}
+                if u>0 {h+=b.sweep*(1-exp(-u/0.32)+0.14*min(u,b.long))*(1-smooth(0,3.6,u-b.long))}
             }
             return h
         }
@@ -173,7 +173,7 @@ extension Diorama {
         let tall:Float=(0.90+0.05*sin(c.turn(20)))*far+0.10+high*0.42-0.07*kick,aside:Float=0.10*sin(c.turn(28,0.2))-lean*0.22
         s.eye=blend(road[-2.75*far].at,ahead*(-2.75*far),0.62)+way(aside,tall,-0.10*kick)
         s.aim=blend(ahead*10,road[10].at,0.34)+Y*(-0.42+high*0.30-0.16*kick)
-        s.angle=61+4*min(1,open)-2.2*kick;s.lean=lean*0.115+0.012*sin(c.turn(24,0.4))
+        s.angle=61+4*min(1,open)-2.2*kick;s.lean=lean*0.16+0.012*sin(c.turn(24,0.4))
         s.focus=2.9;s.aperture=0
         s.beat=Float(c.beat);s.seconds=Float(c.beat*60/c.tempo)
 
@@ -217,10 +217,10 @@ extension Diorama {
                 var o=Prop(at:p+Y*(ya+y),sizes:V3(wide,simd_dot(v,fa)/(2-0.48*abs(m)),1),turn:q);o.move.y=m
                 return o
             }
-            let whole=(wa+wb)*0.5
+            let whole=(wa+wb)*0.5,calm=1-0.85*smooth(10,34,d)
             if !holes.contains(where:{d+1>$0.0 && d+1<$0.1}) {
-                var p=laid(0,1);p.tint=V4(w[.glass],1);p.glow=V4(w[.rail]*((0.30+1.5*lane+3.2*whole)*shine),0);p.skin.w=0.75;plates.append(p)
-                for k:Float in [-1,1] {var p=laid(k*0.52,k);p.tint=V4(w[.glass]*0.8,1);p.glow=V4(w[.rail]*((0.22+2.4*whole)*shine),0);p.skin.w=0.62;sides.append(p)}
+                var p=laid(0,1);p.tint=V4(w[.glass],1);p.glow=V4(w[.rail]*((0.30*calm+1.5*lane+3.2*whole)*shine),0);p.skin.w=0.75;plates.append(p)
+                for k:Float in [-1,1] {var p=laid(k*0.52,k);p.tint=V4(w[.glass]*0.8,1);p.glow=V4(w[.rail]*((0.22*calm+2.4*whole)*shine),0);p.skin.w=0.62;sides.append(p)}
             }
             for k:Float in [-1,1] {
                 var p=laid(k*1.16,k,abs(slam)*0.05*exp(-abs(d)*0.5));p.glow=V4(w[.rail]*((0.95+2.2*run+1.2*whole)*shine),0);rails.append(p)
@@ -348,12 +348,12 @@ extension Diorama {
         var spikes=[Prop]()
         for n in c.strikes where n.pad==6 {
             let a=ago(n),z=Float(n.after)
-            for i in 0..<min(60,13+Int(Float(n.long)*pace/2.7)) {
-                let o=2.4+2.7*Float(i),d=o-a*pace,late=max(0.040*Float(i),(o-36)/pace),t=a-late
+            for i in 0..<min(40,9+Int(Float(n.long)*pace/3.8)) {
+                let o=2.2+3.8*Float(i),d=o-a*pace,late=max(0.050*Float(i),(o-36)/pace),t=a-late
                 if d<(-4) || d>Road.front-4 {continue}
                 let up=t<0 ? 0.10*smooth(-7,-6,a):min(1,0.30+t/0.045)+0.16*exp(-t/0.10)*sin(t*30),gone=smooth(0,0.30,z-0.02*Float(i))
                 for side:Float in [-1,1] {
-                    let l=Played.luck(n.start+Double(i)*1.3+Double(side),4),big=(0.86+0.40*l)*(0.75+0.25*n.v)*(0.7+0.3*hard),f=road[d]
+                    let l=Played.luck(n.start+Double(i)*1.3+Double(side),4),big=(1.10+0.50*l)*(0.75+0.25*n.v)*(0.7+0.3*hard),f=road[d]
                     var p=Prop(at:road.place(d,side*(1.50+0.10*l),-0.12-1.5*(1-up*(1-0.93*gone))),sizes:V3(side,1,1)*big,turn:spin(-f.turn+(l-0.5)*0.5))
                     p.glow=V4(world(d)[.spike]*((0.40+(t<0 ? 0.5:0.35+3.6*exp(-t*3.6))*(1-gone))*n.v*shine),0);spikes.append(p)
                 }
@@ -395,7 +395,7 @@ extension Diorama {
             for i in 0..<3 {
                 let late=0.05*Float(i),t=a-late,o=4.4+5.4*Float(i),d=t<0 ? o-t*pace:o-pace*(z-0.25*(1-exp(-z/0.25)))
                 if d>Road.front-4 || d<(-4) {continue}
-                let f=road[d],shut=t<0 ? 0:1-exp(-t/0.045)*cos(t*22),wide=0.85*(1-shut)+0.9*smooth(0,0.5,z)
+                let f=road[d],shut=t<0 ? 0:1-exp(-t/0.045)*cos(t*22),wide=0.20+0.75*(1-shut)+0.9*smooth(0,0.5,z)
                 for side:Float in [-1,1] {
                     var p=Prop(at:road.place(d,side*(3.7+0.25*Float(i)),-3.0),sizes:V3(side,1,1)*(1.10+0.10*Float(i))*smooth(-7,-6,a),turn:spin(-f.turn)*spin(-side*wide,V3(0,0,1)))
                     p.move.x=(a*0.42+Float(i)*0.21+(side>0 ? 0:0.13)+20).truncatingRemainder(dividingBy:1)
@@ -442,12 +442,16 @@ extension Diorama {
             var p=Prop(at:at,size:size,turn:spin(-head-held))
             p.move.x=0.02+0.23*bite;p.glow=V4(fire*(0.14+0.05*breath+5*burn*shine),0);p.tint=V4(1,1,1,1)
             s.add("roadmask",[p],shadow:false)
-            s.spark(at-line*4+Y*0.1*size,size*2.9,here[.sun]*(0.55+0.15*breath)+fire*(0.42*burn*shine))
+            let sun=at+line*7+Y*0.12*5.4,side=V3(-line.z,0,line.x),glow=blend(here[.sun],fire*0.8,burn*0.75)
+            s.spark(sun,[15,17,24][c.look],glow*(0.9+0.2*breath+0.7*burn))
+            s.spark(sun,11.2,glow*([0.10,0.95,0.75][c.look]*(1-0.6*burn)),.disc)
+            s.halo(sun,side,Y,11.2,0.09+0.12*burn,glow*((4.5+1.2*breath+9*burn)*shine),72)
+            s.halo(sun,side,Y,12.6+0.5*breath,0.035,glow*(2.2*shine),72)
             if burn>0.01 {
                 s.spark(at+Y*0.1*size,size*0.9,fire*(1.1*burn*shine))
-                s.lamps.append(Lamp(at:at-line*size*1.3-Y*0.6*size,reach:60,color:fire*(55*burn*shine),size:4))
-                s.lamps.append(Lamp(at:body+line*5+Y*1.4,reach:10,color:fire*(3.4*burn*shine),size:1.5))
-                s.cards.append(Card(way:line+Y*0.10,half:SIMD2(0.34,0.26),color:fire*(3.2*burn*shine),soft:0.12))
+                s.lamps.append(Lamp(at:at-line*size*1.3-Y*0.6*size,reach:60,color:fire*(7*burn*shine),size:4))
+                s.lamps.append(Lamp(at:body+line*5+Y*1.4,reach:10,color:fire*(1.5*burn*shine),size:1.5))
+                s.cards.append(Card(way:line+Y*0.10,half:SIMD2(0.07,0.15),color:fire*(6*burn*shine),soft:0.07))
                 for i in 0..<70 {
                     let l=(0..<4).map{Played.luck(Double(i)*2.3,$0)},u=(l[0]+c.turn(1.6)/Float(tau)).truncatingRemainder(dividingBy:1),x=(l[1]-0.5)*(3+13*(1-u)),y=0.3+(l[2]*7)*(0.4+0.6*(1-u))+2*u
                     let d=(1-u)*(Road.front-6)-1
@@ -493,7 +497,15 @@ extension Diorama {
     }
 }
 extension Project {
+    // Bare thumps at first, one new thing in every bar, and at last the beetle
+    // flies at the open mask with everything around it.
     static func carapaceDemo()->Project {
-        staged(carapaceID,124,8,[(0,0,0.5,1),(0,1,0.5,1),(0,2,0.5,1),(0,3,0.5,1),(2,4,1,1),(3,6,1,1),(4,8,1.5,1),(0,9.65,0.5,1),(0,11,2,1)])
+        var n=[(Int,Double,Double,Double)]()
+        func at(_ bar:Double,_ list:[(Int,Double,Double,Double)]) {for x in list {n.append((x.0,bar*4+x.1,x.2,x.3))}}
+        at(0,[(0,0,0.5,1),(0,1,0.5,0.7),(0,2,0.5,1),(1,3,0.5,1)]);at(1,[(2,0,1.5,1),(0,0,0.5,0.9),(0,1.5,0.5,0.7),(3,2,1.5,1),(0,3.5,0.5,0.7)])
+        at(2,[(6,0,3,1),(0,0,0.5,1),(5,1,0.25,0.8),(5,2,0.25,0.9),(5,3,0.25,1)]);at(3,[(4,0,2,1),(0,2,0.5,1),(1,3,0.5,1)])
+        at(4,[(10,0,6,1),(7,0,3.5,1),(0,1,0.5,0.8),(9,2,1.5,1),(0,3,0.5,0.8)]);at(5,[(8,0,3,1),(0,1,0.5,0.8),(0,2,0.5,1),(1,3,0.5,0.9)])
+        at(6,[(11,0,7,1),(0,0,0.5,1),(2,1,1,0.9),(5,2,0.25,1),(3,2.5,1,0.9),(0,3.5,0.5,0.7)]);at(7,[(6,0,3,1),(4,0,1.5,1),(9,0,1.5,0.9),(5,0.5,0.25,1),(0,1.5,0.5,1),(8,1.5,1.5,1),(1,2.5,0.5,1),(0,3,0.5,0.8)])
+        return staged(carapaceID,124,8,n)
     }
 }
