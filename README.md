@@ -55,7 +55,8 @@ per-pitch overrides. Concurrent lanes of one type feed the same field.
 Helix.swift evaluates the live or scheduled envelopes and shares a Metal
 renderer between the interactive stage and movie export. Helix.metal draws
 instanced plates. Lattice.metal folds coordinates and traces sphere grids.
-HelixControls.swift implements the pad UI and independent note assignments.
+HelixControls.swift implements the independent note assignments. Pads have no
+buttons of their own: the piano keys, the computer keyboard and MIDI play them.
 
 Rosette.swift turns General MIDI drum notes into hypotrochoid figures. The page
 is rebuilt from the notes behind the playhead on every frame, so there is no
@@ -230,6 +231,40 @@ frames` times drawing without encoding.
 `--bench --dump DIR` writes raw frames for comparing builds, and `--trace`
 prints the stages of a launch.
 
+## Two pictures on the stage
+
+Duo.swift shows the selected track beside the finished picture. `Editor.subject`
+says which lanes the left one keeps: a track with its inserts, an effect's host
+up to that effect, or a stack. Rift and Masque show what they are given, without
+themselves. SoloSource is the only place that draws it. It builds a scene once
+for each change of the project or the selection, and empties all other lanes
+first, so a large project costs no more there than its selected track.
+
+The finished picture always goes first. The left one starts when that is done, on
+a queue of its own, at the largest size that fits before the next frame, and
+gives up size and then rate when time runs short. When the project has nothing
+else to show, the frame is drawn once and copied to the second Metal layer.
+
+## Clips on the keys
+
+KeyClips.swift draws what a key does before it is pressed: 28 moments over two
+beats, on one sheet. A clip is a tiny project with one key in it, played through
+the same live input as a finger on the key. `Project.keyLook` keeps only what the
+clip depends on, so names, mutes and notes do not make new ones. For an effect,
+that includes the look of its host and the notes the host plays most. Keys that do
+the same, by what `Track.effectLabel` calls them, share a clip.
+
+A new instrument or effect needs nothing here. It gets the middle of the stage at
+its own brightness. KeyFrame is the place to frame one better, and thin lines need
+more light. `--clip-sheets [names]` writes a contact sheet of every pad, at the
+size of a key and larger, to build/clips-*.png. Look at it after a change.
+
+KeyStore.swift keeps finished sheets, up to 96 MB in memory and 64 MB in the
+Caches folder, named by a hash of the look and the build. KeyScreens.swift puts
+them on the keys. A layer steps through its sheet by itself, so clips cost the
+main thread nothing while they run. New ones are drawn when the finished picture
+leaves time for them, one moment now and then if it never does.
+
 ## Loop area and excerpts
 
 LoopArea.swift holds the loop area and its Control-drag, the Export area choice in the
@@ -261,6 +296,10 @@ For just the keyboard tests and screenshots use --screens --typing-ui.
 Use --screens --divider-ui for the Piano divider tests. They compare
 key and note geometry, pointer targets and lane height across three zoom
 settings, including fractional scroll positions and the MIDI limits.
+Use --screens --stage-ui for the two pictures on the stage and --screens
+--clips-ui for the clips on the keys, their cards and the marked rows. The second
+one goes through every instrument and effect there is, checks that each pad shows
+something and that no two pads look the same.
 
 To render both eight-bar demos to build/ and check silence, MIDI mapping,
 project round trips and mirror symmetry, run the following after building. The Rosette lines check that every drum changes
@@ -427,6 +466,8 @@ NoteEdit.swift uses note UUIDs to keep a selection stable through edits.
 An Option-drag allocates one new ID per selected note on the first movement.
 Undo snapshots store the document, active lane, note IDs, selected regions
 and keyboard focus. The --screens tests use native mouse and key events.
+`Editor.pickedPitches` holds the rows to mark for the selection. It is worked out
+once for each change of the notes or the selection, however many there are.
 
 ## MIDI regions
 
@@ -470,6 +511,10 @@ renderer retains its 1080 square output and four water samples per pixel.
 From the source directory, run the built executable with --latency for a
 muted, windowed playback test. It exercises Seismic, Supernova and the
 mapped Rush score. The log includes the work to scroll and display a pane,
-the interval between input callbacks, and completed preview counts. Run
+the interval between input callbacks, and completed preview counts.
+--latency --photo photographs the window with its layers, which screenshots do
+not hold. --latency --live plays songs with the left picture on and off in turns
+and compares the frame rates, with --clips also while clips are being drawn, and
+with --giant or --file for large projects. Run
 --screens for the repeatable offscreen editor and export suite. Its captured
 still frames are rendered synchronously for pixel comparison.
