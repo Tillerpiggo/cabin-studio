@@ -775,7 +775,7 @@ def ctbar():
     body = aged(Clay(p, faces, 0, along=0, glow=0), np.array([0.96, 0.64, 0.22]), 0.3, 0.2, 0.05)
     # Light spreads from the middle, where the ball lands, to both ends.
     d = np.sqrt((body.points[:, 0] * 1.0) ** 2 + (body.points[:, 1]) ** 2) / l
-    body.along, body.glow = np.clip(d, 0, 1), 0.55 + 0.45 * np.exp(-(d / 0.5) ** 2)
+    body.along, body.glow = np.clip(d, 0, 1), 0.14 + 0.86 * np.exp(-(d / 0.42) ** 2)
     parts.append(body)
     # Cut lines and a star in the middle, filled with enamel.
     for s in (-1, 1):
@@ -789,7 +789,7 @@ def ctbar():
     return {"title": "Golden Bar"}
 
 
-BARS, LEAN = [(-22.5, 1.0), (0.0, 0.94), (22.5, 0.88)], math.radians(24)
+BARS, LEAN, HINGE = [(-22.5, 1.0), (0.0, 0.94), (22.5, 0.88)], math.radians(24), 0.292
 
 
 def ctrack():
@@ -823,10 +823,16 @@ def ctrack():
             deep = smooth(top, top - tall, c.points[:, 2]) * (np.linalg.norm(c.points[:, :2], axis=1) < wide - 0.004)
             c.glow = deep
             parts.append(c.move(r * math.cos(b), r * math.sin(b), 0))
-        # Pins with felt, which hold the bar without damping it.
+        # In front it lies on felt. Behind it turns on a pin between two cheeks.
+        r, z = 1.27 + 0.245 * math.cos(LEAN) * size, 0.352 - 0.245 * math.sin(LEAN) * size
+        parts.append(turned([(0, -0.05), (0.012, -0.05), (0.012, -0.030), (0.026, -0.028), (0.026, -0.014), (0, -0.014)], 16, 3, W(0x6a1820), 0.003, 1).move(r * math.cos(b), r * math.sin(b), z))
+        r, z = 1.27 - HINGE * math.cos(LEAN) * size, 0.352 + HINGE * math.sin(LEAN) * size + 0.030
+        pin = [rod([(0, -0.185, 0), (0, 0.185, 0)], 0.0125, 2, 14, 1, STEEL, False)]
         for s in (-1, 1):
-            r, z = 1.27 + s * 0.245 * math.cos(LEAN) * size, 0.352 - s * 0.245 * math.sin(LEAN) * size
-            parts.append(turned([(0, -0.05), (0.012, -0.05), (0.012, -0.012), (0.022, -0.010), (0.022, 0.002), (0, 0.002)], 16, 3, W(0x6a1820), 0.003, 1).move(r * math.cos(b), r * math.sin(b), z))
+            cheek = rounded([(-0.030, -0.095, 0.006), (0.030, -0.095, 0.006), (0.030, 0.012, 0.028), (-0.030, 0.012, 0.028)], 0, 7, True)
+            pin.append(cut([cheek], 0.016, 0.003, 2, 1, GOLD).turn(math.pi / 2, "x").move(0, s * 0.166, 0))
+            pin.append(turned([(0, 0), (0.021, 0), (0.021, 0.010), (0.012, 0.018), (0, 0.018)], 20, 1, GOLD, 0.003, 2).turn(-s * math.pi / 2, "x").move(0, s * 0.176, 0))
+        parts.append(join(pin).turn(b).move(r * math.cos(b), r * math.sin(b), z))
     made("Bar Rack", parts, metals("brass", "bright") + [paint("Copper cups", closed=True, metal=1, rough=0.25, glow=0xffffff, played=1), paint("Felt", closed=True, rough=0.95)])
     return {"title": "Bar Rack"}
 
@@ -1058,7 +1064,7 @@ def ctchest():
 
 # The stage.
 
-DECK, WIDE, LAMPS = 0.32, 2.0, 40
+DECK, WIDE, LAMPS, GUTTER = 0.32, 2.0, 40, 2.175
 
 
 def ctstage():
@@ -1147,6 +1153,23 @@ def ctfloor():
     laid(top, top.points[:, 0] / WIDE * 0.5 + 0.5, top.points[:, 1] / WIDE * 0.5 + 0.5)
     made("Marquetry", [top] + lines, [wood, paint("Inlay", closed=True, metal=1, rough=0.26)], None, False)
     return {"title": "Marquetry"}
+
+
+def ctgutter():
+    """A channel around the foot of the stage. Balls drop in and roll home."""
+    r, w = GUTTER, 0.108
+    v = np.linspace(-1, 1, 15)
+    inside = [(r + w * x, 0.022 + 0.064 * x * x) for x in v]
+    parts = [turned([(r - w - 0.012, 0.030)] + [(r - w - 0.012, 0.088)] + inside + [(r + w + 0.012, 0.088), (r + w + 0.018, 0.030), (r + w - 0.02, 0.006), (r - w + 0.02, 0.006), (r - w - 0.012, 0.030)], 200, 1, COPPER, 0.004, 2, dirt=0.35, soot=SOOT)]
+    parts.append(ring(r + w + 0.008, 0.0125, 200, 8, 0, BRASS).move(0, 0, 0.088))
+    parts.append(ring(r - w - 0.006, 0.0085, 200, 8, 0, BRASS).move(0, 0, 0.088))
+    parts.append(ring(r + w + 0.020, 0.0055, 200, 6, 0, GOLD).move(0, 0, 0.046))
+    # Straps hold it, each with a screw.
+    for k in range(LAMPS // 2):
+        strap = turned([(0, 0), (0.030, 0), (0.030, 0.010), (0.020, 0.018), (0, 0.018)], 18, 0, GOLD, 0.003, 2).turn(math.pi / 2, "y").move(r + w + 0.010, 0, 0.044)
+        parts.append(strap.turn((k + 0.5) * TAU / (LAMPS // 2)))
+    made("Channel", parts, metals("brass", "copper"))
+    return {"title": "Channel"}
 
 
 def ctbulb():
