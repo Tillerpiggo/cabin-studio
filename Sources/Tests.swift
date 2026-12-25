@@ -12,6 +12,7 @@ func songURL() throws->URL {
     return url
 }
 func tests() throws{
+    try paceCheck()
     let song=try songURL()
     let p=try Project.song()
     let scene=Scene(p)
@@ -91,6 +92,8 @@ func screens(_ e:Editor)throws {
     }
     e.audio.wait()
     e.audio.engine.mainMixerNode.outputVolume=0
+    Galaxy.pressed=false
+    if CommandLine.arguments.contains("--menu-ui") {try menuUI(e,capture);return}
     if CommandLine.arguments.contains("--record-ui") {try recordUI(e,capture);return}
     if CommandLine.arguments.contains("--quantize-ui") {try quantizeUI(e,capture);return}
     if CommandLine.arguments.contains("--rack-ui") {try rackUI(e,capture);return}
@@ -471,6 +474,28 @@ func makeTempoTest(_ url:URL)throws {
     try file.write(from:pcm)
 }
 
+// Live playback draws into the memory the screen shows. It must match a still.
+func liveMatchesExport(_ scene:Scene,_ t:Double)throws {
+    let plane=CAMetalLayer(),done=DispatchSemaphore(value:0),n=480,gpu=Gpu.shared!
+    plane.device=gpu.device;plane.pixelFormat = .bgra8Unorm
+    plane.framebufferOnly=false;plane.drawableSize=CGSize(width:n,height:n)
+    var shown=[UInt8](repeating:0,count:n*n*4)
+    DispatchQueue.global().async {
+        if let d=scene.renderDirect(plane,t,n,[10,10,10],[:],[:]) {
+            // Drawables are private to the GPU, so copy one out to compare.
+            let b=gpu.device.makeBuffer(length:shown.count,options:.storageModeShared)!
+            let cmd=gpu.queue.makeCommandBuffer()!,copy=cmd.makeBlitCommandEncoder()!
+            copy.copy(from:d.texture,sourceSlice:0,sourceLevel:0,sourceOrigin:MTLOrigin(),sourceSize:MTLSize(width:n,height:n,depth:1),
+                      to:b,destinationOffset:0,destinationBytesPerRow:n*4,destinationBytesPerImage:shown.count)
+            copy.endEncoding();cmd.commit();cmd.waitUntilCompleted()
+            memcpy(&shown,b.contents(),shown.count)
+        }
+        done.signal()
+    }
+    done.wait()
+    let still=scene.render(t,size:n).dataProvider!.data! as Data
+    guard shown.contains(where:{$0 != 0}),zip(shown,still).allSatisfy({abs(Int($0)-Int($1))<=1}) else{throw Problem("Live playback differs from export")}
+}
 func testGPU() throws {
     guard let engine=Nova.engine else{throw Problem("GPU unavailable")}
     print(engine.gpu.name)
@@ -1671,9 +1696,10 @@ func gridTests(_ e:Editor,_ capture:(String)throws->Void)throws {
     command("3");for _ in 0..<9 {command("2")};precondition(e.noteGrid.title=="1/4")
     for _ in 0..<9 {command("1")};precondition(e.noteGrid.title=="1/64")
     precondition(!e.dirty && e.history.isEmpty)
-    let menu=e.gridMenu(),items=menu.items.filter{!$0.isSeparatorItem}
-    precondition(items.count==10 && items.filter{$0.state == .on}.map(\.title)==["1/64"])
-    menu.performActionForItem(at:menu.items.firstIndex{$0.title.hasPrefix("1/8T")}!);precondition(e.noteGrid.title=="1/8T")
+    press("MIDI grid · Notes snap")
+    let items=e.activeMenu!.items.filter{!$0.isLine}
+    precondition(items.count==10 && items.filter(\.on).map(\.title)==["1/64"])
+    precondition(e.pick("1/8 Triplet") && e.activeMenu==nil && e.noteGrid.title=="1/8T")
     let empty=e.p
     for grid in NoteGrid.choices {
         e.setGrid(grid);refresh()

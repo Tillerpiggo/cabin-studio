@@ -57,7 +57,7 @@ extension Editor {
         else{list=(list+[m]).sorted{$0.beat<$1.beat}}
         message((option ? "Copy ":"")+"\(m.name) · \(barLabel(m.beat))")
         guard p.markers != list else{return}
-        stepOnce();p.markers=list;pick = .marker(m);sync()
+        stepOnce();p.markers=list;picked = .marker(m);sync()
     }
     // The name stays, as a chorus is still the chorus the second time.
     func repeatMarker(_ m:Marker) {
@@ -93,7 +93,7 @@ extension Editor {
             direct.curve=nil;direct.stepped=false;lastCell = -1
             if arranging {selectLane(r)}
             var chosen=Set<Int>()
-            if case .points(id,name,let now)=pick {chosen=now}
+            if case .points(id,name,let now)=picked {chosen=now}
             if !shift,let hit=plot.near(all,pt) {
                 if commandHeld {
                     if chosen.remove(hit)==nil {chosen.insert(hit)}
@@ -120,8 +120,8 @@ extension Editor {
         }else{
             p.tracks[r].setPoint(name,k,plot.value(pt.y))
             var drawn=Set([k])
-            if case .points(id,name,let now)=pick {drawn.formUnion(now)}
-            pick = .points(id,name,drawn)
+            if case .points(id,name,let now)=picked {drawn.formUnion(now)}
+            picked = .points(id,name,drawn)
         }
         lastCell=k;sync()
     }
@@ -129,7 +129,7 @@ extension Editor {
         guard let d=direct.curve else{return}
         let a=min(d.at.x,pt.x),b=max(d.at.x,pt.x)
         let hit=Set(d.base.keys.filter{let x=plot.spot($0,0).x;return x>=a && x<=b}).union(d.keys)
-        pick=hit.isEmpty ? .none:.points(d.lane,d.name,hit)
+        picked=hit.isEmpty ? .none:.points(d.lane,d.name,hit)
         message(hit.isEmpty ? "Drag across points to select them":"Selected \(counted(hit.count,"point"))")
     }
     private func moveCurve(_ r:Int,_ plot:Plot,_ keys:ClosedRange<Int>,_ pt:P) {
@@ -147,7 +147,7 @@ extension Editor {
         message((option ? "Copy ":"")+(chosen.count==1 ? "\(Int(((stay ? low:low+lift)*100).rounded()))%":counted(chosen.count,"point"))+" · "+barLabel(Double(from+by)/4))
         guard p.tracks[r].points(d.name) != next else{return}
         stepOnce();p.tracks[r].setPoints(d.name,next)
-        pick = .points(d.lane,d.name,hand);sync()
+        picked = .points(d.lane,d.name,hand);sync()
     }
     // The copy follows at the pace of the original.
     func repeatPoints(_ id:UUID,_ name:String,_ keys:Set<Int>) {
@@ -164,7 +164,7 @@ extension Editor {
     func drawPoints(_ r:Int,_ name:String,_ plot:Plot,_ area:R) {
         let c=tones[p.tracks[r].color]
         var chosen=Set<Int>()
-        if case .points(let id,name,let keys)=pick,id==p.tracks[r].midi?.id {chosen=keys}
+        if case .points(let id,name,let keys)=picked,id==p.tracks[r].midi?.id {chosen=keys}
         for (k,v) in p.tracks[r].points(name) {
             let s=plot.spot(k,v)
             guard s.x>area.minX-5,s.x<area.maxX+5 else{continue}

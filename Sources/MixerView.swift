@@ -60,7 +60,7 @@ final class MixerView:Desk {
                 let b=R(x:left,y:42+Double(j)*22,width:w,height:20)
                 if j<inserts.count && (j<rows-1 || inserts.count<=rows) {slot(inserts[j],b,inserts[j]==e.selected)}
                 else {
-                    box(b,ground,5,0.6);if hot(b) {box(b,violet,5,0.14)}
+                    box(b,ground,5,0.6);if hot(b) {glow(b,5)}
                     text(j<inserts.count ? "\(inserts.count-j) more…":j==inserts.count ? "＋  Effect":"",b.midX,b.midY,10.5,hot(b) ? white:dim,.semibold,0.5)
                     if j==inserts.count {press(b,"Insert an effect on "+tr.name){e.effectAdder(r,self,P(x:b.minX,y:b.maxY+2))}}
                 }

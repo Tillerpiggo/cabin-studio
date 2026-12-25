@@ -205,8 +205,9 @@ final class TypingKeys:NSView {
         func buttonKey(_ x:Double,_ width:Double,_ label:String,_ code:UInt16,_ on:Bool=false,_ c:Int=violet){
             let rect=R(x:x,y:y-14,width:width,height:28)
             controls.append((rect,code))
-            box(rect,on ? c:button,6);outline(rect,c,6,on ? 1:0.19)
-            text(label,rect.midX,y,12,on ? ground:white,.semibold,0.5)
+            // Recording stays plain red. Everything else that is on shows the sky.
+            if on && c != red {Galaxy.draw(rect,6,.lit)}else{box(rect,on ? c:button,6);outline(rect,c==red || !on ? c:border,6,on ? 1:0.19)}
+            text(label,rect.midX,y,12,on && c==red ? ground:white,.semibold,0.5)
         }
         func pair(_ x:Double,_ title:String,_ value:String,_ lhs:String,_ rhs:String,_ code:UInt16){
             text(title,x,y,12,soft,.medium)

@@ -119,15 +119,18 @@ extension Editor {
     }
     func icon(_ name:String,_ x:Double,_ y:Double,_ help:String,_ tint:Int=soft,_ bg:Int?=nil,_ n:Double=30,_ action:@escaping Action){
         let r=R(x:x-n/2,y:y-n/2,width:n,height:n)
-        if let bg{box(r,bg,7)}
-        if hot(r){box(r,white,7,0.09)}
+        if bg==starlit {glow(r,n>32 ? 9:7,n>32 ? .lit:.on)}else{
+            if let bg{box(r,bg,7)}
+            sheen(r,7,0.09)
+        }
         symbol(name,x,y,n>32 ? 16:13,tint)
         tap(r,help,action)
     }
     func pill(_ r:R,_ label:String,_ help:String,_ active:Bool=false,_ tint:Int=violet,_ action:@escaping Action){
-        box(r,active ? tint:button,6,active ? 0.17:1)
-        if hot(r){box(r,white,6,0.07)}
-        text(label,r.midX,r.midY,11.5,active ? tint:soft,.semibold,0.5)
+        // A pill with a color of its own keeps it, sky and words.
+        let own=tint==violet ? nil:tint
+        if active {glow(r,6,.on,own)}else{box(r,button,6);sheen(r,6)}
+        text(label,r.midX,r.midY,11.5,active ? own.map{mix($0,white,0.35)} ?? white:soft,.semibold,0.5)
         tap(r,help,action)
     }
     var cursorLayout:[Double] {
@@ -232,13 +235,13 @@ extension Editor {
         drawLogo()
         tap(Editor.logoArea,"All projects"){self.toggleHome()}
         let x=round(width/2)-201.0
-        icon("slider.vertical.3",x-62,31,"Mixer  ·  ⇧⌘X",mixerPanel==nil ? soft:violet,mixerPanel==nil ? nil:0x302c46){self.toggleMixer()}
-        icon("metronome",x-24,31,"Metronome  ·  K  ·  Recording countdown is in the tempo menu",clickOn ? violet:soft,clickOn ? 0x302c46:nil){self.toggleClick()}
+        icon("slider.vertical.3",x-62,31,"Mixer  ·  ⇧⌘X",mixerPanel==nil ? soft:white,mixerPanel==nil ? nil:starlit){self.toggleMixer()}
+        icon("metronome",x-24,31,"Metronome  ·  K  ·  Recording countdown is in the tempo menu",clickOn ? white:soft,clickOn ? starlit:nil){self.toggleClick()}
         icon("backward.end.fill",x+15,31,"Return to the first beat  ·  Enter"){self.seek(0)}
-        icon(playing ? "pause.fill":"play.fill",x+57,31,"Play / pause  ·  Space",ground,violet,38){self.play()}
+        icon(playing ? "pause.fill":"play.fill",x+57,31,"Play / pause  ·  Space",white,starlit,38){self.play()}
         icon("stop.fill",x+98,31,"Stop and rewind  ·  Esc"){self.stop()}
         icon(record ? "record.circle.fill":"circle.fill",x+133,31,"Record on the selected track  ·  R",red,record ? 0x492832:nil){self.arm()}
-        icon("repeat",x+170,31,(p.loopArea==nil ? "Loop arrangement":"Loop the highlighted area")+"  ·  L  ·  Drag along the top of the ruler to choose an area",p.loops ? violet:dim,p.loops ? 0x302c46:nil){self.toggleLoop()}
+        icon("repeat",x+170,31,(p.loopArea==nil ? "Loop arrangement":"Loop the highlighted area")+"  ·  L  ·  Drag along the top of the ruler to choose an area",p.loops ? white:dim,p.loops ? starlit:nil){self.toggleLoop()}
         let time=R(x:x+201,y:12,width:212,height:38)
         box(time,ground,7);outline(time,border,7)
         let step=Int(pos*4+0.0001)
@@ -254,51 +257,17 @@ extension Editor {
         icon("folder",width-180,31,"Open project  ·  ⌘O"){self.open()}
         icon("square.and.arrow.down",width-146,31,"Save project  ·  ⌘S"){self.save()}
         let r=R(x:width-119,y:14,width:101,height:34)
-        box(r,hot(r) ? 0xd0c9ff:violet,7)
+        glow(r,8,movie==nil ? .lit:.on)
         if movie==nil {
-            symbol("square.and.arrow.up",r.minX+22,30,13,ground)
-            text("Export",r.minX+39,31,13,ground,.semibold)
-        }else{text("×  \(Int(progress*100))%",r.midX,31,13,ground,.semibold,0.5)}
+            symbol("square.and.arrow.up",r.minX+22,30,13,white)
+            text("Export",r.minX+39,31,13,white,.semibold)
+        }else{
+            // The same sky lights up from the left as the movie is written.
+            let ctx=NSGraphicsContext.current!.cgContext
+            ctx.saveGState();ctx.clip(to:R(x:r.minX,y:r.minY,width:r.width*clamp(progress,0,1),height:r.height))
+            Galaxy.draw(r,8,.lit,.hover);ctx.restoreGState()
+            text("×  \(Int(progress*100))%",r.midX,31,13,white,.semibold,0.5)
+        }
         tap(r,movie==nil ? (scene.visualOnly && audio.clip==nil ? "Export silent MP4":"Export MP4 with stereo audio")+"  ·  1080 × 1080 at 60 fps":"Click to cancel export"){self.export()}
-    }
-    func library(){
-        let h=bottom-top
-        box(R(x:0,y:top,width:side,height:h),panelFill)
-        box(R(x:side-1,y:top,width:1,height:h),border)
-        let wide=side-30,part=wide*0.41
-        pill(R(x:15,y:top+10,width:part-3,height:25),"Instruments","Browse instruments",shelf==0){self.shelf=0;self.redraw()}
-        pill(R(x:15+part,y:top+10,width:wide*0.32-3,height:25),"Effects","Browse effects you play with MIDI",shelf==1){self.shelf=1;self.redraw()}
-        if shelf==0 {
-            pill(R(x:15+part+wide*0.32,y:top+10,width:wide*0.27,height:25),all ? "All tracks":"1 track",all ? "Instruments load on every track · Click for the selected track only":"Instruments load on the selected track · Click to change every track",all,tones[1]){self.all.toggle();self.redraw()}
-        }
-        let count=shelf==0 ? instruments.count:fxKinds.count
-        let row=min(shelf==0 ? 82:64,floor((h-54)/Double(count))),size=min(row<24 ? row-3:row-12,shelf==0 ? 60:44)
-        let r0=stripTrack
-        for i in 0..<count {
-            let r=R(x:9,y:top+46+Double(i)*row,width:side-18,height:row-(row<20 ? 0:3))
-            let on=shelf==0 && (all ? p.tracks.allSatisfy{$0.isFX || $0.gone==true || $0.instrument==i}:p.tracks[r0].instrument==i)
-            if on {box(r,violet,8,0.115);outline(r,violet,8,0.42)}
-            else if hot(r) {box(r,button,8)}
-            let art=R(x:17,y:r.midY-size/2,width:size,height:size),x=28+size
-            if shelf==0 {thumbnail(i,art,5)}else{
-                let c=tones[fxKinds[i].color]
-                box(art,c,7,0.18);outline(art,c,7,0.4);symbol(fxKinds[i].icon,art.midX,art.midY,max(11,size*0.42),c)
-            }
-            let name=shelf==0 ? instruments[i]:fxKinds[i].name,family=shelf==0 ? families[i]:fxKinds[i].family+" · "+fxKinds[i].actions.prefix(3).joined(separator:", ")
-            text(name,x,r.midY-(row>=35 ? 8:0),min(12.5,row*0.86),on ? 0xd6ceff:white,.semibold)
-            if row>=35 {text(family,x,r.midY+9,10.5,dim,.medium,0,false,r.maxX-x-30)}
-            if shelf==1 {symbol("plus",r.maxX-15,r.midY,11,soft)}
-            else if i>=helixID {text("Pads",r.maxX-13,r.midY,min(10,row*0.76),on ? violet:dim,.medium,1)}
-            // A click loads. A drag carries the item to the tracks.
-            if shelf==1 {source(r,"Insert \(name) on \(p.tracks[r0].name)  ·  Drag onto any track",Carry(kind:i,effect:true))}
-            else {source(r,(i==riftID && all ? "Rift · Visual only · Adds a track that warps everything else on stage":i==masqueID && all ? "Masque · Visual only · Adds a track of dancing masks that restyle everything else on stage":(i>=helixID ? name+" · Visual only · Load on ":"Load \(name) on ")+(all ? "all tracks":p.tracks[r0].name))+"  ·  Drag to add a track",Carry(kind:i,effect:false))}
-        }
-        if shelf==1 {
-            let y=top+46+Double(count)*row+10
-            if y+34<bottom {
-                text("Each effect gets its own MIDI lane",17,y+6,11,soft,.medium,0,false,side-30)
-                text("under the instrument it changes.",17,y+21,11,soft,.medium,0,false,side-30)
-            }
-        }
     }
 }

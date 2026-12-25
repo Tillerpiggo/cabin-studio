@@ -62,21 +62,22 @@ private final class Lane {
 }
 private struct Mismatch:Error {}
 extension Scene {
-    var gpuBound:Bool {project.tracks.contains{$0.instrument>=6}}
-    // Render straight into the encoder's own memory.
+    // Render straight into the encoder's own memory. Nil means the graphics
+    // processor dropped the picture.
     func frame(_ time:Double,_ size:Int,_ pool:CVPixelBufferPool)->CVPixelBuffer? {
         var buffer:CVPixelBuffer?
-        guard CVPixelBufferPoolCreatePixelBuffer(nil,pool,&buffer)==0,let b=buffer else{return nil}
-        CVPixelBufferLockBaseAddress(b,[])
-        defer{CVPixelBufferUnlockBaseAddress(b,[])}
-        let row=CVPixelBufferGetBytesPerRow(b),data=CVPixelBufferGetBaseAddress(b)!
-        memset(data,0,row*size)
-        guard let ctx=CGContext(data:data,width:size,height:size,bitsPerComponent:8,bytesPerRow:row,space:rgbSpace,bitmapInfo:flags) else{return nil}
-        let result=paint(time,ctx)
-        if result !== ctx {ctx.draw(result.makeImage()!,in:CGRect(x:0,y:0,width:size,height:size))}
-        ctx.flush()
-        return b
+        guard CVPixelBufferPoolCreatePixelBuffer(nil,pool,&buffer)==0,let b=buffer,let gpu=Gpu.shared,let out=gpu.texture(of:b) else{return nil}
+        let take=Take(gpu)
+        picture(take,time,playing(),out)
+        return take.finish() ? b:nil
     }
+}
+// Memory that both the graphics processor and the video encoder can use.
+func framePool(_ size:Int)->CVPixelBufferPool? {
+    var made:CVPixelBufferPool?
+    CVPixelBufferPoolCreate(nil,nil,[kCVPixelBufferPixelFormatTypeKey:kCVPixelFormatType_32BGRA,kCVPixelBufferWidthKey:size,kCVPixelBufferHeightKey:size,
+                                     kCVPixelBufferMetalCompatibilityKey:true,kCVPixelBufferIOSurfacePropertiesKey:[:] as CFDictionary] as CFDictionary,&made)
+    return made
 }
 final class Movie {
     private let lock=NSLock()
@@ -94,10 +95,8 @@ final class Movie {
     private func attempt(_ i:Int,_ make:()->CVPixelBuffer?)->CVPixelBuffer? {
         func over()->Bool {lock.withLock{stop || spoiled || halted}}
         func draw(_ k:Int)->CVPixelBuffer? {
-            _=drawFailed()
             let b=autoreleasepool{make()}
-            if fault?(i,k)==true {drawn(false)}
-            return drawFailed() ? nil:b
+            return fault?(i,k)==true ? nil:b
         }
         if over() {return nil}
         if let b=draw(0) {return b}
@@ -178,7 +177,7 @@ final class Movie {
         var lanes=[Lane]()
         // Never leave while a worker or an encoder still holds a buffer.
         defer{lock.withLock{halted=true};jobs.wait();lanes.forEach{$0.close()}}
-        let rate=scene.gpuBound ? 32_000_000:16_000_000
+        let rate=p.tracks.contains{$0.instrument>=6} ? 32_000_000:16_000_000
         for share in shares {
             guard let lane=Lane(size,fps,rate,share,chunk,{i,sample in
                 gate.withLock{if let sample {packets[i]=sample}else{broken=true}}
@@ -189,22 +188,19 @@ final class Movie {
             }
             lanes.append(lane)
         }
-        var made:CVPixelBufferPool?
-        CVPixelBufferPoolCreate(nil,nil,[kCVPixelBufferPixelFormatTypeKey:kCVPixelFormatType_32BGRA,kCVPixelBufferWidthKey:size,kCVPixelBufferHeightKey:size,
-                                         kCVPixelBufferIOSurfacePropertiesKey:[:] as CFDictionary] as CFDictionary,&made)
-        guard let pool=made else{throw Problem("Video buffer unavailable")}
+        guard let pool=framePool(size) else{throw Problem("Video buffer unavailable")}
         // Frames depend only on their time, so many of them render at once.
         let crew=DispatchQueue(label:"studio.cabin.export",qos:.userInitiated,attributes:.concurrent)
-        let permits=DispatchSemaphore(value:scene.gpuBound ? 6:ProcessInfo.processInfo.activeProcessorCount)
+        let permits=DispatchSemaphore(value:6)
         var next=0
         func schedule(){
             while next<frames && window.wait(timeout:.now()) == .success {
                 let i=order[next],lane=lanes[i/chunk%width]
                 next+=1
                 crew.async(group:jobs){
-                    permits.wait();renderSolo(true)
+                    permits.wait()
                     let result=self.attempt(i){scene.frame(from+Double(i)/Double(fps)*p.tempo/60,size,pool)}
-                    renderSolo(false);permits.signal()
+                    permits.signal()
                     if let result {self.seen?(i,result);lane.add(i,result)}
                     else{gate.withLock{broken=true};window.signal();ready.signal()}
                 }

@@ -3,21 +3,6 @@ import Foundation
 // Music moved in time: the copies that answer, crawl, race or run backwards,
 // the stretch commands, and a section played again somewhere else.
 
-// A curve that is read many times. Track.value walks every point for a beat.
-struct Ramp {
-    let keys:[Int],values:[Double]
-    init(_ points:[Int:Double]) {let k=points.keys.sorted();keys=k;values=k.map{points[$0]!}}
-    func at(_ beat:Double)->Double {
-        guard !keys.isEmpty else{return 1}
-        let x=beat*4
-        var lo=0,hi=keys.count
-        while lo<hi {let m=(lo+hi)/2;if Double(keys[m])<=x {lo=m+1}else{hi=m}}
-        if lo==0 {return values[0]}
-        if lo==keys.count {return values[lo-1]}
-        let a=Double(keys[lo-1]),b=Double(keys[lo])
-        return values[lo-1]+(values[lo]-values[lo-1])*(x-a)/(b-a)
-    }
-}
 extension [Int:Double] {
     // Takes out helper points that the line passes through anyway.
     func without(_ spare:Set<Int>)->[Int:Double] {

@@ -29,9 +29,9 @@ extension Editor {
     func choose(_ next:Pick) {
         if !selection.isEmpty {selection=[]}
         if !regionKeys.isEmpty {regionKeys=[]}
-        noteFocus=false;pick=next;redraw()
+        noteFocus=false;picked=next;redraw()
     }
-    func unpick() {if pick != .none {pick = .none}}
+    func unpick() {if picked != .none {picked = .none}}
     func rowID(_ n:Node)->UUID? {
         switch n {
         case .lane(let r):return p.tracks.indices.contains(r) ? p.tracks[r].midi?.id:nil
@@ -39,7 +39,7 @@ extension Editor {
         }
     }
     func rowNode(_ id:UUID)->Node? {lane(id).map(Node.lane) ?? (p.group(id)==nil ? nil:.stack(id))}
-    var pickedRows:Set<UUID> {if case .rows(let ids)=pick {return ids};return []}
+    var pickedRows:Set<UUID> {if case .rows(let ids)=picked {return ids};return []}
     func isPicked(_ n:Node)->Bool {
         let ids=pickedRows
         return !ids.isEmpty && rowID(n).map(ids.contains)==true
@@ -49,7 +49,7 @@ extension Editor {
     // The tracks and effects among the chosen rows.
     var marked:Set<Int> {
         get {Set(pickedRows.compactMap(lane))}
-        set {pick=newValue.isEmpty ? .none:.rows(Set(newValue.compactMap{p.tracks[$0].midi?.id}))}
+        set {picked=newValue.isEmpty ? .none:.rows(Set(newValue.compactMap{p.tracks[$0].midi?.id}))}
     }
     func isEffect(_ n:Node)->Bool {if case .lane(let r)=n {return p.tracks[r].isFX};return false}
     // The chosen rows from top to bottom, without those that belong to another.
@@ -87,24 +87,24 @@ extension Editor {
 
     // MARK: Delete and duplicate
     func deletePicked() {
-        switch pick {
+        switch picked {
         case .none:
             if selection.isEmpty && regionKeys.isEmpty {message("Click a note, region, track, effect or marker first, then press Delete")}else{deleteNotes()}
         case .rows:deleteRows(chosenRows)
-        case .loop:pick = .none;clearLoopArea()
+        case .loop:picked = .none;clearLoopArea()
         case .marker(let m):
-            pick = .none
+            picked = .none
             edit{q in q.markers?.removeAll{$0==m};if q.markers?.isEmpty==true {q.markers=nil}}
             message("Deleted the marker \(m.name) · ⌘Z to undo")
         case .points(let id,let name,let keys):
-            guard let r=lane(id),!keys.isEmpty else{pick = .none;return}
+            guard let r=lane(id),!keys.isEmpty else{picked = .none;return}
             edit{q in for k in keys {q.tracks[r].setPoint(name,k,nil)}}
-            pick = .none
+            picked = .none
             message("Deleted \(counted(keys.count,"point")) · ⌘Z to undo")
         }
     }
     func duplicatePicked() {
-        switch pick {
+        switch picked {
         case .none:duplicateItems()
         case .rows:duplicateRows(chosenRows)
         case .loop:
@@ -130,6 +130,10 @@ extension Editor {
         }
         let effects=rows.filter(isEffect).count,tracks=p.under(rows).lanes.filter{!p.tracks[$0].isFX}.count
         return [tracks>0 ? counted(tracks,"track"):nil,effects>0 ? counted(effects,"effect"):nil].compactMap{$0}.joined(separator:" and ")
+    }
+    // The same for a row of a menu, which says "Delete" or "Duplicate" first.
+    func menuTitle(_ rows:[Node],_ one:String)->String {
+        rows.count<2 ? one:rowTitle(rows).replacingOccurrences(of:"track",with:"Track").replacingOccurrences(of:"effect",with:"Effect")
     }
     // An edit after which lanes can have other numbers. Open curves stay with
     // their track.
@@ -177,6 +181,12 @@ extension Editor {
     func removeLane(_ r:Int) {if p.tracks.indices.contains(r) {deleteRows([.lane(r)])}}
     // Menus act on every chosen track when the one they were opened on is one of them.
     func rows(at r:Int)->[Node] {isPicked(.lane(r)) && chosenRows.count>1 ? chosenRows:[.lane(r)]}
+    // A menu is about the row it opens on, or about all the chosen ones when
+    // that is one of them. Either way Delete then means the same rows.
+    func aim(_ n:Node) {
+        if isPicked(n) {if case .lane(let r)=n {selectLane(r)};return}
+        shift=false;commandHeld=false;pressRow(n)
+    }
     func addDrums() {
         guard p.drumsMissing else{message("All three drum tracks are here");return}
         let back=(0..<3).filter{p.tracks[$0].gone==true}
@@ -226,7 +236,7 @@ extension Editor {
         drag=nil;noteDrag=nil;cycleFrom=nil;cycleBase=nil;cycleMoved=false
         direct.before=nil;endGesture();sync()
         if selected != b.edit.lane {selectLane(b.edit.lane)}
-        choose(.none);selection=b.edit.notes;regionKeys=b.edit.regions;noteFocus=b.edit.noteFocus;pick=b.edit.pick
+        choose(.none);selection=b.edit.notes;regionKeys=b.edit.regions;noteFocus=b.edit.noteFocus;picked=b.edit.picked
         until=0;redraw()
         return true
     }

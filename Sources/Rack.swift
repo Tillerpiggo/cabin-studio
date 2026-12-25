@@ -135,35 +135,9 @@ extension Editor {
             checkpoint();setAmount(k,beats ? v:v/100);sync()
         }
     }
-    // A menu made of closures. Used by every context menu on the boards.
+    // Plain rows, for the boards' own small menus.
     func popUp(_ entries:[(String,Bool,Action?)],_ event:NSEvent?,_ view:NSView,_ at:P) {
-        let menu=NSMenu();menu.autoenablesItems=false
-        stackActions=[]
-        for (name,on,action) in entries {
-            if name.isEmpty {menu.addItem(.separator());continue}
-            let item=menu.addItem(withTitle:name,action:action==nil ? nil:#selector(stackCommand(_:)),keyEquivalent:"")
-            item.state=on ? .on:.off;item.isEnabled=action != nil
-            if let action {item.target=self;item.tag=stackActions.count;stackActions.append(action)}
-        }
-        if let event {NSMenu.popUpContextMenu(menu,with:event,for:view)}
-        else {menu.popUp(positioning:nil,at:at,in:view)}
-    }
-    func knobMenu(_ k:Knob,_ event:NSEvent,_ view:NSView) {
-        var list:[(String,Bool,Action?)]=[
-            ("Reset to \(Int((standard(k)*100).rounded()))%",false,{self.checkpoint();self.setAmount(k,self.standard(k));self.sync()}),
-            ("Type a Value…",false,{self.typeAmount(k)})]
-        if case .track(let id,let j)=k,let r=lane(id) {
-            list.append(("",false,nil))
-            list.append(("Show \(p.tracks[r].knobTitle(j,r)) Automation",false,{self.showAutomation(r,parameters[j])}))
-            if !p.tracks[r].points(parameters[j]).isEmpty {
-                list.append(("Clear Automation",false,{self.edit{$0.tracks[r].clearPoints(parameters[j])}}))
-            }
-        }
-        list.append(("",false,nil))
-        let links=(p.links ?? []).filter{$0.knob==k}
-        list.append((learning==k ? "Stop MIDI Learn":"MIDI Learn",learning==k,{self.learn(self.learning==k ? nil:k)}))
-        for l in links {list.append(("Forget "+l.title,true,{self.edit{$0.links?.removeAll{$0==l}}}))}
-        popUp(list,event,view,.zero)
+        showMenu(entries.map{name,on,action in name.isEmpty ? .line:MenuItem(name,on:on,enabled:action != nil,action ?? {})},event,view,at)
     }
     func showAutomation(_ r:Int,_ key:String) {
         if !arranging {showTracks()}
@@ -200,9 +174,7 @@ extension Board {
         zone(r,help,resizeAt:nil){_,first in if first {action()}}
     }
     func chip(_ r:R,_ label:String,_ help:String,_ on:Bool=false,_ tint:Int=violet,_ size:Double=11,_ action:@escaping Action) {
-        box(r,on ? tint:button,5,on ? 0.20:1)
-        if hot(r) {box(r,white,5,0.07)}
-        if on {outline(r,tint,5,0.55)}
+        if on {glow(r,5,.on,tint==violet ? nil:tint)}else{box(r,button,5);sheen(r,5)}
         text(label,r.midX,r.midY,size,on ? white:soft,.semibold,0.5,false,r.width-8)
         press(r,help,action)
     }
@@ -270,9 +242,11 @@ extension Board {
     // One device in the rack: power, name, and an arrow that opens its window.
     func slot(_ r:Int,_ rect:R,_ focus:Bool) {
         let e=desk,tr=e.p.tracks[r],on = !tr.mute,tint=tones[tr.color]
-        box(rect,focus ? tint:0x262934,5,focus ? 0.20:1)
-        if hot(rect) {box(rect,white,5,0.06)}
-        outline(rect,focus ? tint:border,5,focus ? 0.75:1)
+        if focus {glow(rect,5,.on,tint);outline(rect,tint,5,0.6)}else{
+            box(rect,0x262934,5)
+            if hot(rect) {box(rect,white,5,0.06)}
+            outline(rect,border,5)
+        }
         let open=e.plugins[tr.midi?.id ?? UUID()]?.isVisible==true
         let small=rect.width<118
         symbol("power",rect.minX+12,rect.midY,small ? 9:10,on ? tint:dim)
@@ -318,12 +292,15 @@ extension Editor:Board {
         message(instruments[p.tracks[host].instrument]+" changes the finished picture · Add effects to the instruments under it");redraw()
         return false
     }
-    func addEffect(_ kind:Int,on r:Int,at place:Int?=nil,open:Bool=true) {
+    func addEffect(_ kind:Int,on r:Int,at place:Int?=nil,open:Bool=true,preset:DeviceState?=nil) {
         let host=p.hostIndex(r) ?? r
         guard p.tracks[host].midi != nil,takesEffects(host) else{return}
         let slot=place ?? (p.tracks[r].isFX ? (p.rack(host).firstIndex(of:r) ?? 0)+1:Int.max)
         var lane=0
-        edit{q in lane=q.insertEffect(kind,on:host,at:slot);q.version=max(q.version,5)}
+        edit{q in
+            lane=q.insertEffect(kind,on:host,at:slot);q.version=max(q.version,5)
+            if let preset {q.tracks[lane].device=preset}
+        }
         if let id=p.tracks[host].midi?.id {folded.remove(id)}
         all=false
         openDock(lane)
@@ -331,51 +308,16 @@ extension Editor:Board {
         if open {openPlugin(lane)}
         message(fxKinds[kind].name+" on "+p.tracks[host].name+" · Play the pads or draw notes in its lane")
     }
-    func effectAdder(_ r:Int,_ view:NSView,_ at:P) {
-        popUp(fxKinds.indices.map{j in (fxKinds[j].name+"   ·   "+fxKinds[j].family,false,{self.addEffect(j,on:r)})},nil,view,at)
-    }
-    func slotMenu(_ r:Int,_ event:NSEvent,_ view:NSView) {
-        let tr=p.tracks[r]
-        var list:[(String,Bool,Action?)]=[("Open \(tr.instrumentName)",false,{self.openPlugin(r)}),
-                                          (tr.mute ? "Turn On":"Bypass",false,{self.edit{$0.tracks[r].mute.toggle()}}),
-                                          ("Edit Notes in Piano Roll",false,{self.openDock(r)}),("",false,nil)]
-        if tr.isFX {
-            for j in fxKinds.indices where j != tr.fx {list.append(("Replace with \(fxKinds[j].name)",false,{self.swapEffect(r,j)}))}
-            list.append(("",false,nil))
-            let rows=rows(at:r)
-            list.append(("Duplicate "+(rows.count>1 ? rowTitle(rows):"Effect"),false,{self.duplicateRows(rows)}))
-            list.append(("Duplicate As…",false,{self.showMenu(self.duplicateMenu(r).children,event,view)}))
-            list.append(("Delete "+(rows.count>1 ? rowTitle(rows):"Effect"),false,{self.deleteRows(rows)}))
-        }else{
-            for j in instruments.indices {list.append((instruments[j],j==tr.instrument,{self.selectLane(r);let was=self.all;self.all=false;self.choose(j);self.all=was}))}
-            list.append(("",false,nil))
-            for j in fxKinds.indices {list.append(("Insert \(fxKinds[j].name)",false,{self.addEffect(j,on:r)}))}
-        }
-        popUp(list,event,view,.zero)
-    }
-    func swapEffect(_ r:Int,_ kind:Int) {
+    func swapEffect(_ r:Int,_ kind:Int,_ preset:DeviceState?=nil) {
         edit{q in
             let old=q.tracks[r]
             guard let host=old.host else{return}
             var t=Track.effect(kind,on:host)
             t.midi=old.midi;t.laneOrder=old.laneOrder;t.mute=old.mute
             if old.name != old.instrumentName {t.name=old.name}
+            if let preset {t.device=preset}
             q.tracks[r]=t
         }
-    }
-    func trackMenu(_ r:Int,_ event:NSEvent?,_ view:NSView,_ at:P) {
-        var list:[(String,Bool,Action?)]=[
-            ("Rename…",false,{self.selectLane(r);self.renameInline(r)}),
-            ("MIDI Input…",false,{self.selectLane(r);self.settings()}),
-            ("Duplicate Track",false,{self.duplicateTrack(r)}),
-            ("Duplicate As…",false,{self.showMenu(self.duplicateMenu(r).children,event,view,at)}),
-            ("Reset Controls",false,{self.edit{$0.tracks[r].resetControls()}})]
-        list.append(("Delete Track",false,{self.removeLane(r)}))
-        list.append(("",false,nil))
-        for (j,name) in ["Blue","Orange","Mint","Pink","Violet","Gold","White"].enumerated() {
-            list.append((name,p.tracks[r].color==j,{self.edit{$0.tracks[r].color=j}}))
-        }
-        popUp(list,event,view,at)
     }
     // Animated levels. Audio meters read the mixer. A track's meter follows its
     // notes, because a visual instrument has no sound of its own to measure.
@@ -403,7 +345,7 @@ extension Editor:Board {
     // the master controls.
     func inspector(){
         let x=width-right,h=bottom-top,r=stripTrack,tr=p.tracks[r],tint=tones[tr.color]
-        menuZones=[];meterSpots=[];slotRects=[]
+        meterSpots=[];slotRects=[]
         box(R(x:x,y:top,width:right,height:h),panelFill);box(R(x:x,y:top,width:1,height:h),border)
         let left=x+13,edge=width-12,columns=edge-52-left
         // Name, mute and solo.
@@ -421,7 +363,7 @@ extension Editor:Board {
             text(j==0 ? "M":"S",b.midX,b.midY,11,on ? ground:soft,.bold,0.5,true)
             tap(b,(j==0 ? "Mute ":"Solo ")+tr.name){self.edit{if j==0 {$0.tracks[r].mute.toggle()}else{$0.tracks[r].solo.toggle()}}}
         }
-        icon("ellipsis",edge-12,top+21,"Rename, color, input, duplicate or delete",soft,button,22){self.trackMenu(r,nil,self,P(x:edge-22,y:self.top+34))}
+        icon("ellipsis",edge-12,top+21,"Instrument, effects, presets, color and more",soft,button,22){self.trackMenu(r,nil,self,P(x:edge-22,y:self.top+34))}
 
         let master=bottom-64,roomy=h>=300
         let device=roomy ? master-70:master-6
@@ -449,8 +391,8 @@ extension Editor:Board {
             }else if tr.instrument==riftID || tr.instrument==masqueID {
                 text(tr.instrument==riftID ? "Bends every other track":"Restyles every other track",b.minX+2,b.midY,11,dim,.medium)
             }else{
-                box(b,ground,5,0.55);if hot(b) {box(b,violet,5,0.13)}
-                outline(b,border,5)
+                box(b,ground,5,0.55)
+                if hot(b) {glow(b,5)}else{outline(b,border,5)}
                 text("＋  Add effect",b.midX,b.midY,11.5,hot(b) ? white:soft,.semibold,0.5)
                 tap(b,"Insert an effect after this instrument"){self.effectAdder(r,self,P(x:b.minX,y:b.maxY+2))}
             }

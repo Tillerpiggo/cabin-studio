@@ -90,9 +90,9 @@ extension Editor {
             let r=markerRect(m)
             guard r.minX>=grid.minX-1,r.minX<grid.maxX-8 else{continue}
             box(R(x:r.minX,y:r.minY,width:1.5,height:max(0,dockY-21-r.minY)),violet,0,0.38)
-            let tag=r.intersection(grid),on=pick == .marker(m)
-            if on {box(tag.insetBy(dx:-2,dy:-2),white,4.5)}
-            box(tag,!on && hot(tag) ? white:violet,3);text(m.name,r.minX+6,r.midY,10,ground,.bold,0,false,tag.width-9)
+            let tag=r.intersection(grid)
+            if picked == .marker(m) {box(tag.insetBy(dx:-2,dy:-2),white,4.5)}
+            glow(tag,3);text(m.name,r.minX+6,r.midY,10,white,.bold,0,false,tag.width-9)
             zone(tag,"Marker · Click to go there · Drag to move, ⌥ drag to copy · Double-click to rename · Delete removes it"){pt,first in
                 if first {self.pressMarker(m,pt)}else{self.dragMarker(pt)}
             }
@@ -117,23 +117,6 @@ extension Editor {
         let list=(p.markers ?? []).map(\.beat).sorted()
         if let b=by>0 ? list.first(where:{$0>pos+0.01}):list.last(where:{$0<pos-0.26}) {seek(b)}
         else {seek(by>0 ? pos:0)}
-    }
-    func rulerMenu(_ event:NSEvent,_ pt:P)->Bool {
-        guard arranging,pt.x>=timelineX,pt.y>=bottom+44,pt.y<laneStart else{return false}
-        let beat=viewStart+(pt.x-timelineX)/beatScale
-        if let m=p.markers?.last(where:{markerRect($0).contains(pt)}) {
-            popUp([("Rename Marker…",false,{self.renameMarker(m)}),("Duplicate Marker",false,{self.repeatMarker(m)}),("Delete Marker",false,{self.choose(.marker(m));self.deletePicked()})],event,self,.zero)
-            return true
-        }
-        var list:[(String,Bool,Action?)]=[("Add Marker Here",false,beat<p.length ? {self.addMarker(beat)}:nil),
-                                          ("Loop Selected Regions",false,regionKeys.isEmpty ? nil:{self.cycleSelection()})]
-        if let a=p.loopArea {
-            list.append((a.on ? "Turn Loop Off":"Turn Loop On",false,{self.toggleLoop()}))
-            list.append(("Copy Its Music After It",false,{self.choose(.loop);self.duplicatePicked()}))
-            list.append(("Remove Loop Area",false,{self.clearLoopArea()}))
-        }
-        popUp(list,event,self,.zero)
-        return true
     }
     func cycleSelection() {
         guard let a=regionKeys.map(\.clip.start).min(),let b=regionKeys.map(\.clip.end).max() else{message("Select a region first");return}

@@ -41,10 +41,10 @@ extension Editor {
 // Half and double speed for the music itself.
 extension Editor {
     // The chosen notes or regions, else the chosen tracks, else the one on show.
-    // What comes first stays where it is.
-    func stretchPicked(_ slower:Bool) {
-        let how=slower ? "half speed":"double speed",bars=p.bars,notes=Set(chosenNotes.map(\.id))
-        var q=p,keys=regionKeys,what=""
+    // The menu of a track names its rows. What comes first stays where it is.
+    func stretchPicked(_ slower:Bool,_ only:[Node]?=nil) {
+        let how=slower ? "half speed":"double speed",bars=p.bars,notes=only==nil ? Set(chosenNotes.map(\.id)):[]
+        var q=p,keys=only==nil ? regionKeys:[],what=""
         if !notes.isEmpty {
             what=counted(notes.count,"note")
             guard q.stretch(notes:notes,on:selected,slower:slower) else{message("No room for \(how) · A song has at most 512 bars");return}
@@ -56,11 +56,11 @@ extension Editor {
             }
             keys=moved
         }else{
-            switch pick {
-            case .loop,.marker,.points:message("Choose notes, regions or a track first");return
+            switch picked {
+            case .loop,.marker,.points:if only==nil {message("Choose notes, regions or a track first");return}
             default:break
             }
-            let rows=chosenRows.isEmpty ? [.lane(selected)]:chosenRows,lanes=Array(p.under(rows).lanes)
+            let rows=only ?? (chosenRows.isEmpty ? [.lane(selected)]:chosenRows),lanes=Array(p.under(rows).lanes)
             what=rowTitle(rows)
             guard p.span(lanes) != nil else{message(what+" has no notes yet");return}
             guard q.stretch(lanes,slower:slower) else{message("No room for \(how) · A song has at most 512 bars");return}
@@ -70,7 +70,8 @@ extension Editor {
         message("\(what) at \(how)\(p.bars>bars ? " · The song is now \(p.bars) bars":"") · ⌘Z to undo")
     }
     // For the menus of notes, regions and tracks.
-    var stretchItems:[MenuItem] {
-        [MenuItem("Half Speed",art:.symbol("tortoise")){self.stretchPicked(true)},MenuItem("Double Speed",art:.symbol("hare")){self.stretchPicked(false)}]
+    func stretchItems(_ rows:[Node]?=nil)->[MenuItem] {
+        [MenuItem("Half Speed",art:.symbol("tortoise")){self.stretchPicked(true,rows)},MenuItem("Double Speed",art:.symbol("hare")){self.stretchPicked(false,rows)}]
     }
+    func speedMenu(_ rows:[Node]?=nil)->MenuItem {MenuItem("Speed",art:.symbol("speedometer"),children:stretchItems(rows))}
 }

@@ -117,6 +117,9 @@ func recordUI(_ e:Editor,_ capture:(String)throws->Void)throws {
         }
     }
     func item(_ name:String)throws->P {
+        // Its group may be closed or out of view.
+        let effect=name.hasPrefix("Insert "),title=effect ? String(name.dropFirst(7)):name
+        e.showInLibrary(effect ? fxKinds.firstIndex{$0.name==title}!:instruments.firstIndex(of:title)!,effect:effect);paint()
         guard let z=e.zones.last(where:{$0.help.contains(name) && $0.help.contains("Drag")}) else{throw Problem("No library item "+name)}
         return P(x:z.rect.midX,y:z.rect.midY)
     }

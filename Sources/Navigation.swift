@@ -193,18 +193,6 @@ extension Editor {
         changeLength(end,piano:endInPiano)
         endInPiano=false
     }
-    func lengthMenu(_ at:P){
-        let menu=NSMenu()
-        for n in [1,4,8,16,32,0] {
-            let item=menu.addItem(withTitle:n==0 ? "Set Length…":"Add \(n) bar"+(n==1 ? "":"s"),action:#selector(lengthChoice(_:)),keyEquivalent:"")
-            item.tag=n;item.target=self
-            if p.bars+n>512 {item.action=nil}
-        }
-        menu.popUp(positioning:nil,at:at,in:self)
-    }
-    @objc func lengthChoice(_ sender:NSMenuItem){
-        if sender.tag>0 {changeLength(p.bars+sender.tag)}else{setLength()}
-    }
     func setLength(){
         guard !p.score else{message("Confluence Rush uses the original score length");return}
         let a=NSAlert();a.messageText="Project length in bars"

@@ -147,7 +147,9 @@ struct Project: Codable, Equatable {
 
 // A prepared score keeps the original per-event calibration until a hit is edited.
 struct Scene {
-    var project:Project
+    var project:Project {didSet {cast=Cast(project)}}
+    // What frames have worked out about this project so far.
+    var cast:Cast
     var helixClock:Double?
     // Beats of written notes being previewed, by live event id.
     var placed=[UUID:Double]()
@@ -155,8 +157,9 @@ struct Scene {
     var touches=[Touch](),coast=0.0
     var events=[[E]](), notes=[Note]()
     var spectrum=[Float](), audition=false
-    // Hosts with inserts are drawn on their own, then laid over the rest.
-    var layers=[FXLayer](),rest=[Scene](),bare=false
+    // `bare` pictures stand on black. `nightly` is false when Rush leaves its
+    // night sky out.
+    var bare=false,nightly=true
     init(_ input:Project,_ clip:Clip?=nil) {
         var p=input
         for r in p.tracks.indices {
@@ -165,7 +168,7 @@ struct Scene {
                 p.tracks[r].midi?.regions=nil
             }
         }
-        project=p
+        project=p;cast=Cast(p)
         if let clip,p.tracks.contains(where:{$0.instrument==8 && $0.bassSource==2}) {
             spectrum=clip.analysis.spectrum(clip)
         }
@@ -199,15 +202,17 @@ struct Scene {
             events.append(row)
         }
         notes.sort{$0.t<$1.t}
-        separateLayers()
     }
     func nearby(_ r:Int,_ time:Double)->[E] {
-        let t=Float(time), n=Float(project.length)
+        let t=Float(time), n=Float(project.length), row=events[r]
+        if row.isEmpty {return []}
+        let bars=cast.once("events \(r)"){Bars(row.map{(Double($0.t),Double($0.t+$0.d))})}
         var out=[E]()
         for loop in (project.looping ? -1...2 : 0...0) {
-            let delta=Float(loop)*n
-            for var e in events[r] where e.t+delta<=t+6 && e.t+e.d+delta>=t-2 {
-                e.t+=delta; out.append(e)
+            let delta=Float(loop)*n,x=Double(t-delta)
+            for i in bars.near(x-2.01,x+6.01) {
+                var e=row[i]
+                if e.t+delta<=t+6 && e.t+e.d+delta>=t-2 {e.t+=delta; out.append(e)}
             }
         }
         return out

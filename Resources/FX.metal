@@ -64,16 +64,6 @@ static float4 shards(float2 p) {
     return float4(best,hash(cell+3.1),sqrt(e)-sqrt(d));
 }
 
-kernel void lift(texture2d<float,access::write> out [[texture(0)]],texture2d<float,access::read> in [[texture(1)]],
-                 constant float4 &u [[buffer(0)]],uint2 tid [[thread_position_in_grid]]) {
-    float3 c=in.read(tid).rgb;
-    if(u.y>0.5) {
-        // Rush paints its own night sky. Only its light belongs to the layer.
-        float2 p=(float2(tid)+0.5)/u.x*2-1;
-        c=max(0.0,c-(float3(4,7,13)+float3(12,21,32)*exp(-4.022*dot(p,p)))/255);
-    }
-    out.write(float4(c,u.z),tid);
-}
 // Half or a quarter of the size, without losing thin lines.
 kernel void shrinkLayer(texture2d<float,access::write> out [[texture(0)]],texture2d<float> in [[texture(1)]],
                         uint2 tid [[thread_position_in_grid]]) {

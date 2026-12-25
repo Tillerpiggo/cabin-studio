@@ -66,11 +66,11 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
 
     // MARK: tracks
     click(head(.lane(4)))
-    try check(e.pick == .rows([song.tracks[4].midi!.id]) && e.selected==4,"a click picks the track")
+    try check(e.picked == .rows([song.tracks[4].midi!.id]) && e.selected==4,"a click picks the track")
     try same("  and changes nothing")
     erase();try check(e.notice.contains("Deleted Sparks and its effect") && e.notice.contains("⌘Z"),"the message names the track and the way back: "+e.notice)
     try once("Delete removes the track and its effects"){e.p.tracks.count==song.tracks.count-2 && !e.p.tracks.contains{$0.name=="Sparks"} && !e.p.tracks.contains{$0.fx==reverbFX}}
-    try check(e.pick == .rows([song.tracks[4].midi!.id]) && e.selected==4,"the track is picked again after the undo")
+    try check(e.picked == .rows([song.tracks[4].midi!.id]) && e.selected==4,"the track is picked again after the undo")
     key(117,"\u{F728}");try once("forward delete does the same"){e.p.tracks.count==song.tracks.count-2}
     click(head(.lane(4)));erase();erase();try once("a second Delete does not take the next track"){e.p.tracks.count==song.tracks.count-2}
     drag(head(.lane(4)),head(.lane(4)).applying(.init(translationX:2,y:2)));try same("two points are not a drag")
@@ -107,8 +107,8 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     }
     swallow{e.edit{$0.looping.toggle()}};escape()
     try once("Escape does not take back what a menu did"){e.p.looping != start.looping}
-    grab(head(.lane(4)),head(.lane(solids),0.9));undo();try check(e.haul == nil || e.p==start,"an undo in the middle of a drag is safe");send(.leftMouseUp,e.pointer);try? e.p.validate()
-    fresh(song);e.expandTracks();paint()
+    e.edit{$0.tracks[4].name="Haze"};paint();grab(head(.lane(4)),head(.lane(solids),0.9));undo()
+    try check(e.haul==nil && e.p==start,"an undo in the middle of a drag ends the drag");send(.leftMouseUp,e.pointer);try same("  and letting go does nothing more")
     click(head(.lane(4)));grab(head(.lane(solids)),head(.lane(0),0.1));e.change{$0.remove([.lane(3)])}
     try check(e.haul==nil && e.display.ghost.isHidden,"a drag ends when what is in hand goes away");send(.leftMouseUp,e.pointer);try e.p.validate()
     fresh(song);e.expandTracks();paint()
@@ -136,7 +136,8 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
         return i
     }
     let menu=e.duplicateMenu(3)
-    try check(menu.title=="Duplicate Track" && menu.shortcut=="⌘D" && menu.action != nil && menu.children.first?.title=="Copy","the duplicate menu starts with the plain copy")
+    try check(menu.title=="Duplicate Track" && menu.action != nil && menu.children.first?.title=="Copy","the duplicate menu starts with the plain copy")
+    try check(menu.shortcut==nil && e.duplicateMenu(solids).shortcut=="⌘D","and names the key only where the key would copy that track")
     try check(menu.children.filter{!$0.title.isEmpty}.map(\.title)==["Copy","Empty Copy","Copy Without Effects","In Time","In Pitch","In Space","In Motion","As an Echo"],"and has every other way")
     var tried=0
     for (name,item) in ways(3)+ways(solids)+ways(echo) where item.enabled {
@@ -179,7 +180,7 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     undo();undo();try same("two undos are back at the start")
 
     // MARK: stacks
-    click(head(.stack(light)));try check(e.pick == .rows([light]),"a click picks the stack")
+    click(head(.stack(light)));try check(e.picked == .rows([light]),"a click picks the stack")
     try capture("DirectStack")
     erase();try check(e.notice.contains("Light and its 2 tracks"),"the message counts what went with it: "+e.notice)
     try once("Delete removes a stack with its tracks"){e.p.group(light)==nil && !e.p.tracks.contains{$0.name=="Aurora"}}
@@ -190,7 +191,7 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     grab(head(.stack(light)),head(.lane(4),0.5));try check(e.landing==nil,"a stack never goes into itself");send(.leftMouseUp,e.pointer);try same("  and stays put")
 
     // MARK: effects in the track list
-    click(head(.lane(echo)));try check(e.pick == .rows([song.tracks[echo].midi!.id]) && e.selected==echo,"a click picks the effect")
+    click(head(.lane(echo)));try check(e.picked == .rows([song.tracks[echo].midi!.id]) && e.selected==echo,"a click picks the effect")
     erase();try check(e.notice.contains("Echo from Aurora") && e.selected==3,"its instrument is on show afterwards: "+e.notice)
     try once("Delete removes the effect"){e.p.rack(3).map{e.p.tracks[$0].fx}==[muteFX]}
     drag(head(.lane(echo)),head(.lane(mute),0.9));try once("a drag moves it along the rack"){e.p.rack(3)==[mute,echo]}
@@ -202,7 +203,7 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     // MARK: effects in the channel strip
     e.expandTracks();e.closeDock();e.selectLane(3);paint()
     func slot(_ r:Int,_ u:Double=0.5,_ board:Board?=nil)->P {let q=(board ?? e).slotRects.last{$0.lane==r}!.rect;return P(x:q.midX,y:q.minY+q.height*u)}
-    click(slot(echo));try check(e.pick == .rows([song.tracks[echo].midi!.id]) && e.plugins[song.tracks[echo].midi!.id] != nil,"a click on a slot picks the effect and opens it")
+    click(slot(echo));try check(e.picked == .rows([song.tracks[echo].midi!.id]) && e.plugins[song.tracks[echo].midi!.id] != nil,"a click on a slot picks the effect and opens it")
     erase();try check(e.plugins[song.tracks[echo].midi!.id]==nil,"Delete closes its window");try once("  and removes it"){e.p.rack(3)==[mute-1]}
     e.selectLane(3);paint();grab(slot(echo),slot(mute,0.9));try check({if case .slot=e.landing {return true};return false}(),"a line shows between the slots");try capture("DirectSlot")
     send(.leftMouseUp,e.pointer);try once("a drag reorders the slots"){e.p.rack(3)==[mute,echo]}
@@ -220,7 +221,7 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     // MARK: markers
     func flag(_ beat:Double)->P {P(x:e.timelineX+(beat-e.viewStart)*e.beatScale+8,y:e.bottom+69)}
     let verse=Marker(beat:16,name:"Verse"),by=e.beatScale
-    click(flag(16));try check(e.pick == .marker(verse) && e.pos==16,"a click goes to the marker and picks it");try same("  and changes nothing")
+    click(flag(16));try check(e.picked == .marker(verse) && e.pos==16,"a click goes to the marker and picks it");try same("  and changes nothing")
     try capture("DirectMarker")
     erase();try check(e.notice.contains("Verse"),e.notice);try once("Delete removes it"){e.p.markers?.map(\.name)==["Intro","Chorus"]}
     drag(flag(16),flag(16).applying(.init(translationX:by*8,y:0)));try once("a drag moves it"){e.p.markers==[Marker(beat:0,name:"Intro"),Marker(beat:24,name:"Verse"),Marker(beat:32,name:"Chorus")]}
@@ -238,26 +239,26 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     }
     let part=song.tracks[3].midi!.id
     func curve()->[Int:Double] {e.p.tracks[3].points("Weight")}
-    click(point(24,0.5));try check(e.pick == .points(part,"Weight",[24]),"a click picks a point");try same("  and draws nothing")
+    click(point(24,0.5));try check(e.picked == .points(part,"Weight",[24]),"a click picks a point");try same("  and draws nothing")
     erase();try once("Delete removes it"){curve()==[8:1.5,40:1]}
     drag(point(24,0.5),point(28,0.5));try once("a drag moves it"){curve().keys.sorted()==[8,28,40] && abs(curve()[28]!-0.5)<0.02}
     drag(point(24,0.5),point(28,0.5),.option);try once("Option-drag copies it"){curve().keys.sorted()==[8,24,28,40]}
     grab(point(24,0.5),point(28,1));try capture("DirectPoint");escape();try same("Escape puts it back");send(.leftMouseUp,e.pointer);try same("  for good")
-    click(point(8,1.5));click(point(24,0.5),.command);try check(e.pick == .points(part,"Weight",[8,24]),"⌘-click picks several")
+    click(point(8,1.5));click(point(24,0.5),.command);try check(e.picked == .points(part,"Weight",[8,24]),"⌘-click picks several")
     drag(point(8,1.5),point(12,1.5));try once("  which move together"){curve().keys.sorted()==[12,28,40]}
     click(point(8,1.5));click(point(24,0.5),.command);double();try once("  and ⌘D repeats them"){curve().keys.sorted()==[8,24,40,56] && curve()[56]==0.5}
-    drag(point(0,1),point(30,1),.command);try check(e.pick == .points(part,"Weight",[8,24]),"⌘-drag picks the points it passes")
+    drag(point(0,1),point(30,1),.command);try check(e.picked == .points(part,"Weight",[8,24]),"⌘-drag picks the points it passes")
     click(point(60,1.2));try once("a click on empty space draws a point"){curve().count==4 && abs(curve()[60]!-1.2)<0.03}
     click(point(60,1.2));erase();try check(curve()==song.tracks[3].curves!["Weight"]!,"  which Delete takes away again");undo();undo();try same("  in two steps")
     drag(point(20,0.5),point(30,0.5),.shift);try once("Shift-drag still erases"){curve().keys.sorted()==[8,40]}
     let row=e.strips.firstIndex{$0.track==3 && $0.parameter=="Weight"}!
-    click(P(x:e.nestX(e.nesting)+60,y:e.rowTop(row)+e.arrangementRow*0.4));try check(e.pick == .points(part,"Weight",[8,24,40]),"a click on the name of a curve picks all of it")
+    click(P(x:e.nestX(e.nesting)+60,y:e.rowTop(row)+e.arrangementRow*0.4));try check(e.picked == .points(part,"Weight",[8,24,40]),"a click on the name of a curve picks all of it")
     e.openControls=[];e.rebuildStrips();e.expandTracks();paint()
 
     // MARK: the loop area
     var looped=song;looped.loopArea=LoopArea(start:8,end:16);fresh(looped)
     func strip(_ beat:Double)->P {P(x:e.timelineX+(beat-e.viewStart)*e.beatScale,y:e.bottom+50)}
-    click(strip(12));try check(e.pick == .loop && e.p.loopArea?.on==false,"a click picks the loop area and switches it, as before");undo();try same("  one step")
+    click(strip(12));try check(e.picked == .loop && e.p.loopArea?.on==false,"a click picks the loop area and switches it, as before");undo();try same("  one step")
     try capture("DirectLoop")
     click(strip(12));undo();e.choose(.loop);erase();try once("Delete removes the area"){e.p.loopArea==nil}
     drag(strip(12),strip(20));try once("a drag moves it"){e.p.loopArea==LoopArea(start:16,end:24) && e.p.tracks==start.tracks}
@@ -273,7 +274,7 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     e.expandTracks();paint()
     func block(_ beat:Double)->P {P(x:e.timelineX+(beat-e.viewStart)*e.beatScale,y:head(.lane(solids),0.7).y)}
     func blocks()->[Double] {e.p.tracks[solids].midi!.regions!.map(\.start)}
-    click(block(2));try check(e.regionKeys.count==1 && e.pick==Pick.none,"a click picks the region and lets go of the rest")
+    click(block(2));try check(e.regionKeys.count==1 && e.picked==Pick.none,"a click picks the region and lets go of the rest")
     erase();try once("Delete removes it"){blocks()==[16]}
     drag(block(2),block(10));try once("a drag moves it"){blocks()==[8,16]}
     drag(block(2),block(34),.option);try once("Option-drag copies it"){blocks()==[0,16,32] && e.p.tracks[solids].midi!.notes.count==8}
@@ -286,7 +287,7 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     func dot(_ n:Pitch,_ beats:Double=0)->P {P(x:e.timelineX+(n.start+beats+0.4-e.rollStart)*e.rollScale,y:e.keyArea.maxY-(Double(n.pitch)+0.5-e.keyOffset)*e.pitchStep)}
     let list=e.p.tracks[solids].midi!.notes,one=list[1]
     func starts()->[Double] {e.p.tracks[solids].midi!.notes.map(\.start).sorted()}
-    click(dot(one));try check(e.selection==[one.id] && e.pick==Pick.none,"a click picks the note");try same("  and changes nothing")
+    click(dot(one));try check(e.selection==[one.id] && e.picked==Pick.none,"a click picks the note");try same("  and changes nothing")
     erase();try once("Delete removes it"){starts().count==5}
     drag(dot(one),dot(one,2));try once("a drag moves it"){starts().count==6 && starts().contains(one.start+2) && !starts().contains(one.start)}
     drag(dot(one),dot(one,2),.option);try once("Option-drag copies it"){starts().count==7 && starts().contains(one.start+2) && starts().contains(one.start)}
@@ -300,7 +301,7 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     func cell(_ k:Int)->P {let z=e.zones.first{$0.help.contains("paint steps")}!.rect;return P(x:z.minX+z.width*(Double(k)+0.5)/16,y:z.midY)}
     func hits()->[Int] {Set(e.p.tracks[0].midi!.notes.filter{$0.start<4}.map{Int($0.start*4)}).sorted()}
     let kick=hits(),first=kick[1],free=(0..<16).last{!kick.contains($0)}!
-    click(cell(first));try check(!e.selection.isEmpty && e.pick==Pick.none,"a click picks the hit");try same("  and leaves it there")
+    click(cell(first));try check(!e.selection.isEmpty && e.picked==Pick.none,"a click picks the hit");try same("  and leaves it there")
     try capture("DirectHit")
     erase();try once("Delete removes it"){hits()==kick.filter{$0 != first}}
     drag(cell(first),cell(free));try once("a drag moves it"){hits()==(kick.filter{$0 != first}+[free]).sorted()}
@@ -381,10 +382,71 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     try check(abs(taken.start-down)<0.03 && abs(taken.duration-(up-down))<0.03 && abs(taken.duration-lasted)<0.08,String(format:"a pad pressed on beat %.2f for %.2f seconds is recorded on beat %.2f, %.2f beats long",down,lasted,taken.start,taken.duration))
     undo();fresh(song);try check(e.speed==1,"another project opens at normal speed")
 
+    // MARK: menus
+    // A right-click picks what is under it, so the menu and the keys always
+    // mean the same thing.
+    fresh(looped);e.expandTracks();paint()
+    func right(_ pt:P,_ view:NSView?=nil) {
+        let v:NSView=view ?? e
+        v.rightMouseDown(with:NSEvent.mouseEvent(with:.rightMouseDown,location:v.convert(pt,to:nil),modifierFlags:[],timestamp:e.now,windowNumber:v.window!.windowNumber,context:nil,eventNumber:0,clickCount:1,pressure:1)!);paint()
+    }
+    func menuRow(_ path:String...)->MenuItem? {e.activeMenu?.find(path)}
+    func take(_ path:String...)throws {
+        guard let i=e.activeMenu?.find(path),i.usable,let action=i.action else{throw Problem("Direct: no row \(path.joined(separator:" > ")) in \(e.activeMenu?.items.map(\.title) ?? [])")}
+        e.activeMenu?.close();action();paint()
+    }
+    func room() {StudioMenu.room=e.window!.convertToScreen(e.convert(e.bounds,to:nil))}
+    func snap(_ name:String,_ path:String...)throws {
+        guard let m=e.activeMenu,m.open(path) else{throw Problem("Direct: no menu for "+name)}
+        try capture(name)
+        let image=NSBitmapImageRep(data:try Data(contentsOf:URL(fileURLWithPath:"build/\(name).png")))!.cgImage!
+        try menuPicture(name,image,e.window!.convertToScreen(e.convert(e.bounds,to:nil)),m)
+    }
+    room()
+    right(head(.lane(4)));try check(e.chosenRows==[.lane(4)] && menuRow("Duplicate Track")?.shortcut=="⌘D" && menuRow("Delete Track")?.shortcut=="⌫","a right-click picks the track and its menu shows the keys")
+    try snap("DirectMenuTime","Duplicate Track","In Time");try take("Duplicate Track","In Time","A Bar Later");try once("the menu makes a canon"){e.p.tracks.count==last+2}
+    right(head(.lane(4)));try take("Duplicate Track");try once("a click on the row itself makes a plain copy"){e.p.tracks.count==last+2}
+    right(head(.lane(1)));try take("Delete Track");try once("the menu deletes a drum track"){e.p.tracks[1].gone==true}
+    click(head(.lane(3)));click(head(.lane(4)),.shift);right(head(.lane(4)))
+    try check(e.chosenRows==[.lane(3),.lane(4)] && menuRow("Delete 2 Tracks") != nil && menuRow("Duplicate 2 Tracks") != nil,"on one of several tracks the menu is about all of them");try snap("DirectMenuSeveral","Duplicate 2 Tracks","In Space")
+    try take("Color","Gold");try once("they change color together"){e.p.tracks[3].color==5 && e.p.tracks[4].color==5 && e.p.tracks[solids].color==song.tracks[solids].color}
+    right(head(.lane(4)));try take("Delete 2 Tracks");try once("and go together"){e.p.group(light)==nil}
+    right(head(.lane(solids)));try check(e.chosenRows==[.lane(solids)] && menuRow("Delete Track") != nil,"on another track it is about that one");e.activeMenu?.close()
+    right(head(.stack(light)));try check(e.picked == .rows([light]) && menuRow("Delete Stack")?.detail=="With its tracks","a stack has the same rows");try snap("DirectMenuStack","Duplicate Stack")
+    try take("Duplicate Stack");try once("it is copied with all it holds"){e.p.groups.count==3}
+    right(head(.stack(light)));try take("Delete Stack");try once("or deleted"){e.p.group(light)==nil}
+    right(head(.lane(echo)));try check(menuRow("Delete Effect")?.shortcut=="⌫" && e.selected==echo,"so does an effect");try take("Delete Effect");try once("which leaves its track"){e.p.rack(3).count==1}
+    right(flag(16));try check(e.picked == .marker(verse) && menuRow("Delete Marker")?.shortcut=="⌫","and a marker");try take("Duplicate Marker");try once("which gets a copy"){e.p.markers?.count==4}
+    right(flag(16));try take("Delete Marker");try once("or goes"){e.p.markers?.count==2}
+    right(strip(12));try take("Copy Its Music After It");try once("the loop area copies its music from the ruler"){e.p.loopArea==LoopArea(start:16,end:24)}
+    // The nested menu of a track means the track, whatever else is chosen.
+    fresh(clip);e.expandTracks();paint()
+    right(block(2));try check(e.regionKeys.count==1 && menuRow("Track","Delete Track") != nil && menuRow("Track","Delete Track")?.shortcut==nil,"in the menu of a region Delete is the key of the region");try snap("DirectMenuRegion","Speed")
+    try take("Speed","Half Speed");try once("a region at half speed"){blocks()==[0,16] && e.p.tracks[solids].midi!.regions![0].length==16}
+    right(block(2));try take("Track","More","Half Speed");try once("the whole track at half speed"){blocks()==[0,32]}
+    // Points, notes and the space below the tracks.
+    fresh(song);e.expandTracks();e.openControls=[3];e.rebuildStrips();paint()
+    click(point(24,0.5));right(point(24,0.5));try take("Delete 1 Point");try once("a chosen point goes from the menu"){curve()==[8:1.5,40:1]}
+    e.openControls=[];e.rebuildStrips();e.openDock(solids);e.fitPart();paint()
+    let first2=e.p.tracks[solids].midi!.notes[2];click(dot(first2));right(dot(first2));try take("Speed","Double Speed");try once("a note at double speed"){e.p.tracks[solids].midi!.notes.first{$0.id==first2.id}!.duration==1}
+    // Rows fill the list until they are made lower by hand.
+    e.closeDock();e.expandTracks();e.edit{$0.remove([.stack(rhythm)])};e.manualRow=23;e.positionTracks(0);paint()
+    let under=P(x:e.timelineX+200,y:e.rowTop(e.strips.count)+e.arrangementRow*0.6)
+    right(under);try check(menuRow("Drum Tracks")?.detail==drumNames.prefix(3).joined(separator:", "),"below the tracks there is a menu to add some");try snap("DirectMenuBlank")
+    try take("Drum Tracks");try check(!e.p.drumsMissing,"  the drums among them");undo();undo();try same("  in one step");e.manualRow=nil
+    // The channel strip and the mixer.
+    e.closeDock();e.selectLane(3);paint();right(slot(echo));try check(e.chosenRows==[.lane(echo)] && menuRow("Delete Effect")?.shortcut=="⌫","a slot is picked by a right-click too")
+    try check(menuRow("Duplicate Effect","In Time")?.enabled==false,"an effect without notes has nothing to play later")
+    try take("Duplicate Effect","Copy");try once("its menu copies it"){e.p.rack(3)==[echo,song.tracks.count,mute]}
+    e.toggleMixer();let desk=e.mixerPanel!.board;desk.setFrameSize(NSSize(width:1180,height:430))
+    let rep=desk.bitmapImageRepForCachingDisplay(in:desk.bounds)!;desk.cacheDisplay(in:desk.bounds,to:rep)
+    right(slot(reverb,0.5,desk),desk);try check(e.chosenRows==[.lane(reverb)] && menuRow("Delete Effect") != nil,"and in the mixer");e.activeMenu?.close();e.toggleMixer()
+
     // MARK: small windows
     fresh(looped);e.window?.setContentSize(NSSize(width:1024,height:704));e.expandTracks();e.openControls=[3];e.rebuildStrips();e.setSpeed(0.5);paint()
     click(head(.lane(3)));click(head(.lane(4)),.shift);grab(head(.lane(3)),head(.lane(solids),0.9),.option);try capture("DirectSmall");escape();send(.leftMouseUp,e.pointer)
     click(point(24,0.5));try capture("DirectSmallPoint");e.setSpeed(1)
+    e.openControls=[];e.rebuildStrips();e.expandTracks();paint();room();right(head(.lane(3)));try snap("DirectSmallMenu","Duplicate Track","In Time");e.activeMenu?.close()
     e.saved=e.p
     print("Direct manipulation passed")
 }

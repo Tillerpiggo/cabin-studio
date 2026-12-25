@@ -13,6 +13,7 @@ extension Editor {
     }
     override func scrollWheel(with event:NSEvent){
         let point=convert(event.locationInWindow,from:nil)
+        if scrollLibrary(event,point) {return}
         guard point.y>bottom,!perform else{return}
         if arranging {
             guard drag==nil else{return}

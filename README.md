@@ -164,13 +164,16 @@ writes contact sheets of every preset to build/.
 
 Direct.swift holds the one rule for everything on screen: a click picks a thing,
 Delete removes it, a drag moves it, Option copies it and ⌘D repeats it. Notes
-and regions have selections of their own. `Editor.pick` holds the rest, and
-picking one lets go of the others, so Delete always has one meaning. A gesture
-remembers the project and its undo steps from the mouse-down. Escape restores
-them, and each mouse move starts from them again, so Option can change its mind
-in the middle of a drag. Haul.swift moves tracks, stacks and effects. The line
-on screen and the drop come from the same `landing`. Handles.swift moves
-markers, the loop area, automation points and drum hits.
+and regions have selections of their own. `Editor.picked` holds the rest, and
+picking one lets go of the others, so Delete always has one meaning. `aim` picks
+what a menu opens on, and rows show ⌫ and ⌘D only where the keys would do the
+same.
+
+A gesture remembers the project and its undo steps from the mouse-down. Escape
+restores them, and each mouse move starts from them again, so Option can change
+its mind in the middle of a drag. Haul.swift moves tracks, stacks and effects.
+The line on screen and the drop come from the same `landing`. Handles.swift
+moves markers, the loop area, automation points and drum hits.
 
 Copies.swift copies and removes tracks, effects and stacks as plain data and
 gives every part and note a new id. `duplicateMenu(_:)` is the menu with the
@@ -209,6 +212,30 @@ If a test build crashes, macOS asks about reopening windows at the next launch
 and the tests wait behind that question. Add -ApplePersistenceIgnoreState YES to
 skip it. Run --screens on its own, because its virtual MIDI kit reaches every
 open copy of the app.
+
+## Menus, the library and buttons
+
+Menu.swift draws every menu except the macOS menu bar. A menu is a list of
+MenuItem, nested through `children`, and `showMenu(items,event,view,at)` opens it
+from the editor, a device window or the mixer. Each level is a borderless panel
+that never takes the keyboard. Nothing blocks while a menu is open, so the song
+plays on: one event monitor hands the menu every key and click until it closes.
+Menus.swift has what the menus say. They are built when they open.
+
+Catalog.swift sorts instruments and effects into groups, with one line about
+each. The + Track and Add effect menus and the library (Shelf.swift) all read it.
+Something new is listed under More until it has a place and a line there.
+
+Galaxy.swift is behind every lit button. It computes one patch of night sky
+when the app opens, and each button shows the part of it at its own position.
+Finished patches are kept, so drawing a button is one image copy. Use `glow` or
+the `on` state of pill, chip and icon, and leave flat colors to things that mean
+something, such as tracks and recording.
+
+Run --screens --menu-ui for the tests. It opens the menus and the library with
+real events, measures the contrast of text on every kind of button, and writes
+build/Menu*.png and build/Shelf*.png in a large and a small window. A test can
+choose a row by name: `e.pick("Duplicate","Echo")`.
 
 ## Speed
 

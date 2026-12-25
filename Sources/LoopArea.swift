@@ -114,7 +114,7 @@ extension Editor {
         for edge in [x,x+a.length*scale] where edge>=grid.minX && edge<=grid.maxX {
             box(R(x:edge-0.75,y:y,width:1.5,height:base-y),tint,0,a.on ? 0.75:0.35)
         }
-        if !piano && pick == .loop {outline(R(x:rect.minX,y:y,width:rect.width,height:ruler),white,3,0.9,1.5)}
+        if !piano && picked == .loop {outline(R(x:rect.minX,y:y,width:rect.width,height:ruler),white,3,0.9,1.5)}
         // While the music is being copied, the place it comes from stays marked.
         if !piano,copying,let from=cycleBase {
             let old=R(x:timelineX+(from.start-start)*scale,y:y,width:from.length*scale,height:ruler).intersection(grid)

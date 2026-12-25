@@ -43,8 +43,10 @@ func strikeID(_ serial:Int)->UUID {
     return UUID(uuid:b)
 }
 
+// The dials of a lane at one moment.
+private struct Knobs {var volume:Double,width:Double,drive:Double,gap:Double}
 private struct Strike {
-    var kind:Int,age:Double,v:Double,seed:Int,phase:Double,life:Double,lane:Track,gain:Double,live=false
+    var kind:Int,age:Double,v:Double,seed:Int,phase:Double,life:Double,lane:Knobs,gain:Double,live=false
     var present:Double {
         let x=clamp((life-age)/min(1.5,life*0.4),0,1)
         return x*x*(3-2*x)
@@ -91,38 +93,51 @@ private func out(_ x:Double)->Double {1-exp(-max(0,x))}
 private func click(_ age:Double)->Double {age<=0 ? 0:1-exp(-11*age)*cos(15*age)}
 
 extension Scene {
+    // When each kind of figure is struck in the whole song.
+    private func strikeTimes(_ lanes:[Player])->[[Double]] {
+        cast.once("rosette "+lanes.map{"\($0.row)"}.joined(separator:" ")) {
+            var starts=[[Double]](repeating:[],count:12)
+            for player in lanes {
+                for n in player.notes.all where n.start<project.length {
+                    let j=player.track.effect(n.pitch)
+                    if j<12 {starts[j].append(n.start)}
+                }
+            }
+            return starts.map{$0.sorted()}
+        }
+    }
     func rosettePage(_ t:Double,_ midi:[UUID:[Pitch]],_ pads:[Int:[Pitch]])->RosettePage? {
-        var strikes=[Strike](),starts=[[Double]](repeating:[],count:12)
+        var strikes=[Strike](),lanes=[Player]()
         var first:Track?
         let lives=[12.0,7,3,2.6,4,2.6,6,6,6,16,6,5]
-        var raw=[(Int,Double,Double,Pitch,Track,Double)](),live=[(Int,Double,Pitch,Track,Double)]()
-        for (r,source) in project.tracks.enumerated() where source.instrument==rosetteID && project.enabled(r) && source.volume>0 {
-            let lane=source.animated(t)
+        var raw=[(Int,Double,Double,Pitch,Knobs,Double)](),live=[(Int,Double,Pitch,Knobs,Double)]()
+        for player in cast.playing(rosetteID) where player.track.volume>0 {
+            let lane=player.at(t)
             first=first ?? lane
-            let strength=lane.height*lane.value(t)
+            let strength=lane.height*player.value(t)
             guard strength>0.001 else{continue}
+            lanes.append(player)
+            let knobs=Knobs(volume:lane.volume,width:lane.width,drive:lane.drive,gap:lane.gap)
             let playing=lane.midi.flatMap{midi[$0.id]} ?? []
-            let notes=lane.midi?.notes ?? (r<3 ? lane.drumNotes(r):[])
-            for n in notes where n.start<project.length {
+            for n in player.notes.near(t,back:16,lap:lap) where n.start<project.length {
                 let j=lane.effect(n.pitch)
                 guard j<12 else{continue}
-                starts[j].append(n.start)
                 if playing.contains(where:{$0.id==n.id}) {continue}
                 var age=t-n.start
                 if age<0 && project.looping {age+=project.length}
                 while age>=0 && age<16 {
-                    raw.append((j,age,n.velocity,n,lane,strength))
+                    raw.append((j,age,n.velocity,n,knobs,strength))
                     if !project.looping {break}
                     age+=project.length
                 }
             }
-            for n in playing+(pads[r] ?? []) {
+            for n in playing+(pads[player.row] ?? []) {
                 let j=lane.effect(n.pitch)
-                if j<12 {live.append((j,max(0,t-n.start),n,lane,strength))}
+                if j<12 {live.append((j,max(0,t-n.start),n,knobs,strength))}
             }
         }
         guard let first else{return nil}
-        for j in 0..<12 {starts[j].sort()}
+        let starts=strikeTimes(lanes)
         // Order within the song chooses the gear, so neighbors always differ.
         func rank(_ j:Int,_ start:Double)->Int {
             var lo=0,hi=starts[j].count
@@ -300,16 +315,10 @@ final class Rosette {
     static let engine:Rosette? = {
         do{return try Rosette()}catch{print("Rosette shader error",error);return nil}
     }()
-    let device:MTLDevice,queue:MTLCommandQueue
     let trace:MTLRenderPipelineState,fling:MTLRenderPipelineState,press:MTLComputePipelineState
-    let shrink:MPSImageBilinearScale,blur:MPSImageGaussianBlur
-    private let lock=NSLock()
-    private var store=[Int:[[MTLTexture]]]()
     init() throws {
-        guard let gpu=MTLCreateSystemDefaultDevice(),let q=gpu.makeCommandQueue(),
-              let url=Bundle.main.url(forResource:"Rosette",withExtension:"metal") else{throw Problem("Missing Rosette Metal support")}
-        device=gpu;queue=q
-        let lib=try gpu.makeLibrary(source:String(contentsOf:url,encoding:.utf8),options:nil)
+        guard let shared=Gpu.shared else{throw Problem("Missing Metal support")}
+        let gpu=shared.device,lib=try shared.library("Rosette")
         func pipeline(_ v:String,_ f:String)throws->MTLRenderPipelineState {
             let d=MTLRenderPipelineDescriptor()
             d.vertexFunction=lib.makeFunction(name:v);d.fragmentFunction=lib.makeFunction(name:f)
@@ -324,46 +333,18 @@ final class Rosette {
         }
         trace=try pipeline("trace","nib");fling=try pipeline("fling","speck")
         press=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"press")!)
-        shrink=MPSImageBilinearScale(device:gpu)
-        blur=MPSImageGaussianBlur(device:gpu,sigma:5)
     }
-    private func targets(_ n:Int)->[MTLTexture] {
-        if let existing=store[n]?.popLast() {return existing}
-        func texture(_ size:Int,_ format:MTLPixelFormat)->MTLTexture {
-            let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:format,width:size,height:size,mipmapped:false)
-            d.storageMode=format == .bgra8Unorm ? .shared:.private
-            d.usage=[.renderTarget,.shaderRead,.shaderWrite]
-            return device.makeTexture(descriptor:d)!
-        }
-        let fine=n*3/2
-        return [texture(fine,.rgba16Float),texture(fine,.rg16Float),texture(n/3,.rgba16Float),texture(n/3,.rgba16Float),
-                texture(n,.bgra8Unorm),texture(n,.bgra8Unorm)]
-    }
-    @discardableResult
-    func draw(_ page:RosettePage,_ ctx:CGContext?,_ mixed:Bool=false,output:MTLTexture?=nil)->Bool {
-        autoreleasepool {
-            let n=output?.width ?? ctx!.width,t=lock.withLock{targets(n)},area=MTLRegionMake2D(0,0,n,n)
-            defer{lock.withLock{store[n,default:[]].append(t)}}
-            if mixed,let ctx {
-                ctx.flush()
-                t[4].replace(region:area,mipmapLevel:0,withBytes:ctx.data!,bytesPerRow:ctx.bytesPerRow)
-            }
-            var u=page.uniforms
-            u[0].y=Float(n);u[0].z=mixed ? 1:0
-            lock.lock()
-            let cmd=queue.makeCommandBuffer()!,pass=MTLRenderPassDescriptor()
-            for i in 0..<2 {
-                let a=pass.colorAttachments[i]!
-                a.texture=t[i];a.loadAction = .clear;a.storeAction = .store
-                a.clearColor=MTLClearColorMake(0,0,0,0)
-            }
-            let pen=cmd.makeRenderCommandEncoder(descriptor:pass)!
+    func encode(_ take:Take,_ page:RosettePage,_ base:MTLTexture?,_ out:MTLTexture) {
+        let n=out.width,fine=n*3/2,ink=take.light(fine,.ink),foil=take.light(fine,.ink,.rg16Float),low=take.light(n/3),soft=take.light(n/3)
+        var u=page.uniforms
+        u[0].y=Float(n);u[0].z=base==nil ? 0:1
+        take.render([ink,foil]) {pen in
             pen.setRenderPipelineState(trace)
             for figure in page.figures {
                 var f=figure
-                f.draw.w=Float(t[0].width)
+                f.draw.w=Float(fine)
                 // Hairlines keep their weight on a small stage.
-                f.nib.x=max(f.nib.x,1.05/Float(t[0].width))
+                f.nib.x=max(f.nib.x,1.05/Float(fine))
                 pen.setVertexBytes(&f,length:MemoryLayout<RosetteFigure>.stride,index:0)
                 pen.drawPrimitives(type:.triangleStrip,vertexStart:0,vertexCount:2*(Int(f.draw.z)+1),instanceCount:Int(f.pens.w*f.inkA.w))
             }
@@ -373,20 +354,10 @@ final class Rosette {
                 pen.setVertexBytes(&s,length:MemoryLayout<RosetteSpatter>.stride,index:0)
                 pen.drawPrimitives(type:.triangleStrip,vertexStart:0,vertexCount:4,instanceCount:count)
             }
-            pen.endEncoding()
-            shrink.encode(commandBuffer:cmd,sourceTexture:t[0],destinationTexture:t[2])
-            blur.encode(commandBuffer:cmd,sourceTexture:t[2],destinationTexture:t[3])
-            let film=cmd.makeComputeCommandEncoder()!
-            film.setComputePipelineState(press)
-            for (i,image) in [output ?? t[5],t[0],t[1],t[3],t[4]].enumerated() {film.setTexture(image,index:i)}
-            u.withUnsafeBytes{film.setBytes($0.baseAddress!,length:$0.count,index:0)}
-            film.dispatchThreads(MTLSize(width:n,height:n,depth:1),threadsPerThreadgroup:MTLSize(width:16,height:8,depth:1))
-            film.endEncoding()
-            cmd.commit();lock.unlock();cmd.waitUntilCompleted()
-            if let error=cmd.error {print("Rosette",error);return false}
-            if let ctx {t[5].getBytes(ctx.data!,bytesPerRow:ctx.bytesPerRow,from:area,mipmapLevel:0)}
-            return true
         }
+        take.shrink(ink,low);take.blur(5,low,soft)
+        take.compute(press,[out,ink,foil,soft,base ?? ink],u)
+        take.done(ink,foil,low,soft)
     }
 }
 
@@ -504,25 +475,7 @@ func rosetteUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     e.restore();e.restore();precondition(e.p==demo)
 
     // Live playback writes straight to the screen surface. It must match export.
-    let plane=CAMetalLayer(),scene=e.scene,direct=DispatchSemaphore(value:0)
-    plane.device=Rosette.engine!.device;plane.pixelFormat = .bgra8Unorm
-    plane.framebufferOnly=false;plane.drawableSize=CGSize(width:480,height:480)
-    var shown=[UInt8](repeating:0,count:480*480*4)
-    DispatchQueue.global().async {
-        if let d=scene.renderDirect(plane,9.4,480,[10,10,10],[:],[:]) {
-            // Drawables are private to the GPU, so copy one out to compare.
-            let gpu=Rosette.engine!,b=gpu.device.makeBuffer(length:shown.count,options:.storageModeShared)!
-            let cmd=gpu.queue.makeCommandBuffer()!,copy=cmd.makeBlitCommandEncoder()!
-            copy.copy(from:d.texture,sourceSlice:0,sourceLevel:0,sourceOrigin:MTLOrigin(),sourceSize:MTLSize(width:480,height:480,depth:1),
-                      to:b,destinationOffset:0,destinationBytesPerRow:480*4,destinationBytesPerImage:shown.count)
-            copy.endEncoding();cmd.commit();cmd.waitUntilCompleted()
-            memcpy(&shown,b.contents(),shown.count)
-        }
-        direct.signal()
-    }
-    direct.wait()
-    let still=scene.render(9.4,size:480).dataProvider!.data! as Data
-    precondition(shown.contains{$0 != 0} && zip(shown,still).allSatisfy{abs(Int($0)-Int($1))<=1})
+    try liveMatchesExport(e.scene,9.4)
 
     // A virtual drum kit on channel 10, through CoreMIDI itself.
     var client=MIDIClientRef(),source=MIDIEndpointRef()

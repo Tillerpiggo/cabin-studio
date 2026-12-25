@@ -214,7 +214,7 @@ extension Editor {
             fresh=folders.compactMap{id in q.tracks.firstIndex{$0.midi?.id==id}.map(Node.lane) ?? id.map(Node.stack)}
         }
         showCopies(fresh)
-        if fresh.count==1,case .lane(let copy)=fresh[0] {let kept=pick;openDock(copy);pick=kept}
+        if fresh.count==1,case .lane(let copy)=fresh[0] {let kept=picked;openDock(copy);picked=kept}
         message("Duplicated \(fresh.count==1 ? "as ":"")\(rowTitle(fresh))\(how.isEmpty ? "":", "+how) · ⌘Z to undo")
     }
     func duplicateMenu(_ r:Int)->MenuItem {
@@ -222,7 +222,8 @@ extension Editor {
         func row(_ title:String,_ how:String,_ able:Bool=true,_ detail:String?=nil,_ alter:@escaping (inout Project,Int)->Void)->MenuItem {
             MenuItem(title,detail,enabled:able){self.duplicateTrack(r,how,alter)}
         }
-        var list=[MenuItem("Copy",art:.symbol("plus.square.on.square"),shortcut:"⌘D"){self.duplicateTrack(r)}]
+        let several=rows(at:r),hint=isPicked(.lane(r)) ? "⌘D":nil
+        var list=[MenuItem("Copy",art:.symbol("plus.square.on.square"),shortcut:hint){self.duplicateTrack(r)}]
         var empty=row("Empty Copy","without its notes",lanes.contains{p.tracks[$0].timed}){q,i in
             for j in q.under([.lane(i)]).lanes {q.tracks[j].empty()}
         }
@@ -262,6 +263,6 @@ extension Editor {
                 }))
             }
         }
-        return MenuItem(t.isFX ? "Duplicate Effect":"Duplicate Track",art:.symbol("plus.square.on.square"),shortcut:"⌘D",children:list){self.duplicateTrack(r)}
+        return MenuItem("Duplicate "+menuTitle(several,t.isFX ? "Effect":"Track"),art:.symbol("plus.square.on.square"),shortcut:hint,children:list){self.duplicateTrack(r)}
     }
 }

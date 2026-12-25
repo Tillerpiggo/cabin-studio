@@ -318,80 +318,8 @@ extension Editor {
         let pt=convert(event.locationInWindow,from:nil)
         guard !perform else{return}
         if pt.y<bottom,!tracksOnly {menuZones.last{$0.rect.contains(pt)}?.open(event);return}
-        if rulerMenu(event,pt) {return}
-        guard let index=rowAt(pt) else{
-            if arranging,pt.y>=laneStart,pt.y<dockY-21 {
-                popUp([("New MIDI Track",false,{self.addPart()}),("Add Drum Tracks",false,p.drumsMissing ? {self.addDrums()}:nil)],event,self,.zero)
-            }
-            return
-        }
-        let strip=strips[index], n=strip.node
-        // The menu is about the row it opens on, or about all the chosen ones.
-        if pt.x<timelineX,strip.parameter==nil,!isPicked(n) {shift=false;commandHeld=false;pressRow(n)}
-        let menu=NSMenu();stackActions=[]
-        func entry(_ name:String,_ action:@escaping Action) {
-            let item=menu.addItem(withTitle:name,action:#selector(stackCommand(_:)),keyEquivalent:"")
-            item.target=self;item.tag=stackActions.count;stackActions.append(action)
-        }
-        if let r=strip.track {
-            let group=regionKeys,rows=rows(at:r)
-            selectLane(r)
-            let t=viewStart+(pt.x-timelineX)/beatScale
-            if pt.x>=timelineX,strip.parameter==nil,let c=regionAt(r,t) {
-                if group.count>1 && group.contains(RegionKey(r,c)) {
-                    regionKeys=group
-                    quantizeEntries(entry,pt)
-                    for i in stretchItems {entry(i.title,i.action!)}
-                    entry("Delete \(group.count) Regions"){self.removeRegions()}
-                }else{
-                    selectRegion(r,c)
-                    entry("Split Region Here"){self.splitRegion(r,c,t)}
-                    quantizeEntries(entry,pt)
-                    for i in stretchItems {entry(i.title,i.action!)}
-                    if c.repeats {
-                        entry("Remove Loops"){self.stopLoop(r,c)}
-                        entry("Make Repeats Independent"){self.separateRepeats(r,c)}
-                    }
-                    entry("Delete Region"){self.removeRegions()}
-                }
-                menu.addItem(.separator())
-            }
-            if pt.x>=timelineX,strip.parameter==nil,t<p.length,regionAt(r,t)==nil {
-                entry("Create MIDI Region Here"){self.newRegion(r,t)}
-            }
-            entry("Open in Piano Roll"){self.openDock(r)}
-            entry("Open \(p.tracks[r].instrumentName) Window"){self.openPlugin(r)}
-            if !p.tracks[r].isFX {for j in fxKinds.indices {entry("Insert \(fxKinds[j].name)"){self.addEffect(j,on:r)}}}
-            entry("Rename"){self.renameInline(r)}
-            entry("Rename & MIDI Input…"){self.settings()}
-            entry("Duplicate "+(rows.count>1 ? rowTitle(rows):p.tracks[r].isFX ? "Effect":"Track")){if rows.count>1 {self.duplicateRows(rows)}else{self.duplicateTrack(r)}}
-            entry("Duplicate As…"){self.showMenu(self.duplicateMenu(r).children,event)}
-            if pt.x<timelineX {for i in stretchItems {entry(i.title,i.action!)}}
-            entry("Group Selected Tracks"){self.newStack()}
-            menu.addItem(.separator())
-            for key in parameters {
-                entry("Show \(p.tracks[r].parameterTitle(key)) Automation"){self.showAutomation(r,key)}
-            }
-            if let key=strip.parameter {
-                entry("Clear \(p.tracks[r].parameterTitle(key)) Automation"){
-                    self.edit{q in if key=="Height" {q.tracks[r].envelope=[:]}else{q.tracks[r].curves?[key]=nil}}
-                }
-            }
-            entry("Delete "+(rows.count>1 ? rowTitle(rows):p.tracks[r].isFX ? "Effect":"Track")){self.deleteRows(rows)}
-        }else if let id=strip.group {
-            let rows=isPicked(n) && chosenRows.count>1 ? chosenRows:[n]
-            entry("Rename Stack…"){self.renameStack(id)}
-            entry("Duplicate "+(rows.count>1 ? rowTitle(rows):"Stack")){self.duplicateRows(rows)}
-            entry("Ungroup Stack"){self.edit{$0.dissolve(id)}}
-            entry("Delete "+(rows.count>1 ? rowTitle(rows):"Stack and Its Tracks")){self.deleteRows(rows)}
-        }
-        if let id=p.parent(n),strip.track.map({!p.tracks[$0].isFX}) ?? true {
-            entry("Move Out of Stack"){self.edit{q in let outer=q.group(id)?.parent;q.place(n,in:outer)}}
-        }
-        NSMenu.popUpContextMenu(menu,with:event,for:self)
-        stackActions=[]
+        if !rulerMenu(event,pt),!noteMenu(event,pt) {rowMenu(event,pt)}
     }
-    @objc func stackCommand(_ item:NSMenuItem){stackActions[item.tag]()}
 }
 
 extension Project {
