@@ -3,7 +3,8 @@ import simd
 
 // Exhibit: any 3D model, one of the studio's or one from Blender, on a small
 // set of its own. It stands there in calm light and the notes act on it. Every
-// track brings its own model, and they stand side by side.
+// track brings its own model, and they stand side by side. A track whose Level
+// is at 0 waits under the floor, and turning it up lifts its model on stage.
 extension Staging {
     static let exhibit=Staging(id:exhibitID,name:"Exhibit",family:"Metal · Your 3D models",note:"Shows any 3D model",
         pads:["Pulse","Spin","Twist","Melt","Shatter","Ring","Crowd","Trail","Wire","Gold","Glass","Glow","Off"],
@@ -21,15 +22,18 @@ extension Track {
 extension Diorama {
     static func exhibit(_ c:Cue)->Diorama? {
         var s=Diorama()
-        let n=c.tracks.count,wide=Float(max(0,n-1)),kick=c.any(0.16)
+        let each=c.tracks.indices.map{c.alone($0)},there=each.map{smooth(0,0.3,$0.level)}
+        let wide=max(0,there.reduce(0,+)-1),kick=c.any(0.16)
         // The camera answers as well: up and back for a crowd, down to what
         // melts, close to what glows, away from what bursts.
         func on(_ pad:Int,_ rise:Double=0.9)->Float {c.hold(pad,rise:rise,fall:1.4)}
         let crowd=on(6,1.1),melt=on(3,1.3),near=max(on(11,0.8),on(10,0.8)),burst=on(4,0.25),wire=on(8,1.2),trail=on(7,1.2),ring=on(5,0.9)
-        let round=0.20*sin(c.turn(48))+0.55*wire-0.42*trail,back=4.7+1.55*wide+1.15*crowd-0.55*melt-0.85*near+0.75*burst+0.55*trail+0.45*ring-0.05*kick
-        let up=1.02+0.06*sin(c.turn(36,0.2))+0.95*crowd-0.52*melt-0.30*wire+0.35*ring+0.35*trail
-        s.aim=V3(0,0.86-0.12*crowd-0.24*melt,0);s.angle=34
+        let round=0.20*sin(c.turn(48))+0.55*wire-0.42*trail,back=4.8+1.25*wide+1.35*crowd-0.55*melt-0.85*near+0.35*burst+0.55*trail+0.45*ring-0.05*kick
+        let up=1.02+0.06*sin(c.turn(36,0.2))+0.85*crowd-0.52*melt-0.30*wire+0.35*ring+0.35*trail
+        s.aim=V3(0,0.86+0.16*crowd-0.24*melt-0.05*wide,0);s.angle=34+4*wide
         s.eye=V3(sin(round)*back,up,cos(round)*back)
+        // Shards that fly past the camera are out of focus.
+        s.aperture=0.016*burst
         s.focus=simd_length(s.eye-s.aim);s.floor=0;s.middle=V3(0,0.8,0);s.reach=2.6+1.1*wide;s.edge=16;s.beat=Float(c.beat);s.seconds=Float(c.beat*60/c.tempo)
         s.vignette=0.35;s.grain=0.3
         let tone=c.tone,mate=c.partner
@@ -56,20 +60,33 @@ extension Diorama {
             s.cards=[Card(way:V3(-0.85,0.45,0.5),half:SIMD2(0.42,0.8),color:light(0xbcd4ff,2.5),soft:0.12,floor:false),Card(way:V3(0.9,0.3,-0.5),half:SIMD2(0.16,1.0),color:blend(light(0xffd9b0),tone,0.4)*4,soft:0.08,floor:false),
                      Card(way:V3(0.05,1,-0.1),up:V3(0,0,1),half:SIMD2(0.8,0.5),color:light(0xe8f0ff,1.3),soft:0.2,floor:false)]
             s.ground=light(0x0a0b10);s.groundRough=0.25;s.mirror=0.6
-            // A round lamp behind everything. It draws the outline and swells
-            // a little on every note.
-            let sun=blend(mate,light(0xffd2b8),0.35),far=V3(0,1.18,-3.1-0.6*wide),r=1.30+0.42*wide+0.05*kick
-            s.spark(far,r,sun*(0.44+0.22*kick),.disc);s.spark(far+V3(0,0.42*r,0.01),r*0.55,sun*0.16);s.spark(far,r*1.25,sun*(0.10+0.10*kick))
-            s.lamps.append(Lamp(at:far+V3(0,0,0.9),reach:4.6+wide,color:sun*(1.5+1.2*kick),size:0.8))
+            // A round lamp behind everything draws the outline. It travels with
+            // the phrase: every pad has a place, a size and a color for it.
+            let warm=blend(mate,light(0xffd2b8),0.35)
+            var way=V4(-0.95,1.30,0.80,0.45)*0.18,sun=warm*0.18,all:Float=0.18
+            for (pad,spot,color) in [(1,V4(-1.20,1.35,0.95,0.9),warm),(2,V4(1.25,1.20,1.05,0.9),warm),(3,V4(0.10,0.12,2.00,0.8),light(0xff5a36)),(4,V4(0,0.95,2.15,0.55),blend(warm,V3(1,1,1),0.2)),
+                                     (5,V4(0,2.05,0.50,1.7),warm),(6,V4(0,0.25,2.90,0.7),warm),(7,V4(1.70,0.80,1.20,0.9),warm),(8,V4(0,1.10,0.40,0),warm),(9,V4(-0.55,0.95,1.65,1.1),light(0xffb347)),
+                                     (10,V4(0.50,1.25,0.85,1.6),light(0xe4ecff)),(11,V4(0,1.1,0.9,0.06),mate)] {
+                let w=c.hold(pad,rise:0.7,fall:2.2)
+                way+=spot*w;sun+=color*w;all+=w
+            }
+            way/=all;sun/=all
+            let far=V3(way.x*(1+0.5*wide),way.y,-3.1-0.6*wide),r=way.z*(1+0.32*wide)*(1+0.05*kick),bright=way.w*(1+0.45*kick)
+            s.spark(far,r,sun*0.46*bright,.disc);s.spark(far+V3(0,0.42*r,0.01),r*0.55,sun*0.16*bright);s.spark(far,r*1.25,sun*0.12*bright)
+            s.lamps.append(Lamp(at:far+V3(0,0,0.9),reach:4.6+wide,color:sun*1.6*bright,size:0.8))
         }
         s.wire=blend(tone,V3(1,1,1),0.15)*1.5
         // Air between the rows of a crowd.
         s.thick+=0.10*crowd*(c.look==2 ? 0.6:1);s.clear-=0.6*crowd
-        for k in 0..<n {s.stand(c.alone(k),V3((Float(k)-wide/2)*2.05,0,0))}
+        var from = -there.reduce(0,+)/2
+        for (k,own) in each.enumerated() where there[k]>0.002 {
+            s.stand(own,V3((from+there[k]/2)*(2.05-0.12*min(3,wide)),0,0),1-there[k]);from+=there[k]
+        }
         return s
     }
-    // One model and everything its own notes do to it.
-    private mutating func stand(_ c:Cue,_ foot:V3) {
+    // One model and everything its own notes do to it. `under`: how far below
+    // the floor the lift still is.
+    private mutating func stand(_ c:Cue,_ place:V3,_ under:Float) {
         let found=Models.find(c.tracks[0].modelID)
         guard let m=found ?? Models.find(Models.first) else{return}
         m.prepare()
@@ -80,7 +97,14 @@ extension Diorama {
             let u=min(1,Float(h.age/max(0.75,min(4,h.long)))),e=1-(1-u)*(1-u)*(1-u)
             turn+=(h.luck()<0.5 ? -1:1)*Float(tau)*e;leap=max(leap,h.v*4*u*(1-u))
         }
+        let tall=m.extent.y*2*size,foot=place-V3(0,(tall+0.12)*under,0)
         let pulse=c.hit(0,0.24)*force,on=c.any(0.4)
+        // A ring of light runs up it with every pulse, whatever shape it is in.
+        func wave(_ late:Double)->(at:Float,strength:Float) {
+            guard let h=c.of(0).last(where:{$0.age>=late}) else{return (-1,0)}
+            let a=Float(h.age-late)
+            return (-0.12+1.35*(1-exp(-a*3.2)),h.v*force*exp(-a*1.6))
+        }
         var p=Prop()
         let seconds=max(0.4,m.head.seconds>0 ? m.head.seconds:2),beats=pow(2,max(-1,min(4,(log2(seconds*c.tempo/60)).rounded())))
         p.move.x=m.head.poses>1 ? c.turn(beats)/Float(tau):0
@@ -95,27 +119,28 @@ extension Diorama {
         p.move.w=min(1.15,melt*force)
         p.skin=V4(c.hold(9,rise:0.02,fall:0.7),c.hold(10,rise:0.02,fall:0.7),c.hold(8,rise:0.01,fall:0.5),wet)
         let shine=c.hold(11,rise:0.01,fall:1.1)
-        p.glow=V4(c.tone*(2.6*shine*force+0.5*pulse),0.35+0.65*max(on,shine));p.run.w=1
+        let own=c.tone*(1.8*shine*force+0.25*pulse+0.02)
+        p.glow=V4(own,0.35+0.65*max(on,shine));p.run.w=1
         if found==nil {p.skin=V4(0,0,1,0)}
-        // It cracks on the note, its shards fly out and hang there, and they
-        // come back when it ends.
+        // It cracks on the note, then its shards fly out, each at its own pace,
+        // and drift on for as long as it lasts. They come back when it ends.
         var out:Float=0,crack:Float=0
         for h in c.of(4) {
-            let a=Float(h.age),back=1-smooth(0,1,Float(h.after/1.1))
-            out=max(out,h.v*(0.02+0.40*(1-exp(-max(0,a-0.06)*5))+0.06*min(4,a))*back)
-            crack=max(crack,h.v*(0.35+1.5*exp(-a*2.2))*(1-smooth(0.55,1,Float(h.after/1.1))))
+            let a=Float(h.age),back=1-smooth(0,1,Float(h.after/1.3))
+            out=max(out,h.v*(0.012+0.9*max(0,a-0.05))*back)
+            crack=max(crack,h.v*(0.20+1.1*exp(-a*2.6))*(1-smooth(0.55,1,Float(h.after/1.3))))
         }
-        out*=force*room
         let style:Set.Style=out>0.003 && m.shards != nil ? .broken:p.skin.y>0.004 ? .glass:.whole
-        if style == .broken {p.move=V4(0,out,crack,0);p.run=V4(blend(c.tone,V3(1,1,1),0.20)*4.2,1)}
-        func placed(_ at:V3,_ k:Float,_ q:simd_quatf,_ tint:Float=1,_ pulse:Float)->Prop {
+        if style == .broken {p.move=V4(force*room,min(4,out),crack,0);p.run=V4(blend(c.tone,V3(1,1,1),0.20)*4.2,1)}
+        func placed(_ at:V3,_ k:Float,_ q:simd_quatf,_ tint:Float=1,_ pulse:Float,late:Double=0)->Prop {
             var b=p
-            let pop=V3(1+0.16*pulse,1+0.24*pulse,1+0.16*pulse)*size*k,mid=q.act(V3(m.center.x,0,m.center.z)*pop)
+            if style != .broken {let w=wave(late);b.run.x=w.at;b.run.y=0.055;b.run.z=w.strength*3.4/(1.8*shine*force+0.25*c.hit(0,0.24)*force+0.02)}
+            let pop=V3(1+0.10*pulse,1+0.13*pulse,1+0.10*pulse)*size*k,mid=q.act(V3(m.center.x,0,m.center.z)*pop)
             let t=Prop(at:V3(at.x-mid.x,at.y-(m.center.y-m.extent.y)*pop.y,at.z-mid.z),sizes:pop,turn:q)
             b.x=t.x;b.y=t.y;b.z=t.z;b.tint=V4(tint,tint,tint,1)
             return b
         }
-        let tall=m.extent.y*2*size,rest=0.03+0.02*sin(c.turn(8,0.3))
+        let rest=0.03+0.02*sin(c.turn(8,0.3))
         // On a trail it glides round a wide curve, and its past stays behind.
         let trail=c.hold(7,rise:0.7,fall:1.3),lead=Float(c.of(7).last?.age ?? 0)*0.42+0.6
         func way(_ a:Float)->V3 {V3(1.05*sin(a),0.16*(1-cos(a*2)),-1.25+1.25*cos(a))*trail*room}
@@ -131,17 +156,18 @@ extension Diorama {
                 main.append(placed(foot+at-V3(0,tall*0.11,0),0.24*ring,spin(-a*1.0+turn),1,pulse))
             }
         }
-        // An avenue of copies rises behind it, row after row into the haze. A
-        // pulse runs through them from the front to the back.
+        // A choir of copies rises behind it, bank above bank, dimmer towards the
+        // back, with the middle left open. A pulse runs back through them.
         if !c.of(6).isEmpty {
-            for row in 1...7 {
-                for i in -(row/2+1)...(row/2+1) {
-                    let odd=row%2==1,x=(Float(i)+(odd ? (i<0 ? 0.5: -0.5):0))*1.55*room,z = -Float(row)*1.55*room+0.25
-                    if odd && i==0 {continue}
-                    let late=Double(row)*0.10+abs(Double(x))*0.05,up=c.hold(6,rise:0.22,fall:0.8,late:late)
-                    if up<0.004 {continue}
-                    let beat=c.hit(0,0.24,late:late*1.2)*force
-                    crowd.append(placed(foot+V3(x,rest-tall*(1-up)*1.1+0.30*beat,z),0.86,spin(turn+0.35*Float(i)-0.2*Float(row)),pow(0.86,Float(row)),beat))
+            for row in 1...5 {
+                for side:Float in [-1,1] {
+                    for i in 0..<(row<3 ? 2:3) {
+                        let f=Float(row),x=side*(1.45+0.10*f+(Float(i)+(row%2==0 ? 0.5:0))*1.95)*room,z = -1.75*f*room+0.2
+                        let late=Double(row)*0.12+Double(i)*0.06,up=c.hold(6,rise:0.30,fall:0.8,late:late)
+                        if up<0.004 {continue}
+                        let beat=c.hit(0,0.24,late:late*1.3)*force
+                        crowd.append(placed(foot+V3(x,rest+0.30*(f-1)-(tall+0.4*f)*(1-up)*1.1+0.24*beat,z),0.80,spin(turn-side*0.45),pow(0.72,f),beat,late:late*1.3))
+                    }
                 }
             }
         }
@@ -164,7 +190,7 @@ extension Diorama {
         // A flash from inside when it bursts, then sparks between the shards.
         if style == .broken {
             lamps.append(Lamp(at:heart,reach:4.5,color:blend(c.tone,V3(1,1,1),0.3)*(1.5*crack),size:0.3))
-            spark(heart,tall*0.30,blend(c.tone,V3(1,1,1),0.3)*(0.55*max(0,crack-0.35)))
+            spark(heart,tall*0.30,blend(c.tone,V3(1,1,1),0.3)*(0.45*max(0,crack-0.40)))
             for h in c.of(4) {
                 for i in 0..<60 {
                     let l=(0..<5).map{Played.luck(h.start*3.3+Double(i),$0)},a=Float(i)*2.39996,y=1-2*(Float(i)+0.5)/60,r=sqrt(1-y*y),age=Float(h.age)
@@ -176,14 +202,35 @@ extension Diorama {
     }
 }
 extension Project {
+    // Four pieces come on one after the other, each with its own notes, and all
+    // of them stand together at the end.
     static func exhibitDemo()->Project {
-        var n=[(Int,Double,Double,Double)]()
-        func at(_ bar:Double,_ list:[(Int,Double,Double,Double)]) {for x in list {n.append((x.0,bar*4+x.1,x.2,x.3))}}
-        at(0,[(0,0,0.5,1),(0,1,0.5,0.7),(0,2,0.5,1),(1,3,1,1)]);at(1,[(0,0,0.5,1),(2,0,1.5,1),(0,2,0.5,0.8),(2,2,0.5,0.8),(2,3,0.5,1)])
-        at(2,[(11,0,1.5,1),(0,1,0.5,0.8),(5,2,2,1)]);at(3,[(0,0,0.5,1),(3,0,1.8,1),(4,2.5,1,1)])
-        at(4,[(6,0,3.5,1),(0,0,0.5,1),(0,1,0.5,0.8),(1,2,1,0.9)]);at(5,[(8,0,1.8,1),(1,1,1,0.8),(9,2,2,1),(0,2,0.5,1),(0,3,0.5,0.8)])
-        at(6,[(7,0,3.5,1),(0,0,0.5,1),(10,2,1.8,1),(0,2,0.5,0.9)]);at(7,[(5,0,2,1),(11,0,2,1),(1,1,1,1),(4,2.5,1.2,1),(0,2.5,0.5,1)])
-        return staged(exhibitID,112,8,n)
+        // The beats at which each piece is lifted on stage and leaves it again.
+        func stage(_ spans:[(Double,Double)])->[Int:Double] {
+            var keys=[Int:Double]()
+            for (from,to) in spans {
+                // The lift takes about a beat, and then the light comes up.
+                if from>0 {keys[Int(from*4)-5]=0;keys[Int(from*4)-1]=0.3;keys[Int(from*4)]=1}else{keys[0]=1}
+                if to<32 {keys[Int(to*4)-2]=1;keys[Int(to*4)-1]=0.3;keys[Int(to*4)+3]=0}
+            }
+            if keys[0]==nil {keys[0]=0}
+            return keys
+        }
+        let pieces:[(id:String,color:Int,on:[(Double,Double)],notes:[(Int,Double,Double,Double)])]=[
+            ("speaker",1,[(0,8),(28,32)],[(0,0,0.5,1),(0,1,0.5,0.7),(0,2,0.5,1),(0,2.75,0.5,0.8),(1,3,1,1),(0,4,0.5,1),(2,5,1.3,1),(0,6,0.5,1),(0,6.75,0.5,0.8),(0,28,0.5,1),(1,30,1.8,1)]),
+            ("crystal",4,[(8,16),(28,32)],[(11,8,1.7,1),(0,9,0.5,0.8),(8,10,1.6,1),(0,11,0.5,0.9),(10,12,1.7,1),(0,13,0.5,0.8),(4,14,1.3,1),(0,28.5,0.5,1),(11,30,1.8,1)]),
+            ("mirrorball",0,[(16,24),(28,32)],[(5,16,2.8,1),(1,16,2,1),(0,17,0.5,0.8),(0,18,0.5,1),(9,19,1.8,1),(6,20.5,2.7,1),(1,21,1.5,0.9),(0,22,0.5,1),(0,23,0.5,0.8),(0,29,0.5,1),(1,30,1.8,1)]),
+            ("jelly",3,[(24,32)],[(7,24,1.8,1),(0,25,0.5,0.8),(3,26.25,1.5,1),(0,29.5,0.5,1),(11,30,1.8,1)])]
+        var p=staged(exhibitID,112,8,[])
+        p.tracks.removeLast()
+        for x in pieces {
+            var lane=Track.visual(exhibitID)
+            lane.name=Models.title(x.id);lane.model=x.id;lane.color=x.color;lane.curves=["Level":stage(x.on)]
+            lane.midi=Part(notes:x.notes.sorted{$0.1<$1.1}.map{Pitch(pitch:60+$0.0,start:$0.1,duration:$0.2,velocity:$0.3)},sound:-1)
+            p.tracks.append(lane)
+        }
+        for k in pieces.indices.reversed() {p.place(.lane(3+k),in:nil,at:0)}
+        return p
     }
 }
 // A neutral set for looking at one model: a dark floor, two softboxes and a

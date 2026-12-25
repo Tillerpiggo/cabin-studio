@@ -31,7 +31,7 @@ struct Shape {float4 center,extent,motion;};  // motion: poses, corners, 1 with 
 struct Prop {
     float4 x,y,z,tint,glow,move;
     float4 skin;   // how much it is gold, glass, wire, wet
-    float4 run;    // how far light has come along a stem, how softly it ends, how bright its head is, how much only the outline glows
+    float4 run;    // how far light has come along a stem, how softly it ends, how bright its head is, how much only the outline glows (then it runs up the model as a ring)
 };
 struct Material {
     float4 base;      // color, opacity
@@ -225,6 +225,8 @@ static Point cast_(constant World &w,constant Material *materials,const device C
     o.material=m;
     o.color=half3(warm(float3(c.color[0],c.color[1],c.color[2])/255)*materials[m].base.rgb);
     o.extra=half4(c.extra[0],c.extra[1],c.extra[2],c.color[3])/255;   // glow, along, thin, open
+    // What only glows at its outline is measured by height, not along stems.
+    if(p.run.w>0) o.extra.y=half(c.at[1]/65534.0+0.5);
     o.uv=float2(half2(c.uv));o.tint=half4(p.tint);o.glow=half4(p.glow);o.move=p.move;o.skin=half4(p.skin);o.run=half4(p.run);o.crack=0;
     return o;
 }
@@ -283,17 +285,18 @@ vertex Dark propShade(uint v [[vertex_id]],uint i [[instance_id]],const device C
     Point p=posed(v,i,corners,props,w,s,materials,motion,strands);
     return {w.shade*float4(p.at,1)};
 }
-// The model in shards that fly out and tumble. `Prop.move`: pose, how far they
-// are out, how brightly the cracks glow, -. The color of that is in `Prop.run`.
+// The model in shards that fly out and tumble. `Prop.move`: how hard it burst,
+// how long ago, how brightly the cracks glow, -. Their color is in `Prop.run`.
 struct Shard {packed_float3 heart;float code;};   // from Shards.cpp
 static Point flung(uint v,uint i,const device Corner *corners,const device Prop *props,constant World &w,constant Shape &s,constant Material *materials,const device uint *faces,const device Shard *shards,const device half4 *strands) {
     const device Corner &c=corners[faces[v]];const device Prop &p=props[i];
     const device Shard &h=shards[v/3];
     uint code=uint(h.code);float seed=float(code>>3)+3;
     float3 heart=float3(h.heart),luck=float3(hash11(seed),hash11(seed+0.37),hash11(seed+0.71));
-    float big=max(s.extent.x,max(s.extent.y,s.extent.z)),away=p.move.y*(0.45+1.1*luck.x*luck.x);
+    // Every shard has a speed of its own, and air slows it down more or less.
+    float big=max(s.extent.x,max(s.extent.y,s.extent.z)),t=p.move.y,drag=mix(0.7,3.4,luck.y),away=p.move.x*((0.35+2.3*luck.x*luck.x)*(1-exp(-t*drag))/drag+0.05*t);
     float3 way=normalize(heart-s.center.xyz+(luck-0.5)*big*0.5+1e-4),axis=normalize(luck.yzx-0.5+1e-4);
-    float turn=away*(1.5+3.2*luck.y)*(luck.z>0.5 ? 1:-1);
+    float turn=((0.8+2.6*fract(luck.x*7.7))*(1-exp(-t*1.1))+0.30*t)*(luck.z>0.5 ? 1:-1);
     float3 at=heart+rotate(spun(w,s,p,strands,faces[v],placed(s,c))-heart,axis,turn)+way*away*big*1.25,n=rotate(upright(c),axis,turn);
     Point o=cast_(w,materials,c,p,at,n);
     o.crack=half4(half3(code&1,code>>1&1,code>>2&1),half(p.move.z));
@@ -319,7 +322,11 @@ static Surface described(Seen in,bool front,constant World &w,Material m,texture
     // Light that travels: everything it has passed shines, and its head most.
     float along=in.extra.y,far=max(0.001,float(in.run.y)),come=smoothstep(far,-far,along-in.run.x)+in.run.z*exp(-sq((along-in.run.x)/far));
     float where=in.extra.x*(in.crack.w>0 ? 1.0:come);
-    if(in.run.w>0) where=mix(where,0.05+1.7*pow(1-saturate(abs(dot(s.n,s.v))),2.2),float(in.run.w));
+    if(in.run.w>0) {
+        where=mix(where,0.05+1.7*pow(1-saturate(abs(dot(s.n,s.v))),2.2),float(in.run.w));
+        // A ring of light at some height: sharp in front, with a tail.
+        if(in.crack.w<=0) {float d=(in.run.x-along)/in.run.y;where+=in.run.z*(d<0 ? exp(-9*d*d):exp(-0.55*d));}
+    }
     light=m.glow.rgb*in.extra.x*mix(1.0,float(in.glow.w),m.glow.w)+float3(in.glow.rgb)*where;
     int maps=int(m.film.w);
     if(maps&1) s.color*=float3(base.sample(tiled,in.uv).rgb);
