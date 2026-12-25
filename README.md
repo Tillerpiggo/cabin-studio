@@ -1,14 +1,52 @@
-# Cabin Studio 2.17
+# Cabin Studio
 
-Native Apple Silicon macOS 14+ visual sequencer. Build using Apple command line
-tools and Swift 6.2 in Swift 5 language mode. No packages, web view, external
-rendering tools or network services are required.
+A visual sequencer for the Mac. Play drums, pads and MIDI notes, and every hit
+drives an animated picture. Arrange a whole song, add effects, perform it
+fullscreen and export it as a 1080 × 1080 movie at 60 fps.
 
-Run `./build.sh` from this folder. The signed local bundle appears in
-`build/Cabin Studio 2.17.app`. For a working song demo keep the personal copy of
-`Resources/arealsong_mix.mp3` included in this archive. It is ignored by Git.
+![Cabin Studio with the Rift demo open](docs/screenshot.png)
 
-Read [the guide](Resources/Guide.txt) for controls and limitations.
+You need a Mac with Apple silicon (M1 or later) and macOS 14 or later.
+
+## Build and run
+
+There is nothing to install besides Apple's free command line tools, version 26
+or later (Swift 6.2). Get them with `xcode-select --install`, then run:
+
+```sh
+git clone https://github.com/Tillerpiggo/cabin-studio.git
+cd cabin-studio
+./build.sh
+open "build/Cabin Studio 2.17.app"
+```
+
+The build takes a minute or two. To keep the app, drag it from `build` to your
+Applications folder.
+
+## First steps
+
+1. Press Space to play the Lattice demo, and F for fullscreen.
+2. Hold C, then add V, or tap W, to play the picture from your keyboard.
+3. Open the File menu to load the other demos: Rift, Helix, Rosette, Loom,
+   Supernova, Eventide, Seismic and more.
+4. Drop in an audio or MIDI file to start your own, and press ⌘E to export.
+
+Press ⌘/ in the app for the full guide, or [read it here](Resources/Guide.txt).
+
+The Confluence Rush demo was made for a private recording that is not included,
+so it plays its visuals in silence. If you have the file, put it at
+`Resources/arealsong_mix.mp3` before building. Git ignores it.
+
+## License
+
+[MIT](LICENSE)
+
+# How it works
+
+The rest of this file is for people changing the code. Cabin Studio is a native
+app in Swift 5 language mode, C++ and Metal. It uses no packages, web view,
+external rendering tools or network services. `./release.sh` makes the signed
+and notarized download.
 
 The default session is Lattice. Pass `--helix`, `--rosette`, `--loom`, `--rift`, `--murmur`,
 `--masque`, `--solids`, `--pop`, `--hyperspace` or `--passage` for the other visual demos.
@@ -183,6 +221,8 @@ full movie. Run --screens --loop-ui for the tests.
 
 From the source folder, after building, run these in a logged-in macOS session
 with audio output and access to system media services.
+These two need the private recording described above. The other checks run
+without it.
 
 ```sh
 "build/Cabin Studio 2.17.app/Contents/MacOS/CabinStudio" --test
