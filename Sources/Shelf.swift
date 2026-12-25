@@ -101,10 +101,11 @@ extension Editor {
         }
         ctx.restoreGState();zoneClip=nil
         for up in [true,false] where up ? offset>0.5:offset<reach-0.5 {
-            let g=CGGradient(colorsSpace:rgbSpace,colors:[rgb(panelFill),rgb(panelFill,0)] as CFArray,locations:[0,1])!
-            let y=up ? port.minY:port.maxY-16
-            ctx.saveGState();ctx.clip(to:R(x:0,y:y,width:side-1,height:16))
-            ctx.drawLinearGradient(g,start:P(x:0,y:up ? y:y+16),end:P(x:0,y:up ? y+16:y),options:[]);ctx.restoreGState()
+            art(R(x:0,y:up ? port.minY:port.maxY-16,width:side-1,height:16),[2,up ? 1:0]) {ctx,r in
+                let g=CGGradient(colorsSpace:rgbSpace,colors:[rgb(panelFill),rgb(panelFill,0)] as CFArray,locations:[0,1])!
+                ctx.clip(to:r)
+                ctx.drawLinearGradient(g,start:P(x:0,y:up ? r.minY:r.maxY),end:P(x:0,y:up ? r.maxY:r.minY),options:[])
+            }
         }
         if hot(R(x:0,y:top,width:side-4,height:bottom-top)),reach>0 {
             let long=port.height-10,size=max(22,long*port.height/(port.height+reach))
@@ -146,7 +147,7 @@ extension Editor {
     }
     private func item(_ i:Int,_ r:R,_ hover:Bool,_ lit:Bool) {
         let fx=shelf==1,r0=stripTrack,name=fx ? fxKinds[i].name:instruments[i]
-        let on = !fx && (all ? p.tracks.allSatisfy{$0.isFX || $0.instrument==i}:p.tracks[r0].instrument==i)
+        let on = !fx && (all ? p.tracks.allSatisfy{$0.isFX || $0.gone==true || $0.instrument==i}:p.tracks[r0].instrument==i)
         // A row takes its own patch of sky along when the list scrolls.
         if on {Galaxy.draw(r,8,.on,hover ? .hover:.still,seed:i)}
         else if hover || lit {box(r,button,8)}

@@ -40,7 +40,7 @@ enum Library {
 struct ProjectPreview {
     let scene:Scene,time:Double,still:CGImage
     init(_ url:URL)throws {
-        let q=try JSONDecoder().decode(Project.self,from:Data(contentsOf:url))
+        let q=try Project.read(url)
         try q.validate()
         let p=q.forEditing()
         // Only visuals that follow the recording need it decoded.

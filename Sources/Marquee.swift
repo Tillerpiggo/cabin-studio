@@ -27,7 +27,7 @@ extension Editor {
         let beat=viewStart+(pt.x-timelineX)/beatScale
         let row=stripOffset+(pt.y-laneStart)/arrangementRow
         trackBox=TrackBox(beat:beat,row:row,before:regionKeys,additive:shift || hit != nil,hit:hit)
-        noteFocus=false;marked=[];selection=[]
+        noteFocus=false;unpick();selection=[]
         if !shift && hit==nil {regionKeys=[]}
         until=0
     }

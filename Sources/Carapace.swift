@@ -183,7 +183,7 @@ extension Diorama {
         // At dawn the light comes low from ahead, and everything throws a long shadow towards us.
         s.key=simd_normalize(c.look==2 ? way(0.42,0.40,-0.80):way(-0.45,0.85,-0.35));s.sun=here[.key]*1.2;s.softness=0.06;s.middle=body;s.reach=3.4;s.dark=0.9
         s.stars=c.look==2 ? 0.2:0.5;s.twinkle=c.turn(16);s.dust=0.34;s.low=here[.sun]*2.2;s.high=here[.rail]*0.22
-        s.floor=0.002;s.edge=0;s.mirror=1;s.groundRough=0.1;s.capped=true
+        s.floor=0.002;s.edge=0;s.mirror=1;s.groundRough=0.1
         s.bloom=1.1;s.vignette=0.34;s.grain=0.22;s.exposure=1.05;s.corners=0.7
         // Long soft lights over the road, and a gantry of light that passes over in time.
         s.cards=[Card(way:way(0,1,-0.10),up:ahead,half:SIMD2(0.13,1.0),color:here[.over],soft:0.10),
@@ -220,8 +220,8 @@ extension Diorama {
             }
             let whole=(wa+wb)*0.5,calm=1-0.9*smooth(5,24,d)
             if !holes.contains(where:{d+1>$0.0 && d+1<$0.1}) {
-                var p=laid(0,1);p.tint=V4(w[.glass],1);p.glow=V4(w[.rail]*((0.30*calm+1.5*lane+3.2*whole)*shine),0);p.skin.w=0.75;plates.append(p)
-                for k:Float in [-1,1] {var p=laid(k*0.52,k);p.tint=V4(w[.glass]*0.8,1);p.glow=V4(w[.rail]*((0.22*calm+2.4*whole)*shine),0);p.skin.w=0.62;sides.append(p)}
+                var p=laid(0,1);p.tint=V4(w[.glass],1);p.glow=V4(w[.rail]*((0.30*calm+1.5*lane+3.2*whole)*shine),0);p.skin.w = -0.75;plates.append(p)
+                for k:Float in [-1,1] {var p=laid(k*0.52,k);p.tint=V4(w[.glass]*0.8,1);p.glow=V4(w[.rail]*((0.22*calm+2.4*whole)*shine),0);p.skin.w = -0.62;sides.append(p)}
             }
             for k:Float in [-1,1] {
                 var p=laid(k*1.16,k,abs(slam)*0.05*exp(-abs(d)*0.5),1.008);p.glow=V4(w[.rail]*((0.95+2.2*run+1.2*whole)*shine),0);rails.append(p)
@@ -269,6 +269,8 @@ extension Diorama {
         }
 
         // MARK: Barrier
+        // It is worked out early where the bar breaks.
+        Models.find("roadbar")?.prepare()
         var bars=[Prop](),shards=[Prop]()
         for n in c.strikes where n.pad==1 {
             // It meets the horns, not the middle of the beetle.
@@ -279,10 +281,12 @@ extension Diorama {
                 var p=Prop(at:f.at,size:smooth(-7,-6.4,a),turn:spin(-f.turn));p.glow=V4(ink*((0.80+1.1*exp(a*1.5))*shine),0);bars.append(p);continue
             }
             // The pieces ride along for a moment, hang in the air while the note lasts, and fly past the lens.
-            let z=Float(n.after),held=min(a,Float(n.long)),out=(0.16+0.52*(1-exp(-a/0.07))+0.16*held+2.4*z)*(0.55+0.45*hard)*(0.7+0.3*n.v)
+            // Their time runs fast on the blow, nearly stands while it is held, and then runs on.
+            let z=Float(n.after),held=min(a,Float(n.long)),time=0.14+0.55*(1-exp(-a/0.07))+0.16*held+2.4*z,force=1.5*(0.55+0.45*hard)*(0.7+0.3*n.v)
             let back=pace*(z-0.20*(1-exp(-z/0.20)))+0.55*(1-exp(-a/0.12)),up=0.25*(1-exp(-a/0.12))-2.2*z*z
             if back>5 {continue}
-            var p=Prop(at:way(0,up,back-0.85),size:1,turn:spin(-head));p.move.y=out;p.glow=V4(ink*((0.9+4.2*exp(-a*5))*n.v*shine),0);shards.append(p)
+            var p=Prop(at:way(0,up,back-0.85),size:1,turn:spin(-head));p.move=V4(force,time,(0.22+1.4*exp(-a*5))*n.v*shine,0);p.run=V4(ink*1.6,0)
+            p.glow=V4(ink*((0.30+4.8*exp(-a*7))*n.v*shine),0);shards.append(p)
             let hit=way(0,0.45,-0.95),k=n.v*shine
             s.spark(hit,0.42,blend(ink,V3(1,1,1),0.35)*(5*k*exp(-a*13)))
             s.halo(hit,right,Y,0.35+11*a,0.030+0.05*a,ink*(4.5*k*sq(max(0,1-a/0.42))),72)
@@ -384,7 +388,7 @@ extension Diorama {
                         let on=V3(sin(f.turn),0,-cos(f.turn)),over=V3(cos(f.turn),0,sin(f.turn)),lit=world(d)[.pillar]*((0.22+1.8*(t<0 ? 0:exp(-t*4)))*n.v*shine)
                         let near=road.place(d,side*2.36,-0.01-sunk-1.3*leave)-on*0.95,tip=near+on*0.24
                         var q=Prop(at:near,sizes:V3(1.75,0.90,1),turn:spin(-f.turn)*spin(-Float.pi/2,X))
-                        q.tint=V4(world(d)[.glass]*0.8,1);q.skin.w=0.62;q.glow=V4(lit,0);ledges.append(q)
+                        q.tint=V4(world(d)[.glass]*0.8,1);q.skin.w = -0.62;q.glow=V4(lit,0);ledges.append(q)
                         for k:Float in [-1,1] {s.beam(near+over*(k*0.88),tip,0.010,0.010,lit)}
                     }
                     var p=Prop(at:p0,size:1.0*smooth(-7,-6.2,a),turn:spin(-f.turn))
@@ -414,7 +418,7 @@ extension Diorama {
                     p.move.x=(a*0.42+Float(i)*0.21+(side>0 ? 0:0.13)+20).truncatingRemainder(dividingBy:1)
                     let beat=max(0,t)*2,u=beat-beat.rounded(.down),k=n.v*shine
                     p.glow=V4(world(d)[.arm]*((t<0 ? 0.35:0.55+2.6*exp(-t*5)+1.1*on(n,0.4))*k),0)
-                    p.run.w=0.10;if t>=0 {p.run=V4(u*1.35-0.05,0.10,2.0*(1-smooth(0,0.5,z)),0.07)}
+                    p.run.w=0.10;if t>=0 {p.run=V4(u*1.35-0.05,0.10,2.0*(1-smooth(0,0.5,z)),0)}
                     arms.append(p)
                     if t>=0,i<2 {s.lamps.append(Lamp(at:road.place(d,side*1.7,2.2-1.2*u),reach:5,color:world(d)[.arm]*((2.6*exp(-t*5)+0.75*(1-u)*on(n,0.4))*k),size:0.5))}
                 }
