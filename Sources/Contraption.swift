@@ -85,7 +85,7 @@ extension Diorama {
             n.v*(held+(1-held)*exp(-Float(n.age)/0.30))*exp(-Float(n.after)/fall)*(1-smooth(2.8,4,Float(n.after)))
         }
         func lit(_ list:[Played],_ held:Float,_ fall:Float)->Float {list.reduce(Float(0)){max($0,lit($1,held,fall))}*shine}
-        let held:[Float]=[0.35,0.3,0.5,0.35,0.55,0.55,0.55,0.6,0.7,0.6,0.8,0.8],fall:[Float]=[0.35,0.25,0.8,0.3,0.7,0.7,0.7,1,1.5,0.8,0.5,0.8]
+        let held:[Float]=[0.4,0.5,0.5,0.5,0.55,0.55,0.55,0.6,0.7,0.6,0.8,0.8],fall:[Float]=[0.35,0.35,0.8,0.35,0.7,0.7,0.7,1,1.5,0.8,0.5,0.8]
         let on=(0..<12).map{lit(c.of($0),held[$0],fall[$0])}
 
         // Where we stand: low before the stage, drifting slowly from side to side.
@@ -96,7 +96,11 @@ extension Diorama {
 
         // Light. Every look has one strong lamp that throws the shadows, cards of
         // light that brass can mirror, and its own night behind the stage.
-        func lamp(_ at:V3,_ reach:Float,_ color:V3,_ size:Float=0.1) {if simd_reduce_max(color)>0.004 {s.lamps.append(Lamp(at:at,reach:reach,color:color,size:size))}}
+        // Lamps cost the most, so one that hardly shines goes out, softly.
+        func lamp(_ at:V3,_ reach:Float,_ color:V3,_ size:Float=0.1) {
+            let b=simd_reduce_max(color)-0.02
+            if b>0 {s.lamps.append(Lamp(at:at,reach:reach,color:color*(b/(b+0.02)),size:size))}
+        }
         func card(_ way:V3,_ wide:Float,_ tall:Float,_ color:V3,_ soft:Float=0.15,up:V3=V3(0,1,0)) {s.cards.append(Card(way:way,up:up,half:SIMD2(wide,tall),color:color,soft:soft))}
         s.floor=deck;s.mirror=4.5;s.ground=V3(0,0,0);s.groundRough=0.10;s.rim=1.95
         s.middle=V3(0,1.0,-0.1);s.reach=2.95;s.bloom=0.8;s.vignette=0.35;s.grain=0.3
@@ -117,7 +121,7 @@ extension Diorama {
             for (i,p) in [V3(-3.3,3.55,-4.6),V3(-1.95,4.15,-5.6),V3(2.15,3.95,-5.0),V3(3.55,3.3,-3.6),V3(1.2,4.6,-6.2)].enumerated() {
                 let b:Float=0.9+0.1*sin(c.turn(8,Double(i)*0.3))
                 s.add("ctlamp",[Prop(at:p+V3(0.03*sin(c.turn(32,Double(i)*0.21)),0,0),glow:V4(m.bulb*0.5*b,b))],shadow:false)
-                s.spark(p,0.34,m.bulb*0.10*b);lamp(p,3.4,m.bulb*1.6*b)
+                s.spark(p,0.34,m.bulb*0.10*b);if i==0 || i==2 {lamp(p,3.8,m.bulb*2.2*b)}
             }
             s.add("ctlamp",[Prop(at:V3(-1.22,3.12,3.2)+V3(0.02*sin(c.turn(16)),0,0),glow:V4(m.bulb*0.5,0.9))],shadow:false)
             s.spark(V3(-1.22,3.12,3.2),0.20,m.bulb*0.12)
@@ -260,7 +264,7 @@ extension Diorama {
             // Light runs from the blow to the rim.
             if let n=c.of(i).last {p.run=V4(0.35+Float(n.age)*4,0.22,1.0*exp(-Float(n.age)*5),0)}
             s.add("ctskin",[p])
-            lamp(d.top+d.way*0.45+V3(0,0,0.1),2.4,m.pads[i]*0.45*on[i]*(d.wide*2+0.2),0.2)
+            lamp(d.top+d.way*0.45+V3(0,0,0.1),2.4,m.pads[i]*(i==0 ? 0.5:i==1 ? 0.6:0.75)*on[i],0.2)
         }
         // Cymbals rock on their pins.
         let both=c.of(2)
@@ -345,10 +349,10 @@ extension Diorama {
             if b>0.02 || i==36 {s.spark(at+V3(sin(a),0,cos(a))*0.05,0.10,warm*(0.8*b+(i==36 ? 0.10*wink:0)))}
             return Prop(at:at,size:1.5,turn:spin(a),glow:V4(warm*2.6*b,rest+b))
         })
-        for k in 0..<7 {
-            let a=Float(k-3)*0.42,first=38+(k-3)*3
+        for k in 0..<5 {
+            let a=Float(k-2)*0.60,first=38+(k-2)*4
             var b:Float=0;for i in 0..<5 {b+=ring[(first+i)%40]*0.2*shine}
-            lamp(V3(2.16*sin(a),0.20,2.16*cos(a)),1.8,warm*(0.03+0.22*b),0.12)
+            lamp(V3(2.16*sin(a),0.20,2.16*cos(a)),2.1,warm*(0.05+0.30*b),0.12)
         }
         // A stone on the dial for each pad.
         s.add("ctjewel",(0..<12).map{i in
