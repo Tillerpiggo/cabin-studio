@@ -60,24 +60,13 @@ extension Editor {
         var next=noteGrid
         next.triplet.toggle();setGrid(next)
     }
-    @objc func pickGrid(_ item:NSMenuItem){setGrid(NoteGrid.choices[item.tag])}
-    func gridMenu()->NSMenu {
-        let menu=NSMenu()
-        for (i,choice) in NoteGrid.choices.enumerated() {
-            if i==NoteGrid.divisions.count {menu.addItem(.separator())}
-            let item=menu.addItem(withTitle:choice.title+(choice.triplet ? "  Triplet":""),action:#selector(pickGrid(_:)),keyEquivalent:"")
-            item.target=self;item.tag=i
-            if choice==noteGrid {item.state = .on}
-        }
-        return menu
-    }
     static let gridControlWidth=93.0
     func gridControl(_ right:Double,_ y:Double){
         let left=right-Self.gridControlWidth
         icon("minus",left+9,y,"Coarser MIDI grid · ⌘2",noteGrid.division==NoteGrid.divisions.first ? dim:soft,button,18){self.stepGrid(-1)}
         let value=R(x:left+21,y:y-9,width:51,height:18)
         pill(value,noteGrid.title+" ⌄","MIDI grid · Notes snap to this length · ⌘3 for triplets"){
-            self.gridMenu().popUp(positioning:nil,at:P(x:value.minX,y:value.maxY),in:self)
+            self.showMenu(self.gridMenu(),nil,self,P(x:value.minX,y:value.maxY))
         }
         icon("plus",right-9,y,"Finer MIDI grid · ⌘1",noteGrid.division==NoteGrid.divisions.last ? dim:soft,button,18){self.stepGrid(1)}
     }

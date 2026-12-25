@@ -275,7 +275,7 @@ extension Editor {
                 case "decode":if let data {_=try? JSONDecoder().decode(Project.self,from:data)}
                 case "encode":_=try? JSONEncoder().encode(p)
                 case "scene":scene=Scene(p,audio.clip)
-                case "send":scene.configure(audio.mixer)
+                case "send":index.send(scene,audio.mixer,held)
                 default:redraw()
                 }
                 if display.panels != 0 {updateLayer()}

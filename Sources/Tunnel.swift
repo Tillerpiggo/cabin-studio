@@ -76,69 +76,25 @@ final class TunnelEngine {
     static let shared:TunnelEngine? = {
         do{return try TunnelEngine()}catch{print("Passage shader error",error);return nil}
     }()
-    let device:MTLDevice,queue:MTLCommandQueue
     private let trace:MTLComputePipelineState,edges:MTLComputePipelineState,develop:MTLComputePipelineState
-    private let shrink:MPSImageBilinearScale,near:MPSImageGaussianBlur,wide:MPSImageGaussianBlur
-    private let lock=NSLock()
-    private var store=[Int:[[MTLTexture]]]()
-    init(_ source:URL?=Bundle.main.url(forResource:"Passage",withExtension:"metal")) throws {
-        guard let gpu=MTLCreateSystemDefaultDevice(),let q=gpu.makeCommandQueue(),let source else{throw Problem("Missing Passage Metal support")}
-        device=gpu;queue=q
-        let lib=try gpu.makeLibrary(source:String(contentsOf:source,encoding:.utf8),options:nil)
+    init(_ source:URL?=nil) throws {
+        guard let shared=Gpu.shared else{throw Problem("Missing Metal support")}
+        let gpu=shared.device
+        let lib=try source.map{try gpu.makeLibrary(source:String(contentsOf:$0,encoding:.utf8),options:nil)} ?? shared.library("Passage")
         trace=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"tunnel")!)
         edges=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"edges")!)
         develop=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"develop")!)
-        shrink=MPSImageBilinearScale(device:gpu)
-        near=MPSImageGaussianBlur(device:gpu,sigma:2.2)
-        wide=MPSImageGaussianBlur(device:gpu,sigma:6)
-        near.edgeMode = .clamp;wide.edgeMode = .clamp
-    }
-    private func targets(_ n:Int)->[MTLTexture] {
-        if let existing=store[n]?.popLast() {return existing}
-        func texture(_ size:Int,_ byte:Bool=false)->MTLTexture {
-            let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:byte ? .bgra8Unorm:.rgba16Float,width:size,height:size,mipmapped:false)
-            d.storageMode=byte ? .shared:.private
-            d.usage=[.shaderRead,.shaderWrite]
-            return device.makeTexture(descriptor:d)!
-        }
-        let a=max(8,n/4),b=max(4,n/16)
-        return [texture(n),texture(n),texture(a),texture(a),texture(b),texture(b),texture(n,true),texture(n,true)]
     }
     // The picture is traced, edges get extra rays, then bloom and film.
-    @discardableResult
-    func draw(_ view:Tunnel,_ ctx:CGContext?,_ mixed:Bool=false,output:MTLTexture?=nil)->Bool {
-        autoreleasepool {
-            let n=output?.width ?? ctx!.width,t=lock.withLock{targets(n)},area=MTLRegionMake2D(0,0,n,n)
-            defer{lock.withLock{store[n,default:[]].append(t)}}
-            if mixed,let ctx {
-                ctx.flush()
-                t[6].replace(region:area,mipmapLevel:0,withBytes:ctx.data!,bytesPerRow:ctx.bytesPerRow)
-            }
-            var view=view
-            view.film.x=Float(n);view.film.y=mixed ? 1:0
-            let bytes=view.bytes
-            guard let cmd=queue.makeCommandBuffer() else{return false}
-            func run(_ pipeline:MTLComputePipelineState,_ list:[MTLTexture]) {
-                let pass=cmd.makeComputeCommandEncoder()!
-                pass.setComputePipelineState(pipeline)
-                for (i,image) in list.enumerated() {pass.setTexture(image,index:i)}
-                bytes.withUnsafeBytes{pass.setBytes($0.baseAddress!,length:$0.count,index:0)}
-                pass.dispatchThreads(MTLSize(width:n,height:n,depth:1),threadsPerThreadgroup:MTLSize(width:8,height:8,depth:1))
-                pass.endEncoding()
-            }
-            run(trace,[t[0]])
-            run(edges,[t[0],t[1]])
-            lock.lock()
-            shrink.encode(commandBuffer:cmd,sourceTexture:t[1],destinationTexture:t[2])
-            near.encode(commandBuffer:cmd,sourceTexture:t[2],destinationTexture:t[3])
-            shrink.encode(commandBuffer:cmd,sourceTexture:t[3],destinationTexture:t[4])
-            wide.encode(commandBuffer:cmd,sourceTexture:t[4],destinationTexture:t[5])
-            lock.unlock()
-            run(develop,[output ?? t[7],t[1],t[3],t[5],t[6]])
-            cmd.commit();cmd.waitUntilCompleted()
-            if let error=cmd.error {print("Passage",error);return false}
-            if let ctx {t[7].getBytes(ctx.data!,bytesPerRow:ctx.bytesPerRow,from:area,mipmapLevel:0)}
-            return true
-        }
+    func encode(_ take:Take,_ view:Tunnel,_ base:MTLTexture?,_ out:MTLTexture) {
+        let n=out.width,first=take.light(n),clean=take.light(n)
+        let a=take.light(max(8,n/4)),near=take.light(max(8,n/4)),b=take.light(max(4,n/16)),wide=take.light(max(4,n/16))
+        var view=view
+        view.film.x=Float(n);view.film.y=base==nil ? 0:1
+        let rows=view.bytes
+        take.compute(trace,[first],rows);take.compute(edges,[first,clean],rows)
+        take.shrink(clean,a);take.blur(2.2,a,near,edge:.clamp);take.shrink(near,b);take.blur(6,b,wide,edge:.clamp)
+        take.compute(develop,[out,clean,near,wide,base ?? take.blank],rows)
+        take.done(first,clean,a,near,b,wide)
     }
 }

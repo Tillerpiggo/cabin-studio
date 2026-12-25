@@ -297,6 +297,7 @@ trace("main")
 // Shader compilation dominates the first launch. Start it before AppKit.
 if !CommandLine.arguments.contains("--screens") {
     DispatchQueue.global(qos:.userInitiated).async{_=Helix.engine}
+    DispatchQueue.global(qos:.userInitiated).async{_=Galaxy.sky}
 }
 let app=NSApplication.shared
 let host=Host()

@@ -17,7 +17,7 @@ extension Track {
 extension FXUnit {
     // How far gone each pad has taken the instrument at beat t.
     func absence(_ hits:[FXHit],_ t:Double)->[Double] {
-        let lane=track.animated(t),depth=clamp(lane.height*lane.value(t),0,1)
+        let lane=dials.at(t),depth=clamp(lane.height*dials.value(t),0,1)
         // The Fade knob is in bars. The tail is how long coming back takes.
         let fade=max(0.02,lane.width*4),back=track.setting("release")
         var out=[Double](repeating:0,count:12)
@@ -42,21 +42,26 @@ extension FXUnit {
     // How much of the sound is left.
     func loudness(_ hits:[FXHit],_ t:Double)->Double {
         let left=absence(hits,t).reduce(1){$0*(1-$1)}
-        return 1-track.animated(t).volume*(1-left)
+        return 1-dials.at(t).volume*(1-left)
     }
 }
 extension Scene {
-    private func silencers(_ r:Int)->[FXUnit] {
-        project.rack(r).filter{project.enabled($0) && project.tracks[$0].silences}.map{FXUnit(project,$0)}
+    // The lanes that sound and the mutes that silence them.
+    private var silencers:[(row:Int,units:[FXUnit])] {
+        cast.once("silencers") {
+            guard project.tracks.contains(where:{$0.silences}) else{return []}
+            return inserts.sorted{$0.key<$1.key}.compactMap{r,all in
+                let units=all.filter{$0.track.silences}
+                return units.isEmpty || !project.tracks[r].sounding ? nil:(r,units)
+            }
+        }
     }
     // The written mutes as a curve for the mixer, for playback and movies.
     func muteGates()->[Gate] {
         guard project.tracks.contains(where:{$0.silences}) else{return []}
         let still=FXInput(live:[],midi:[:],pads:[:],clock:nil,audition:false),end=project.length
         var out=[Gate]()
-        for r in project.tracks.indices where !project.tracks[r].isFX && project.tracks[r].sounding && project.enabled(r) {
-            let units=silencers(r)
-            if units.isEmpty {continue}
+        for (r,units) in silencers {
             var times:Set<Double>=[0,end]
             // 1/32 beat inside anything that moves. An edge takes 4 ms at 120 BPM.
             func grid(_ a:Double,_ b:Double) {
@@ -101,9 +106,7 @@ extension Scene {
     // the mixer, so only what is held right now counts here.
     func liveGates(_ t:Double,_ input:FXInput,_ playing:Bool)->[Int:Double] {
         var out=[Int:Double]()
-        for r in project.tracks.indices where !project.tracks[r].isFX && project.tracks[r].sounding && project.enabled(r) {
-            let units=silencers(r)
-            if units.isEmpty {continue}
+        for (r,units) in silencers {
             out[r]=units.reduce(1.0){$0*$1.loudness($1.played(t,input,!playing),t)}
         }
         return out

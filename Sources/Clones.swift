@@ -353,7 +353,7 @@ extension FXUnit {
     }
     func build(_ hits:[FXHit],_ t:Double,_ clock:Double)->CloneBuild {
         var out=CloneBuild()
-        let lane=track.animated(t),spread=lane.height*lane.value(t),pace=lane.drive
+        let lane=dials.at(t),spread=lane.height*dials.value(t),pace=lane.drive
         let levels=nest(hits,t),whole=min(1,hits.map{unfold($0,t)}.max() ?? 0)
         let view=clamp(Int(track.setting("view")),0,3),surface=track.setting("face")>0,solid=track.setting("blend")==0
         // Every depth is a step of its own.
@@ -532,20 +532,21 @@ extension PluginView {
         }}
     }
     private func mixMenu(_ at:P) {
-        let all=cloneBanks
-        var list:[(String,Bool,Action?)]=[]
-        for (name,bank) in all {list.append(("All pads from "+name,track.clonePads.pads==bank.pads,{self.mix(pads:bank)}))}
-        list.append(("",false,nil))
-        list.append(("Base: none",track.clonePads.base.isEmpty,{self.mix(base:[])}))
-        for (name,bank) in all where !bank.base.isEmpty {list.append(("Base from "+name,track.clonePads.base==bank.base,{self.mix(base:bank.base)}))}
-        list.append(("",false,nil))
+        let all=cloneBanks,rig=track.clonePads
         // One structure, onto whatever is being edited.
-        let to=chain<0 ? "Base":"This pad"
-        for (name,bank) in all.dropFirst() {for (j,p) in bank.pads.enumerated() where name=="Worlds" || name=="Fractals" {
-            let title=p.name ?? bank.names[j]
-            list.append((to+" = "+title,false,{self.level=0;self.setLevels(p.levels,p.name)}))
-        }}
-        desk.popUp(list,nil,self,at)
+        func singles(_ name:String)->MenuItem {
+            let bank=all.first{$0.0==name}!.1
+            return MenuItem(name,children:bank.pads.enumerated().map{j,p in
+                MenuItem(p.name ?? bank.names[j]){self.level=0;self.setLevels(p.levels,p.name)}
+            })
+        }
+        let bases=[MenuItem("None",on:rig.base.isEmpty){self.mix(base:[])},.line]+all.filter{!$0.1.base.isEmpty}.map{name,bank in
+            MenuItem(name,on:rig.base==bank.base){self.mix(base:bank.base)}
+        }
+        desk.showMenu([MenuItem("Take from a preset"),
+            MenuItem("All Pads",art:.symbol("square.grid.3x3.fill"),children:all.map{name,bank in MenuItem(name,on:rig.pads==bank.pads){self.mix(pads:bank)}}),
+            MenuItem("Base",art:.symbol("square.3.layers.3d.bottom.filled"),children:bases),
+            MenuItem(chain<0 ? "One Structure for the Base":"One Structure for This Pad",art:.symbol("square.dashed"),children:[singles("Worlds"),singles("Fractals")])],nil,self,at)
     }
     func mix(pads bank:CloneRig?=nil,base:[CloneLevel]?=nil) {
         change{t in

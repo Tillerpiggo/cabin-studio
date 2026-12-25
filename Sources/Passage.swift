@@ -32,6 +32,7 @@ struct Touch {
 private func ease(_ u:Double)->Double {let x=clamp(u,0,1);return x*x*(3-2*x)}
 private func only(_ i:Int)->SIMD4<Double> {var v=SIMD4<Double>.zero;v[i]=1;return v}
 private struct Choice {var t:Double,to:SIMD4<Double>,lands:Bool}
+private typealias Wish=(t:Double,choice:Int,v:Double)
 private struct Move {
     var t0 = -1e9,t1 = -1e9,from:SIMD4<Double>,to:SIMD4<Double>
     func at(_ x:Double)->SIMD4<Double> {t1>t0 ? from+(to-from)*ease((x-t0)/(t1-t0)):to}
@@ -48,7 +49,7 @@ private func follow(_ list:[Choice],from start:SIMD4<Double>,to x:Double,_ span:
     return move.at(x)
 }
 // Notes of one kind struck together share the tunnel in proportion.
-private func gathered(_ notes:[(t:Double,choice:Int,v:Double)],_ lands:Bool)->[Choice] {
+private func gathered(_ notes:[Wish],_ lands:Bool)->[Choice] {
     var out=[Choice]()
     for n in notes.sorted(by:{$0.t<$1.t}) {
         if let last=out.last,n.t-last.t<0.04 {out[out.count-1].to+=only(n.choice)*max(0.05,n.v)}
@@ -61,13 +62,13 @@ private func gathered(_ notes:[(t:Double,choice:Int,v:Double)],_ lands:Bool)->[C
 extension Scene {
     // Beats of travel up to t with the Speed knob and its automation. The
     // curve is a string of straight lines, so its area is exact.
-    private func passageTravel(_ lane:Track,_ t:Double)->Double {
-        let points=lane.points("Bounce").sorted{$0.key<$1.key}
-        guard let first=points.first else{return lane.drive*t}
-        func speed(_ v:Double)->Double {min(1.5,lane.drive*v)}
-        var x=min(t,Double(first.key)/4),y=speed(first.value),sum=x*y
-        for p in points.dropFirst() where x<t {
-            let at=Double(p.key)/4,next=speed(p.value)
+    private func passageTravel(_ lane:Player,_ t:Double)->Double {
+        let drive=lane.track.drive,curve=lane.speed
+        guard let first=curve.keys.first else{return drive*t}
+        func speed(_ i:Int)->Double {min(1.5,drive*curve.values[i])}
+        var x=min(t,Double(first)/4),y=speed(0),sum=x*y
+        for i in curve.keys.indices.dropFirst() where x<t {
+            let at=Double(curve.keys[i])/4,next=speed(i)
             if at<=t {sum+=(at-x)*(y+next)/2;x=at;y=next}else{
                 let v=y+(next-y)*(t-x)/(at-x)
                 sum+=(t-x)*(y+v)/2;x=t
@@ -77,33 +78,45 @@ extension Scene {
     }
     // The three blends at a moment: shape, walls and light.
     func passageLook(_ t:Double,_ midi:[UUID:[Pitch]],_ pads:[Int:[Pitch]])->[SIMD4<Double>]? {
-        guard let first=project.tracks.indices.first(where:{project.tracks[$0].instrument==passageID && project.enabled($0) && project.tracks[$0].volume>0}) else{return nil}
-        let lead=project.tracks[first],span=passageMorphs[lead.passageMorph].1,length=project.length
-        var written=[[(t:Double,choice:Int,v:Double)]](repeating:[],count:3),played=written,idle=written,passing=written
-        var keepPlayed=1.0,keepIdle=1.0,keepPassing=0.0
-        for (r,lane) in project.tracks.enumerated() where lane.instrument==passageID && project.enabled(r) && lane.volume>0 {
-            func add(_ list:inout [[(t:Double,choice:Int,v:Double)]],_ pitch:Int,_ at:Double,_ v:Double) {
-                let j=lane.effect(pitch)
+        let lanes=cast.playing(passageID).filter{$0.track.volume>0}
+        guard let lead=lanes.first?.track else{return nil}
+        let span=passageMorphs[lead.passageMorph].1,length=project.length
+        var played=[[Wish]](repeating:[],count:3),idle=played,passing=played
+        var keepPlayed=1.0,keepIdle=1.0,keepPassing=0.0,fresh=Set<UUID>()
+        for player in lanes {
+            func add(_ list:inout [[Wish]],_ pitch:Int,_ at:Double,_ v:Double) {
+                let j=player.track.effect(pitch)
                 if j<12 {list[j/4].append((at,j%4,v))}
             }
-            let hands=touches.filter{$0.lane==lane.midi?.id}
+            let part=player.track.midi?.id,hands=touches.filter{$0.lane==part}
             // A take being recorded still morphs the way it was played.
-            let fresh=Set(hands.filter{!$0.idle && $0.freed==nil && $0.age<span}.map(\.id))
-            for n in lane.midi?.notes ?? (r<3 ? lane.drumNotes(r):[]) where n.start<length && !fresh.contains(n.id) {add(&written,n.pitch,n.start,n.velocity)}
+            fresh.formUnion(hands.filter{h in !h.idle && h.freed==nil && h.age<span && player.notes.place(h.id) != nil}.map(\.id))
             for h in hands {
                 let keep=h.freed.map{1-ease($0)} ?? 1
                 if h.idle {keepIdle=min(keepIdle,keep);add(&idle,h.pitch,-h.age,h.velocity)}
                 else{keepPlayed=min(keepPlayed,keep);add(&played,h.pitch,t-h.age,h.velocity)}
             }
             // Previews of written notes only visit. The notes take over again.
-            let known=Set(hands.map(\.id)).union((lane.midi?.notes ?? []).map(\.id))
-            for n in (lane.midi.flatMap{midi[$0.id]} ?? [])+(pads[r] ?? []) where !known.contains(n.id) && n.start<=t {
+            let known=Set(hands.map(\.id))
+            for n in (part.flatMap{midi[$0]} ?? [])+(pads[player.row] ?? []) where !known.contains(n.id) && player.notes.place(n.id)==nil && n.start<=t {
                 keepPassing=max(keepPassing,1-ease((t-n.start-n.duration-2.5)/3))
                 add(&passing,n.pitch,n.start-t,n.velocity)
             }
         }
+        // The choices of the arrangement, by kind and in order.
+        func written()->[[Choice]] {
+            var list=[[Wish]](repeating:[],count:3)
+            for player in lanes {
+                for n in player.notes.all where n.start<length && !fresh.contains(n.id) {
+                    let j=player.track.effect(n.pitch)
+                    if j<12 {list[j/4].append((n.start,j%4,n.velocity))}
+                }
+            }
+            return list.map{gathered($0,lead.passageLands)}
+        }
+        let scores=fresh.isEmpty ? cast.once("passage",written):written()
         return (0..<3).map{kind in
-            let score=gathered(written[kind],lead.passageLands),count=score.count,base=only(lead.passageBase(kind))
+            let score=scores[kind],count=score.count,base=only(lead.passageBase(kind))
             func hit(_ i:Int)->Choice? {
                 guard count>0 else{return nil}
                 let lap=Int(floor(Double(i)/Double(count)))
@@ -113,13 +126,23 @@ extension Scene {
             func following(_ x:Double)->Int {
                 guard count>0 else{return 0}
                 let lap=project.looping ? floor(x/length):0,y=x-lap*length
-                return (score.firstIndex{$0.t>y} ?? count)+Int(lap)*count
+                var lo=0,hi=count
+                while lo<hi {let m=(lo+hi)/2;if score[m].t<=y {lo=m+1}else{hi=m}}
+                return lo+Int(lap)*count
             }
             func scheduled(_ x:Double,with hand:[Choice]=[])->SIMD4<Double> {
                 guard count>0 || !hand.isEmpty else{return base}
-                // A landed note is a fresh start. Otherwise morphs may still be
-                // interrupting each other, so a whole lap is followed.
-                let from=following(min(x,hand.first?.t ?? x))-(lead.passageLands ? 2:min(2*count,2000)),to=max(from,following(x))
+                // A landed note is a fresh start. So is one that comes after the
+                // last morph is over. Between those, morphs interrupt each other.
+                let next=following(min(x,hand.first?.t ?? x)),far=next-min(2*count,2000)
+                var from=next-2
+                if !lead.passageLands {
+                    from=next-1
+                    while from>far {
+                        if let a=hit(from-1),let b=hit(from),b.t-a.t<span {from-=1}else{break}
+                    }
+                }
+                let to=max(from,following(x))
                 let list=((from...to).compactMap(hit)+hand).sorted{$0.t<$1.t}
                 return follow(list,from:hit(from-1)?.to ?? base,to:x,span)
             }
@@ -132,8 +155,8 @@ extension Scene {
     }
     func passageView(_ t:Double,_ midi:[UUID:[Pitch]],_ pads:[Int:[Pitch]])->Tunnel? {
         guard let look=passageLook(t,midi,pads) else{return nil}
-        let lanes=project.tracks.indices.filter{project.tracks[$0].instrument==passageID && project.enabled($0) && project.tracks[$0].volume>0}
-        let source=project.tracks[lanes[0]],lane=source.animated(t),length=project.length
+        let lanes=cast.playing(passageID).filter{$0.track.volume>0}
+        let source=lanes[0],lane=source.at(t),length=project.length
         func f(_ v:SIMD4<Double>)->SIMD4<Float> {SIMD4<Float>(v)}
         // A loop covers a whole, even number of hoops, so its ends meet.
         let total=passageTravel(source,length),cells=project.looping ? (total<0.5 ? 0:max(2,2*(total/2).rounded())):0
@@ -146,12 +169,12 @@ extension Scene {
             let turns=project.looping ? max(1,(length/beats).rounded())/length:1/beats
             return clock*tau*turns
         }
-        let twist=lane.gap,size=clamp(0.36+0.64*lane.height*lane.value(t),0.36,1.7)
+        let twist=lane.gap,size=clamp(0.36+0.64*lane.height*source.value(t),0.36,1.7)
         var view=Tunnel()
         view.camera=f(SIMD4(z+wrap,0.075*twist,0.0040*sin(swing(16)),0.0028*sin(swing(8)+1)))
         view.body=f(SIMD4(0.24*twist*sin(swing(16)+0.6),size,max(0.25,lane.width),wrap))
         view.shape=f(look[0]);view.walls=f(look[1])
-        view.film.z=Float(min(1,lanes.map{project.tracks[$0].animated(t).volume}.max()!))
+        view.film.z=Float(min(1,lanes.map{$0.at(t).volume}.max()!))
         view.film.w=Float(swing(4).truncatingRemainder(dividingBy:tau))
         let dye=[(0.0,1.0),(-2.9,1),(-0.75,1),(2.2,1),(0.75,1),(-2.45,1),(0,0)][lane.color]
         view.rig=TunnelRig.blend(f(look[2])).dyed(Float(dye.0),Float(dye.1))
@@ -159,12 +182,12 @@ extension Scene {
         // Every hit sends a wave of light away down the tunnel.
         var waves=[(age:Double,v:Double)]()
         func send(_ age:Double,_ v:Double) {if age>=0 && age<4.5 {waves.append((age,v))}}
-        for r in lanes {
-            let tr=project.tracks[r],hands=touches.filter{$0.lane==tr.midi?.id && !($0.idle && $0.freed != nil)}
+        for player in lanes {
+            let tr=player.track,hands=touches.filter{$0.lane==tr.midi?.id && !($0.idle && $0.freed != nil)}
             var known=Set(hands.map(\.id))
             for h in hands where tr.effect(h.pitch)<12 {send(h.age,h.velocity)}
-            for n in (tr.midi.flatMap{midi[$0.id]} ?? [])+(pads[r] ?? []) where known.insert(n.id).inserted && tr.effect(n.pitch)<12 {send(t-n.start,n.velocity)}
-            for n in tr.midi?.notes ?? (r<3 ? tr.drumNotes(r):[]) where n.start<length && !known.contains(n.id) && tr.effect(n.pitch)<12 {
+            for n in (tr.midi.flatMap{midi[$0.id]} ?? [])+(pads[player.row] ?? []) where known.insert(n.id).inserted && tr.effect(n.pitch)<12 {send(t-n.start,n.velocity)}
+            for n in player.notes.near(t,back:4.5,lap:self.lap) where n.start<length && !known.contains(n.id) && tr.effect(n.pitch)<12 {
                 send(t-n.start,n.velocity)
                 if project.looping {send(t-n.start+length,n.velocity)}
             }
@@ -315,7 +338,7 @@ func checkPassage() throws {
                 // A note on beat one lights the tunnel at once, so compare without waves.
                 func picture(_ t:Double)->[UInt8] {
                     var v=s.passageView(t,[:],[:])!;v.pulses=[]
-                    let c=bitmap(240);TunnelEngine.shared!.draw(v,c);return Array(UnsafeRawBufferPointer(start:c.data!,count:240*c.bytesPerRow))
+                    let c=Take.still(240){TunnelEngine.shared!.encode($0,v,nil,$1)}!;return Array(UnsafeRawBufferPointer(start:c.data!,count:240*c.bytesPerRow))
                 }
                 // The seam may move the picture no more than the same step does just after it.
                 let seam=change(picture(q.length-0.0005),picture(0.0005)),step=change(picture(0.0005),picture(0.0015))
@@ -421,24 +444,7 @@ func passageUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     e.restore();try need(e.p==demo,"undo")
 
     // Live playback writes to the screen surface. It must match export.
-    let plane=CAMetalLayer(),scene=e.scene,direct=DispatchSemaphore(value:0)
-    plane.device=TunnelEngine.shared!.device;plane.pixelFormat = .bgra8Unorm
-    plane.framebufferOnly=false;plane.drawableSize=CGSize(width:480,height:480)
-    var shown=[UInt8](repeating:0,count:480*480*4)
-    DispatchQueue.global().async {
-        if let d=scene.renderDirect(plane,17,480,[10,10,10],[:],[:]) {
-            let gpu=TunnelEngine.shared!,b=gpu.device.makeBuffer(length:shown.count,options:.storageModeShared)!
-            let cmd=gpu.queue.makeCommandBuffer()!,copy=cmd.makeBlitCommandEncoder()!
-            copy.copy(from:d.texture,sourceSlice:0,sourceLevel:0,sourceOrigin:MTLOrigin(),sourceSize:MTLSize(width:480,height:480,depth:1),
-                      to:b,destinationOffset:0,destinationBytesPerRow:480*4,destinationBytesPerImage:shown.count)
-            copy.endEncoding();cmd.commit();cmd.waitUntilCompleted()
-            memcpy(&shown,b.contents(),shown.count)
-        }
-        direct.signal()
-    }
-    direct.wait()
-    let still=scene.render(17,size:480).dataProvider!.data! as Data
-    try need(shown.contains{$0 != 0} && zip(shown,still).allSatisfy{abs(Int($0)-Int($1))<=1},"the live stage must match export")
+    try liveMatchesExport(e.scene,17)
     e.saved=e.p;e.replace(Project(name:"Untitled"));e.addHelix(passageID)
     e.arm();e.press(3,63,1,"a");e.release("a");e.press(3,69,0.8,"b");e.release("b")
     try need(e.grips.count==2 && e.grips.allSatisfy{$0.recorded && !$0.idle},"recorded pads are played live")

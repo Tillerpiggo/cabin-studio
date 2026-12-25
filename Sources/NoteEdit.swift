@@ -38,24 +38,6 @@ extension Editor {
             }else{q.tracks[r].midi?.sound=index == -2 ? nil:index}
         }
     }
-    func soundMenu(_ point:P,_ view:NSView?=nil){
-        if p.tracks[selected].visualFX {mapMenu(point,view);return}
-        let menu=NSMenu()
-        let track=p.tracks[selected]
-        if selected<3 && track.instrument != 8 {
-            let item=menu.addItem(withTitle:drumNames[selected]+" · Kit",action:#selector(pickSound(_:)),keyEquivalent:"")
-            item.target=self;item.tag = -2
-            if track.kitVoice != nil {item.state = .on}
-            menu.addItem(.separator())
-        }
-        for i in -1...(track.instrument==8 ? 0:3) {
-            let item=menu.addItem(withTitle:i<0 ? "Visual only":sounds[i],action:#selector(pickSound(_:)),keyEquivalent:"")
-            item.target=self;item.tag=i
-            if track.kitVoice==nil && i==track.patch {item.state = .on}
-        }
-        menu.popUp(positioning:nil,at:view.map{$0.convert(point,from:nil)} ?? point,in:view ?? self)
-    }
-    @objc func pickSound(_ item:NSMenuItem){chooseSound(item.tag)}
     func listen(_ note:Pitch){
         let tr=p.tracks[selected]
         guard !playing,p.enabled(selected) else{return}

@@ -23,7 +23,7 @@ final class LiveDisplay {
     var frames=0,directFrames=0
     var lastSize=0
     var captureImage:CGImage?
-    var average=0.0,lastSubmit=0.0
+    var average=0.0,lastSubmit=0.0,pace=Pace()
     var refine=0,fastMotionUntil=0.0,pressureUntil=0.0
     var motionCost=0.0
     let lowPriority=DispatchQueue(label:"studio.cabin.preview.navigation",qos:.utility,autoreleaseFrequency:.workItem)
@@ -31,7 +31,7 @@ final class LiveDisplay {
     var showMetal=false
     var metalAvailable:Bool {metal.device != nil}
     func attach(_ parent:CALayer) {
-        metal.device=MTLCreateSystemDefaultDevice()
+        metal.device=Gpu.shared?.device
         metal.pixelFormat = .bgra8Unorm
         metal.framebufferOnly=false
         metal.colorspace=rgbSpace
@@ -188,6 +188,7 @@ extension Editor {
         d.metal.isHidden=hidden || !d.showMetal
         CATransaction.commit()
         updateCursors()
+        if tracksOnly || perform,shelves.field != nil {DispatchQueue.main.async{[weak self] in self?.endSearch()}}
     }
     func requestPreview(){
         let d=display
@@ -203,15 +204,15 @@ extension Editor {
         let realtime=playing || coastSpeed>0 || navigating || !held.isEmpty || !tails.isEmpty || !padFlashes.isEmpty
         let mirrored=perform || external
         let pixels=stageRect.width*(window?.backingScaleFactor ?? 2)
-        let size:Int
-        if mirrored {size=1080}
-        else if !realtime {size=pixels>720 ? 960:720}
-        else if pixels<=480 || pressure {size=480}
-        else if pixels<=600 || (navigating && d.average>0.014) {size=600}
-        else {size=pixels>800 && !navigating ? 960:720}
-        let p=scene.project
-        let direct=d.metalAvailable && !external && window?.isVisible==true &&
-            p.spin==0 && p.glow==0 && scene.layers.isEmpty && (scene.visualOnly || p.tracks.allSatisfy{$0.instrument>=6 && !$0.visualFX})
+        let full:Int
+        if mirrored {full=1080}
+        else if !realtime {full=pixels>720 ? 960:720}
+        else if pixels<=480 || pressure {full=480}
+        else if pixels<=600 || (navigating && d.average>0.014) {full=600}
+        else {full=pixels>800 && !navigating ? 960:720}
+        let moving=realtime && !navigating,size=moving ? d.pace.fit(full,clock):full
+        // The second window shares a still picture with the main one.
+        let direct=d.metalAvailable && !external && window?.isVisible==true
         let plane=direct ? d.metal:nil
         if direct && d.lastSize != size {
             d.metal.drawableSize=CGSize(width:size,height:size)
@@ -232,6 +233,7 @@ extension Editor {
                 d.busy=false
                 guard revision==self.previewRevision else{d.pending=true;return}
                 d.average=d.average==0 ? elapsed:d.average*0.85+elapsed*0.15
+                if moving {d.pace.learn(size,elapsed)}
                 d.frames+=1;d.lastFrame=time
                 if d.frames==1 {trace("first stage frame")}
                 let changed=d.showMetal != (drawable != nil)
@@ -254,48 +256,13 @@ extension Editor {
 }
 
 extension Scene {
-    // Pure Metal stages write BGRA directly into the display surface. Mixed
-    // vector/Metal scenes and a second monitor share a single immutable image.
+    // Draws straight into the memory the screen shows.
     func renderDirect(_ layer:CAMetalLayer,_ t:Double,_ n:Int,_ ages:[Double],_ parts:[UUID:[Pitch]],_ pads:[Int:[Pitch]])->CAMetalDrawable? {
         precondition(!Thread.isMainThread)
-        // Rift needs the finished stage first, so it takes the shared image.
-        if project.usesRift || project.usesMasque {return nil}
-        if !layers.isEmpty {return nil}
-        if visualOnly,project.allRosette {
-            guard let page=rosettePage(t,parts,pads),let engine=Rosette.engine,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
-            return engine.draw(page,nil,output:dst.texture) ? dst:nil
-        }
-        if visualOnly,project.allLoom {
-            guard let page=loomPage(t,parts,pads),let engine=Loom.engine,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
-            return engine.draw(page,nil,output:dst.texture) ? dst:nil
-        }
-        if visualOnly,project.allPassage {
-            guard let view=passageView(t,parts,pads),let engine=TunnelEngine.shared,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
-            return engine.draw(view,nil,output:dst.texture) ? dst:nil
-        }
-        if visualOnly,project.allMurmur {
-            guard let sky=murmurSky(t,parts,pads),let engine=Murmur.engine,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
-            return engine.draw(sky,nil,output:dst.texture) ? dst:nil
-        }
-        for id in [solidsID,popID] where visualOnly && project.only(id) {
-            guard let stage=shapeStage(id,t,parts,pads),let engine=Solids.engine,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
-            return engine.draw(stage,nil,pop:id==popID,output:dst.texture) ? dst:nil
-        }
-        if visualOnly,let engine=Helix.engine {
-            let a=visualData(helixID,t,parts,pads),b=visualData(latticeID,t,parts,pads)
-            guard a==nil || b==nil,!project.usesRosette,!project.usesLoom,!project.usesMurmur,!project.uses(solidsID),!project.uses(popID),!project.usesPassage,let data=a ?? b,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
-            return engine.draw(data,nil,symmetry:b != nil,output:dst.texture) ? dst:nil
-        }
-        if let data=water(t,ages,parts,pads),let engine=Tide.engine {
-            let bursts=novaBursts(t,ages,parts,pads,sky:true)
-            guard let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
-            return engine.draw(data,nil,false,bursts,output:dst.texture) ? dst:nil
-        }
-        let bursts=novaBursts(t,ages,parts,pads)
-        guard !bursts.isEmpty,let engine=Nova.engine,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
-        let base=bitmap(n),styles=Array(repeating:Style(),count:3)
-        rush(base.data!.assumingMemoryBound(to:UInt8.self),Int32(n),Int32(base.bytesPerRow),nil,0,Float(t),styles,false)
-        return engine.draw(bursts,base,output:dst.texture) ? dst:nil
+        guard let gpu=Gpu.shared,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
+        let take=Take(gpu)
+        picture(take,t,playing(ages,parts,pads),dst.texture)
+        return take.finish() ? dst:nil
     }
 }
 

@@ -11,11 +11,12 @@ final class Tide {
     let metal:Nova
     let spray:MTLRenderPipelineState
     let stages:[MTLComputePipelineState]
-    var skies=[Int:[MTLTexture]](),peaks=[Int:MTLTexture]()
+    private let lock=NSLock()
+    private var peaks=[Int:MTLTexture]()
     init() throws {
-        guard let m=Nova.engine,let source=Bundle.main.url(forResource:"Tide",withExtension:"metal") else {throw Problem("Missing Metal support")}
+        guard let m=Nova.engine,let shared=Gpu.shared else {throw Problem("Missing Metal support")}
         metal=m
-        let lib=try m.gpu.makeLibrary(source:String(contentsOf:source,encoding:.utf8),options:nil)
+        let lib=try shared.library("Tide")
         let pipeline=MTLRenderPipelineDescriptor()
         pipeline.vertexFunction=lib.makeFunction(name:"droplets")
         pipeline.fragmentFunction=lib.makeFunction(name:"glisten")
@@ -30,69 +31,40 @@ final class Tide {
             return try m.gpu.makeComputePipelineState(function:f)
         }
     }
-    @discardableResult
-    func draw(_ data:[SIMD4<Float>],_ ctx:CGContext?,_ foreground:Bool,_ nova:[Burst],output:MTLTexture?=nil)->Bool {
-        let m=metal
-        return autoreleasepool {
-            let n=output?.width ?? ctx!.width,region=MTLRegionMake2D(0,0,n,n)
-            m.lock.lock()
-            let t=m.textures(n)
-            if skies[n]?.isEmpty != false {
-                let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.rgba16Float,width:n*5/4,height:n*3/4,mipmapped:true)
-                d.storageMode = .private;d.usage=[.shaderWrite,.shaderRead]
-                skies[n]=[m.gpu.makeTexture(descriptor:d)!]
-            }
-            if foreground,let ctx {ctx.flush();t[6].replace(region:region,mipmapLevel:0,withBytes:ctx.data!,bytesPerRow:ctx.bytesPerRow)}
-            let sky=skies[n]!.removeLast()
-            defer{m.lock.withLock{skies[n]!.append(sky);m.pools[n,default:[]].append(t)}}
-            let cmd=m.queue.makeCommandBuffer()!
-            var uniforms=data
-            uniforms[1].w=(foreground ? 1:0)+(nova.isEmpty ? 0:2)
-            func compute(_ i:Int,_ textures:[MTLTexture]){
-                let encoder=cmd.makeComputeCommandEncoder()!
-                encoder.setComputePipelineState(stages[i])
-                for (index,target) in textures.enumerated(){encoder.setTexture(target,index:index)}
-                uniforms.withUnsafeBytes{encoder.setBytes($0.baseAddress!,length:$0.count,index:0)}
-                encoder.dispatchThreads(MTLSize(width:textures[0].width,height:textures[0].height,depth:1),threadsPerThreadgroup:MTLSize(width:16,height:8,depth:1))
-                encoder.endEncoding()
-            }
-            if peaks[n]==nil {
-                let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.rgba16Float,width:sky.width,height:sky.height,mipmapped:false)
-                d.storageMode = .private;d.usage=[.shaderWrite,.shaderRead]
-                peaks[n]=m.gpu.makeTexture(descriptor:d)
-                compute(3,[sky,m.noise])
-                compute(4,[peaks[n]!,sky])
-            }
-            if !nova.isEmpty {m.encodeCloud(nova,n,t,cmd)}
-            compute(0,[sky,m.noise,peaks[n]!,t[0],t[1]])
-            let mip=cmd.makeBlitCommandEncoder()!
-            mip.generateMipmaps(for:sky);mip.endEncoding()
-            compute(1,[t[0],sky,m.noise])
-            let count=Int(data[0].w)
-            let sprayCount=data[2].x+data[3].x+data[4].x>0.001 ? 16:0
-            if count+sprayCount>0 {
-                let pass=MTLRenderPassDescriptor()
-                pass.colorAttachments[0].texture=t[0]
-                pass.colorAttachments[0].loadAction = .load
-                pass.colorAttachments[0].storeAction = .store
-                let render=cmd.makeRenderCommandEncoder(descriptor:pass)!
-                render.setRenderPipelineState(spray)
-                uniforms.withUnsafeBytes{render.setVertexBytes($0.baseAddress!,length:$0.count,index:0)}
-                var pixels=Float(n)
-                render.setVertexBytes(&pixels,length:4,index:1)
-                render.drawPrimitives(type:.point,vertexStart:0,vertexCount:1600,instanceCount:count+sprayCount)
-                render.endEncoding()
-            }
-            m.scale.encode(commandBuffer:cmd,sourceTexture:t[0],destinationTexture:t[2])
-            m.tight.encode(commandBuffer:cmd,sourceTexture:t[2],destinationTexture:t[3])
-            m.scale.encode(commandBuffer:cmd,sourceTexture:t[3],destinationTexture:t[4])
-            m.broad.encode(commandBuffer:cmd,sourceTexture:t[4],destinationTexture:t[5])
-            compute(2,[output ?? t[7],t[0],t[3],t[5],t[6]])
-            cmd.commit();m.lock.unlock();cmd.waitUntilCompleted()
-            if let e=cmd.error {print(e);return false}
-            if let ctx,output==nil {t[7].getBytes(ctx.data!,bytesPerRow:ctx.bytesPerRow,from:region,mipmapLevel:0)}
-            return true
+    // The mountains never move, so they are drawn once for each size.
+    private func ridges(_ n:Int)->MTLTexture {
+        lock.withLock {
+            if let ready=peaks[n] {return ready}
+            if peaks.count>8 {peaks.removeAll()}
+            let take=Take(Gpu.shared!),map=take.light(n*5/4,.mips,high:n*3/4),far=take.light(n*5/4,high:n*3/4)
+            take.compute(stages[3],[map,metal.noise]);take.compute(stages[4],[far,map])
+            // Sent off at once, so every later picture finds it finished.
+            take.cmd.commit()
+            peaks[n]=far
+            return far
         }
+    }
+    func encode(_ take:Take,_ data:[SIMD4<Float>],_ nova:[Burst],_ base:MTLTexture?,_ out:MTLTexture) {
+        let n=out.width,noise=metal.noise,sky=take.light(n*5/4,.mips,high:n*3/4),far=ridges(n)
+        var uniforms=data
+        uniforms[1].w=(base==nil ? 0:1)+(nova.isEmpty ? 0:2)
+        let (lake,dust)=nova.isEmpty ? (take.light(n),take.light(n/2)):metal.cloud(take,nova,n)
+        take.compute(stages[0],[sky,noise,far,lake,dust],uniforms)
+        take.mips(sky)
+        take.compute(stages[1],[lake,sky,noise],uniforms)
+        let count=Int(data[0].w)+(data[2].x+data[3].x+data[4].x>0.001 ? 16:0)
+        if count>0 {
+            take.render([lake],clear:nil) {drops in
+                drops.setRenderPipelineState(spray)
+                uniforms.withUnsafeBytes{drops.setVertexBytes($0.baseAddress!,length:$0.count,index:0)}
+                var pixels=Float(n)
+                drops.setVertexBytes(&pixels,length:4,index:1)
+                drops.drawPrimitives(type:.point,vertexStart:0,vertexCount:1600,instanceCount:count)
+            }
+        }
+        let (tight,broad)=metal.bloom(take,lake)
+        take.compute(stages[2],[out,lake,tight,broad,base ?? lake],uniforms)
+        take.done(sky,lake,dust,tight,broad)
     }
 }
 
@@ -100,9 +72,9 @@ extension Scene {
     func water(_ t:Double,_ live:[Double],_ midi:[UUID:[Pitch]],_ pads:[Int:[Pitch]])->[SIMD4<Float>]? {
         var drops=[(SIMD4<Float>,SIMD4<Float>)]()
         var sky=SIMD3<Float>.zero,wind=0.0,weight=0.0,impact=0.0
-        for (r,lane) in project.tracks.enumerated() where lane.instrument==7 && project.enabled(r) {
-            let tr=lane.animated(t),c=tones[tr.color],mode=tr.burstMode ?? min(r,2)
-            let gain=tr.height*tr.value(t)*(r>=3 ? tr.volume:1)
+        for player in cast.playing(7) {
+            let r=player.row,tr=player.at(t),c=tones[tr.color],mode=tr.burstMode ?? min(r,2)
+            let gain=tr.height*player.value(t)*(r>=3 ? tr.volume:1)
             guard gain>0 else{continue}
             let color=SIMD3<Float>(Float(c>>16),Float((c>>8)&255),Float(c&255))/255
             wind+=tr.drive*gain;weight+=gain
@@ -131,11 +103,11 @@ extension Scene {
             }
             if let part=tr.midi {
                 let held=midi[part.id] ?? []
-                for e in part.notes where !held.contains(where:{$0.id==e.id}) {event(e.start,r<3 ? 60+e.pitch-drumRoots[r]:e.pitch,e.velocity,r<3 ? 2*e.duration:e.duration)}
+                for e in player.notes.near(t,back:8,lap:lap) where !held.contains(where:{$0.id==e.id}) {event(e.start,r<3 ? 60+e.pitch-drumRoots[r]:e.pitch,e.velocity,r<3 ? 2*e.duration:e.duration)}
                 for e in pads[r] ?? [] {pulse(e.start,e.pitch,e.velocity,0.5,true)}
                 for e in held {pulse(e.start,e.pitch,e.velocity,e.duration,true)}
             } else {
-                for (k,h) in tr.hits {event(Double(k)/4,60,h.v,0.5)}
+                for n in player.notes.near(t,back:8,lap:lap) {event(n.start,60,n.velocity,0.5)}
                 if let recent=pads[r] {for e in recent {pulse(e.start,e.pitch,e.velocity,0.5,true)}}
                 else if live[r]<8 {pulse(t-live[r],60,1,0.5,true)}
             }

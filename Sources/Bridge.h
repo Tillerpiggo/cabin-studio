@@ -17,15 +17,6 @@ void setLanes(void *p,const int *lanes,const int *counts,int lists,const BassNot
 void keyBass(void *p,unsigned long long token,float frequency,float level,float duration,int patch);
 void bassSpectrum(const float *pcm,int frames,double rate,float *out,int ticks);
 double detectTempo(const float *pcm,int frames,double rate,double *strength);
-void rush(unsigned char *pixels,int size,int stride,const E *events,int count,float time,const Style *style,bool score);
-void renderSolo(bool on);
-bool renderingSolo(void);
-void drawn(bool ok);
-bool drawFailed(void);
-void eachBand(int count,void (^body)(size_t));
-void shrink4(const unsigned char *src,int stride,int n,unsigned char *dst,int dstStride);
-void addGlow4(unsigned char *dst,int stride,int n,const unsigned char *small,int smallStride,double amount);
-void spinStage(const unsigned char *src,int stride,unsigned char *dst,int dstStride,int n,double angle,double zoom);
 // Painting the window, in Brush.cpp. A sketch is a list of steps, and `brush`
 // puts the ones that touch `job` into pixels. Rows count from the top.
 typedef struct {int x0,y0,x1,y1;} Cut;

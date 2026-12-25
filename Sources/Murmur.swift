@@ -35,24 +35,50 @@ struct MurmurSky {
     static let kick=8,glint=12,comet=16,move=20,pose=26
 }
 
+private extension Track {
+    func strike(_ n:Pitch,_ kind:Int)->Strike {
+        Strike(start:n.start,kind:kind,v:n.velocity,length:n.duration,seed:Int((n.start*96).rounded())%9973+n.pitch)
+    }
+}
 extension Scene {
+    // The written snares and crashes, and the shape each one leads to. Around a
+    // loop, the song opens on the shape its last hit left behind.
+    private var journey:(turns:[Strike],goal:[Int],opening:Int) {
+        cast.once("murmur") {
+            let lanes=cast.playing(murmurID).filter{$0.track.volume>0},path=journeys[lanes[0].track.murmurPathMode]
+            var hits=[Strike](),turns=[Strike]()
+            for player in lanes {
+                for n in player.notes.all where n.start<project.length {
+                    let j=player.track.effect(n.pitch)
+                    if j==1 || j==9 {hits.append(player.track.strike(n,j))}
+                }
+            }
+            for h in hits.sorted(by:{$0.start<$1.start}) {
+                if let last=turns.last,h.start-last.start<0.06 {if h.kind==9 {turns[turns.count-1]=h}}else{turns.append(h)}
+            }
+            var goal=turns.indices.map{path[($0+1)%path.count]}
+            if project.looping,turns.count>1,path.count>2,goal.last==goal.first {goal[goal.count-1]=path[(turns.count+1)%path.count]}
+            return (turns,goal,project.looping ? goal.last ?? path[0]:path[0])
+        }
+    }
     func murmurSky(_ t:Double,_ midi:[UUID:[Pitch]],_ pads:[Int:[Pitch]])->MurmurSky? {
-        var first:Track?,base:Track?,gain=0.0
+        var first:Track?,base:Track?,gain=0.0,tall=1.0
         var written=[Strike](),live=[Strike]()
-        for (r,source) in project.tracks.enumerated() where source.instrument==murmurID && project.enabled(r) && source.volume>0 {
-            let lane=source.animated(t)
-            first=first ?? lane;base=base ?? source;gain=max(gain,lane.volume)
+        for player in cast.playing(murmurID) where player.track.volume>0 {
+            let lane=player.at(t)
+            if first==nil {first=lane;base=player.track;tall=player.value(t)}
+            gain=max(gain,lane.volume)
             let playing=lane.midi.flatMap{midi[$0.id]} ?? []
             var known=Set<UUID>()
-            for n in lane.midi?.notes ?? (r<3 ? lane.drumNotes(r):[]) where n.start<project.length {
+            for n in player.notes.near(t,back:7,lap:lap,holding:playing) where n.start<project.length {
                 let j=lane.effect(n.pitch)
                 guard j<12 else{continue}
-                var length=n.duration
+                var h=lane.strike(n,j)
                 // A drum being recorded is on the timeline before its length is known.
-                if let own=playing.first(where:{$0.id==n.id}) {known.insert(n.id);length=own.duration}
-                written.append(Strike(start:n.start,kind:j,v:n.velocity,length:length,seed:Int((n.start*96).rounded())%9973+n.pitch))
+                if let own=playing.first(where:{$0.id==n.id}) {known.insert(n.id);h.length=own.duration}
+                written.append(h)
             }
-            for n in playing+(pads[r] ?? []) where !known.contains(n.id) {
+            for n in playing+(pads[player.row] ?? []) where !known.contains(n.id) {
                 let j=lane.effect(n.pitch),b=n.id.uuid
                 if j<12 {live.append(Strike(start:min(t,n.start),kind:j,v:n.velocity,length:n.duration,seed:Int(b.14)*256+Int(b.15),live:true))}
             }
@@ -60,25 +86,22 @@ extension Scene {
         guard let lane=first,let steady=base else{return nil}
         written.sort{$0.start<$1.start};live.sort{$0.start<$1.start}
         let length=project.length,looping=project.looping
-        let speed=0.35+0.65*lane.drive
+        let speed=0.35+0.65*lane.drive,wake=0.5*min(1.4,0.4+0.6*lane.gap)
 
-        // Which shape each written snare or crash leads to. Around a loop, the
-        // song opens on the shape its last hit left behind.
-        let path=journeys[lane.murmurPathMode]
-        var turns=[Strike]()
-        for h in written where h.kind==1 || h.kind==9 {
-            if let last=turns.last,h.start-last.start<0.06 {if h.kind==9 {turns[turns.count-1]=h}}else{turns.append(h)}
-        }
-        var goal=turns.indices.map{path[($0+1)%path.count]}
-        if looping,turns.count>1,path.count>2,goal.last==goal.first {goal[goal.count-1]=path[(turns.count+1)%path.count]}
-        let opening=looping ? goal.last ?? path[0]:path[0]
+        let path=journeys[lane.murmurPathMode],(turns,goal,opening)=journey
         func flight(_ h:Strike,_ start:Double,_ form:Int)->Flight {
             let long=(h.kind==9 ? 3.1:1.7)/(0.55+0.45*speed)
             return Flight(start:start,length:long,form:form,strength:(0.35+0.65*h.v)*(h.kind==9 ? 1.5:1))
         }
-        var flights=[Flight]()
-        if looping {for (h,g) in zip(turns,goal) {flights.append(flight(h,h.start-length,g))}}
-        for (h,g) in zip(turns,goal) where h.start<=t {flights.append(flight(h,h.start,g))}
+        // The latest flights, back to the last one that has arrived.
+        var flights=[Flight](),next=0,far=turns.count
+        while next<far {let m=(next+far)/2;if turns[m].start<=t {next=m+1}else{far=m}}
+        for k in stride(from:next-1,through:looping ? -turns.count:0,by:-1) {
+            let i=k<0 ? k+turns.count:k,f=flight(turns[i],turns[i].start-(k<0 ? length:0),goal[i])
+            flights.append(f)
+            if t-f.start>=f.length+wake {break}
+        }
+        flights.reverse()
         let home=flights.last?.form ?? opening
         // Snares on the pads count for themselves, then the notes take over again.
         let struck=live.filter{$0.kind==1 || $0.kind==9}
@@ -90,7 +113,6 @@ extension Scene {
             }
         }
         flights.sort{$0.start<$1.start}
-        let wake=0.5*min(1.4,0.4+0.6*lane.gap)
         var from=opening
         if let settled=flights.lastIndex(where:{t-$0.start>=$0.length+wake}) {
             from=flights[settled].form;flights.removeFirst(settled+1)
@@ -116,7 +138,7 @@ extension Scene {
             if turns<0.5 {return 0.7*sin(tau*clock/length)}
             return tau*turns.rounded()*clock/length
         }
-        let size=min(1.8,lane.height*lane.value(t))
+        let size=min(1.8,lane.height*tall)
         guard size>0.001 else{return nil}
         var sky=MurmurSky()
         let frame=project.tempo/3600
@@ -189,17 +211,14 @@ final class Murmur {
     // One particle for every pixel at 1080, and as dense in a smaller picture.
     static let full=1<<20
     static func population(_ n:Int)->Int {min(full,Int(Double(n*n)*0.9))}
-    let device:MTLDevice,queue:MTLCommandQueue
+    let device:MTLDevice
     let fly:MTLRenderPipelineState,gather:MTLComputePipelineState,expose:MTLComputePipelineState
-    let shrink:MPSImageBilinearScale,near:MPSImageGaussianBlur,far:MPSImageGaussianBlur
-    private let lock=NSLock(),forming=NSLock()
-    private var store=[Int:[[MTLTexture]]]()
+    private let forming=NSLock()
     private var small:MTLBuffer?,large:MTLBuffer?
     init() throws {
-        guard let gpu=MTLCreateSystemDefaultDevice(),let q=gpu.makeCommandQueue(),
-              let url=Bundle.main.url(forResource:"Murmur",withExtension:"metal") else{throw Problem("Missing Murmur Metal support")}
-        device=gpu;queue=q
-        let lib=try gpu.makeLibrary(source:String(contentsOf:url,encoding:.utf8),options:nil)
+        guard let shared=Gpu.shared else{throw Problem("Missing Metal support")}
+        let gpu=shared.device,lib=try shared.library("Murmur")
+        device=gpu
         let d=MTLRenderPipelineDescriptor()
         d.vertexFunction=lib.makeFunction(name:"fly");d.fragmentFunction=lib.makeFunction(name:"mote")
         d.inputPrimitiveTopology = .point
@@ -209,9 +228,6 @@ final class Murmur {
         fly=try gpu.makeRenderPipelineState(descriptor:d)
         gather=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"gather")!)
         expose=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"expose")!)
-        shrink=MPSImageBilinearScale(device:gpu)
-        near=MPSImageGaussianBlur(device:gpu,sigma:2.4)
-        far=MPSImageGaussianBlur(device:gpu,sigma:13)
     }
     // The formations, worked out on first use. Thumbnails need far fewer
     // particles than the stage, so a launch does not pay for all of them.
@@ -220,7 +236,7 @@ final class Murmur {
             let size=count<=1<<16 ? 1<<16:Murmur.full
             if let ready=size==Murmur.full ? large:small {return (ready,size)}
             guard let buffer=device.makeBuffer(length:size*8*murmurForms.count,options:.storageModePrivate),
-                  let cmd=queue.makeCommandBuffer(),let pass=cmd.makeComputeCommandEncoder() else{return nil}
+                  let cmd=Gpu.shared?.queue.makeCommandBuffer(),let pass=cmd.makeComputeCommandEncoder() else{return nil}
             pass.setComputePipelineState(gather)
             for k in murmurForms.indices {
                 var form=UInt32(k)
@@ -233,57 +249,22 @@ final class Murmur {
             return (buffer,size)
         }
     }
-    private func targets(_ n:Int)->[MTLTexture] {
-        if let existing=store[n]?.popLast() {return existing}
-        func texture(_ size:Int,_ byte:Bool=false)->MTLTexture {
-            let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:byte ? .bgra8Unorm:.rgba16Float,width:max(1,size),height:max(1,size),mipmapped:false)
-            d.storageMode=byte ? .shared:.private
-            d.usage=[.renderTarget,.shaderRead,.shaderWrite]
-            return device.makeTexture(descriptor:d)!
-        }
-        return [texture(n),texture(n/2),texture(n/2),texture(n/4),texture(n/4),texture(n,true),texture(n,true)]
-    }
-    @discardableResult
-    func draw(_ sky:MurmurSky,_ ctx:CGContext?,_ mixed:Bool=false,output:MTLTexture?=nil)->Bool {
-        autoreleasepool {
-            let n=output?.width ?? ctx!.width,count=Murmur.population(n)
-            guard let (places,stride)=formations(count) else{return false}
-            let t=lock.withLock{targets(n)},area=MTLRegionMake2D(0,0,n,n)
-            defer{lock.withLock{store[n,default:[]].append(t)}}
-            if mixed,let ctx {
-                ctx.flush()
-                t[5].replace(region:area,mipmapLevel:0,withBytes:ctx.data!,bytesPerRow:ctx.bytesPerRow)
-            }
-            var rows=sky.rows
-            rows[0].x=Float(count);rows[0].y=Float(n)
-            rows[7].y=mixed ? 1:0;rows[7].z=Float(stride)
-            let bytes=rows.count*16
-            lock.lock()
-            let cmd=queue.makeCommandBuffer()!,pass=MTLRenderPassDescriptor()
-            let a=pass.colorAttachments[0]!
-            a.texture=t[0];a.loadAction = .clear;a.storeAction = .store
-            a.clearColor=MTLClearColorMake(0,0,0,0)
-            let swarm=cmd.makeRenderCommandEncoder(descriptor:pass)!
+    func encode(_ take:Take,_ sky:MurmurSky,_ base:MTLTexture?,_ out:MTLTexture) {
+        let n=out.width,count=Murmur.population(n)
+        guard let (places,stride)=formations(count) else{return}
+        let light=take.light(n,.ink),a=take.light(n/2),near=take.light(n/2),b=take.light(n/4),far=take.light(n/4)
+        var rows=sky.rows
+        rows[0].x=Float(count);rows[0].y=Float(n)
+        rows[7].y=base==nil ? 0:1;rows[7].z=Float(stride)
+        take.render([light]) {swarm in
             swarm.setRenderPipelineState(fly)
-            swarm.setVertexBytes(&rows,length:bytes,index:0)
+            swarm.setVertexBytes(&rows,length:rows.count*16,index:0)
             swarm.setVertexBuffer(places,offset:0,index:1)
             swarm.drawPrimitives(type:.point,vertexStart:0,vertexCount:count)
-            swarm.endEncoding()
-            shrink.encode(commandBuffer:cmd,sourceTexture:t[0],destinationTexture:t[1])
-            near.encode(commandBuffer:cmd,sourceTexture:t[1],destinationTexture:t[2])
-            shrink.encode(commandBuffer:cmd,sourceTexture:t[2],destinationTexture:t[3])
-            far.encode(commandBuffer:cmd,sourceTexture:t[3],destinationTexture:t[4])
-            let film=cmd.makeComputeCommandEncoder()!
-            film.setComputePipelineState(expose)
-            for (i,image) in [output ?? t[6],t[0],t[2],t[4],t[5]].enumerated() {film.setTexture(image,index:i)}
-            film.setBytes(&rows,length:bytes,index:0)
-            film.dispatchThreads(MTLSize(width:n,height:n,depth:1),threadsPerThreadgroup:MTLSize(width:16,height:8,depth:1))
-            film.endEncoding()
-            cmd.commit();lock.unlock();cmd.waitUntilCompleted()
-            if let error=cmd.error {print("Murmur",error);return false}
-            if output==nil,let ctx {t[6].getBytes(ctx.data!,bytesPerRow:ctx.bytesPerRow,from:area,mipmapLevel:0)}
-            return true
         }
+        take.shrink(light,a);take.blur(2.4,a,near);take.shrink(near,b);take.blur(13,b,far)
+        take.compute(expose,[out,light,near,far,base ?? light],rows)
+        take.done(light,a,near,b,far)
     }
 }
 
@@ -352,7 +333,7 @@ func checkMurmur() throws {
         var seen=[[UInt8]]()
         for k in murmurForms.indices {
             var sky=blank.murmurSky(8,[:],[:])!;sky.rows[7].x=Float(k)
-            let c=bitmap(360);Murmur.engine!.draw(sky,c)
+            let c=Take.still(360){Murmur.engine!.encode($0,sky,nil,$1)}!
             let now=Array(UnsafeRawBufferPointer(start:c.data!,count:360*360*4))
             precondition(seen.allSatisfy{change($0,now)>2});seen.append(now)
         }
@@ -397,7 +378,7 @@ func checkMurmur() throws {
         var quiet=demo;quiet.tracks[3].midi?.notes=[];quiet.tracks[3].helixMode=0
         for k in murmurForms.indices {
             var sky=Scene(quiet).murmurSky(5,[:],[:])!;sky.rows[7].x=Float(k)
-            let c=bitmap(720);Murmur.engine!.draw(sky,c);try png(c.makeImage()!,"build/MurmurForm\(k).png")
+            let c=Take.still(720){Murmur.engine!.encode($0,sky,nil,$1)}!;try png(c.makeImage()!,"build/MurmurForm\(k).png")
         }
         for mode in 1...2 {var q=demo;q.tracks[3].helixMode=mode;try png(Scene(q).render(12.8,size:720),"build/MurmurLight\(mode).png")}
         var mixed=Project.beat();mixed.tracks.append(Track(name:"Murmur",color:3,instrument:murmurID,volume:1,midi:demo.tracks[3].midi))
@@ -451,24 +432,7 @@ func murmurUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     precondition(e.p==demo)
 
     // Live playback writes to the screen surface. It must match export.
-    let plane=CAMetalLayer(),scene=e.scene,direct=DispatchSemaphore(value:0)
-    plane.device=Murmur.engine!.device;plane.pixelFormat = .bgra8Unorm
-    plane.framebufferOnly=false;plane.drawableSize=CGSize(width:480,height:480)
-    var shown=[UInt8](repeating:0,count:480*480*4)
-    DispatchQueue.global().async {
-        if let d=scene.renderDirect(plane,17.5,480,[10,10,10],[:],[:]) {
-            let gpu=Murmur.engine!,b=gpu.device.makeBuffer(length:shown.count,options:.storageModeShared)!
-            let cmd=gpu.queue.makeCommandBuffer()!,copy=cmd.makeBlitCommandEncoder()!
-            copy.copy(from:d.texture,sourceSlice:0,sourceLevel:0,sourceOrigin:MTLOrigin(),sourceSize:MTLSize(width:480,height:480,depth:1),
-                      to:b,destinationOffset:0,destinationBytesPerRow:480*4,destinationBytesPerImage:shown.count)
-            copy.endEncoding();cmd.commit();cmd.waitUntilCompleted()
-            memcpy(&shown,b.contents(),shown.count)
-        }
-        direct.signal()
-    }
-    direct.wait()
-    let still=scene.render(17.5,size:480).dataProvider!.data! as Data
-    precondition(shown.contains{$0 != 0} && zip(shown,still).allSatisfy{abs(Int($0)-Int($1))<=1})
+    try liveMatchesExport(e.scene,17.5)
     e.saved=e.p;e.replace(Project(name:"Untitled"));e.addHelix(murmurID)
     e.arm();e.press(3,36,1,"a");e.release("a");e.press(3,49,0.8,"b");e.release("b");e.stop()
     precondition(e.p.tracks[3].midi!.notes.map(\.pitch)==[36,49] && e.scene.synthNotes([]).isEmpty)
