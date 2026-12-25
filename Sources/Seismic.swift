@@ -125,11 +125,11 @@ extension Scene {
     func voices(_ r:Int,_ ignore:Set<UUID>)->[BassNote] {
         let tr=project.tracks[r],patch=Int32(tr.patch),pan=Float(tr.pan ?? 0),limit=project.length
         guard patch>=0 else{return []}
-        let ramp=tr.curves?["Level"].map(Slope.init)
+        let ramp=tr.curves?["Level"].map(Ramp.init)
         var out=[BassNote](),sorted=true,last = -Double.infinity
         func add(_ pitch:Int,_ t:Double,_ d:Double,_ v:Double){
             guard t<limit else{return}
-            let level=ramp.map{min(1,tr.volume*$0.value(t))} ?? tr.volume
+            let level=ramp.map{min(1,tr.volume*$0.at(t))} ?? tr.volume
             if t<last {sorted=false}
             last=t
             out.append(BassNote(t:t,d:d,frequency:tuned(pitch),level:Float(v*level),patch:patch,pan:pan,lane:Int32(r)))

@@ -114,6 +114,7 @@ func screens(_ e:Editor)throws {
     if CommandLine.arguments.contains("--loom-ui") {try loomUI(e,capture);return}
     if CommandLine.arguments.contains("--rosette-ui") {try rosetteUI(e,capture);return}
     if CommandLine.arguments.contains("--helix-ui") {try helixUI(e,capture);return}
+    if CommandLine.arguments.contains("--direct-ui") {try directUI(e,capture);return}
     precondition(e.docked && e.selected==0)
     let beat=e.p
     e.showDetail(0)

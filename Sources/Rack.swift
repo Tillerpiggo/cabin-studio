@@ -255,12 +255,12 @@ extension Board {
         text(tr.instrumentName,rect.minX+left,rect.midY,small ? 10.5:12,on ? (open ? tint:white):dim,.semibold,0,false,rect.width-left-(small ? 4:21))
         if !small {symbol(open ? "macwindow":"arrow.up.forward.square",rect.maxX-12,rect.midY,10,open ? tint:soft)}
         slotRects.append((r,rect))
-        zone(rect,(tr.isFX ? "Open \(tr.instrumentName) · Drag to reorder · Right-click for more":"Open the \(tr.instrumentName) window · Right-click to change instrument"),resizeAt:nil){pt,first in
-            if first {self.desk.slotDrag=nil;self.desk.knobOrigin=pt}
-            else if tr.isFX,hypot(pt.x-e.knobOrigin.x,pt.y-e.knobOrigin.y)>5 {e.slotDrag=(r,pt);self.needsDisplay=true}
+        zone(rect,(tr.isFX ? "Open \(tr.instrumentName) · Drag to reorder or move to another track, ⌥ drag to copy · Delete removes it":"Open the \(tr.instrumentName) window · Right-click to change instrument"),resizeAt:nil){pt,first in
+            if first {e.knobOrigin=pt;e.pressRow(.lane(r))}
+            else if tr.isFX {e.pull(.lane(r),pt,e.knobOrigin,self);if self !== e {self.needsDisplay=true}}
         }
         press(R(x:rect.minX,y:rect.minY,width:22,height:rect.height),(on ? "Bypass ":"Turn on ")+tr.instrumentName){
-            e.slotDrag=nil;e.knobOrigin=P(x:-9e4,y:0)
+            e.knobOrigin=P(x:-9e4,y:0)
             e.edit{$0.tracks[r].mute.toggle()}
         }
         menuZones.append((rect,{e.slotMenu(r,$0,self)}))
@@ -269,18 +269,11 @@ extension Board {
         get {desk.slotMap[ObjectIdentifier(self)] ?? []}
         set {desk.slotMap[ObjectIdentifier(self)]=newValue}
     }
-    // Mouse up over a rack: a plain click opens the window, a drag reorders.
+    // Mouse up over a rack: a plain click opens the window. A drag ends in
+    // finishHaul.
     func finishSlot(_ pt:P) {
         let e=desk
-        if let (lane,_)=e.slotDrag {
-            e.slotDrag=nil
-            guard let home=e.p.hostIndex(lane) else{return}
-            let over=slotRects.last{$0.rect.insetBy(dx:-6,dy:-3).contains(pt)}
-            let target=over.map{e.p.hostIndex($0.lane) ?? $0.lane} ?? home
-            let list=e.p.rack(target).filter{$0 != lane}
-            let place=over.flatMap{o in list.firstIndex(of:o.lane).map{$0+(pt.y>o.rect.midY ? 1:0)}} ?? (over==nil && pt.y<(slotRects.first{$0.lane==home}?.rect.midY ?? 0) ? 0:over.map{e.p.tracks[$0.lane].isFX} == false ? 0:list.count)
-            e.moveEffect(lane,to:target,at:place)
-        }else if let hit=slotRects.last(where:{$0.rect.contains(pt)}),hit.rect.contains(e.knobOrigin),hypot(pt.x-e.knobOrigin.x,pt.y-e.knobOrigin.y)<5 {
+        if let hit=slotRects.last(where:{$0.rect.contains(pt)}),hit.rect.contains(e.knobOrigin),hypot(pt.x-e.knobOrigin.x,pt.y-e.knobOrigin.y)<4,!shift,!e.commandHeld {
             e.selectLane(hit.lane);e.openPlugin(hit.lane)
         }
         e.knobOrigin=P(x:-9e4,y:0)
@@ -296,20 +289,10 @@ extension Editor:Board {
         message(instruments[p.tracks[host].instrument]+" changes the finished picture · Add effects to the instruments under it");redraw()
         return false
     }
-    func moveEffect(_ lane:Int,to host:Int,at place:Int) {
-        guard p.tracks[lane].isFX,!p.tracks[host].isFX,let id=p.tracks[host].midi?.id else{return}
-        guard takesEffects(host) else{return}
-        let before=p
-        var q=p
-        q.tracks[lane].host=id;q.arrangeRack(host,moving:lane,to:place)
-        if q==before {redraw();return}
-        edit{$0=q}
-        message(p.tracks[lane].name+" · Insert \(place+1) on "+p.tracks[host].name)
-    }
-    func addEffect(_ kind:Int,on r:Int,open:Bool=true,preset:DeviceState?=nil) {
+    func addEffect(_ kind:Int,on r:Int,at place:Int?=nil,open:Bool=true,preset:DeviceState?=nil) {
         let host=p.hostIndex(r) ?? r
         guard p.tracks[host].midi != nil,takesEffects(host) else{return}
-        let slot=p.tracks[r].isFX ? (p.rack(host).firstIndex(of:r) ?? 0)+1:Int.max
+        let slot=place ?? (p.tracks[r].isFX ? (p.rack(host).firstIndex(of:r) ?? 0)+1:Int.max)
         var lane=0
         edit{q in
             lane=q.insertEffect(kind,on:host,at:slot);q.version=max(q.version,5)
@@ -318,6 +301,7 @@ extension Editor:Board {
         if let id=p.tracks[host].midi?.id {folded.remove(id)}
         all=false
         openDock(lane)
+        pickLane(lane)
         if open {openPlugin(lane)}
         message(fxKinds[kind].name+" on "+p.tracks[host].name+" · Play the pads or draw notes in its lane")
     }
@@ -332,44 +316,6 @@ extension Editor:Board {
             q.tracks[r]=t
         }
     }
-    func removeLane(_ r:Int) {
-        guard r>=3,p.tracks.indices.contains(r) else{return}
-        let name=p.tracks[r].name,host=p.hostIndex(r)
-        for id in p.rack(r).compactMap({p.tracks[$0].midi?.id}) {plugins[id]?.close()}
-        openControls=[];marked=[]
-        edit{$0.removeTrack(r)}
-        selectLane(host ?? min(r,p.tracks.count-1))
-        message("Removed \(name) · ⌘Z to undo")
-    }
-    // A copy with new identities, including its inserts and their notes.
-    func duplicateTrack(_ r:Int) {
-        guard p.tracks[r].midi != nil else{return}
-        let first=p.tracks.count
-        edit{q in
-            func copy(_ i:Int)->Track {
-                var t=q.tracks[i]
-                t.midi?.id=UUID();t.solo=false
-                if let notes=t.midi?.notes {t.midi?.notes=notes.map{var n=$0;n.id=UUID();return n}}
-                return t
-            }
-            if q.tracks[r].isFX {
-                let h=q.hostIndex(r)!,at=(q.rack(h).firstIndex(of:r) ?? 0)+1
-                q.tracks.append(copy(r));q.arrangeRack(h,moving:first,to:at);return
-            }
-            let inserts=q.rack(r),parent=q.tracks[r].parent
-            var t=copy(r)
-            t.name=q.freshName(t.name)
-            t.midi?.drum=nil;t.hits=[:]
-            if r<3 {t.midi?.sound = -1;t.midi?.pitchedInput=nil}
-            let siblings=q.children(parent),at=(siblings.firstIndex(of:.lane(r)) ?? 0)+1
-            q.tracks.append(t);q.place(.lane(first),in:parent,at:at)
-            for (j,i) in inserts.enumerated() {
-                var e=copy(i);e.host=t.midi?.id;e.laneOrder=Double(j);q.tracks.append(e)
-            }
-        }
-        openDock(first)
-        message("Duplicated as \(p.tracks[first].name) · ⌘Z to undo")
-    }
     // Animated levels. Audio meters read the mixer. A track's meter follows its
     // notes, because a visual instrument has no sound of its own to measure.
     func activity(_ r:Int)->Double {
@@ -382,9 +328,9 @@ extension Editor:Board {
         }
         if playing {for n in scene.project.tracks[r].midi?.notes ?? [] where n.start<=pos {hear(n.start,n.duration,n.velocity,pos)}}
         for h in held+tails where h.lane==tr.midi?.id {
-            hear(0,((h.released ?? now)-h.started)*p.tempo/60,h.event.velocity,(now-h.started)*p.tempo/60)
+            hear(0,((h.released ?? now)-h.started)*beatRate,h.event.velocity,(now-h.started)*beatRate)
         }
-        for f in padFlashes where f.row==r {hear(0,0.25,f.velocity,(now-f.start)*p.tempo/60)}
+        for f in padFlashes where f.row==r {hear(0,0.25,f.velocity,(now-f.start)*beatRate)}
         return clamp(level*tr.volume,0,1)
     }
     func level(_ track:Int?)->Double {
@@ -448,11 +394,7 @@ extension Editor:Board {
                 tap(b,"Insert an effect after this instrument"){self.effectAdder(r,self,P(x:b.minX,y:b.maxY+2))}
             }
         }
-        if let drag=slotDrag,p.tracks.indices.contains(drag.lane) {
-            let b=R(x:drag.point.x-columns/2,y:drag.point.y-10,width:columns,height:21)
-            box(b,tint,5,0.38);outline(b,white,5,0.8)
-            text(p.tracks[drag.lane].instrumentName,b.midX,b.midY,12,white,.semibold,0.5)
-        }
+        drawSlotLanding()
         if roomy,let id=p.tracks[selected].midi?.id {
             let d=p.tracks[selected],step=columns/5
             box(R(x:left,y:device-3,width:columns,height:1),border)

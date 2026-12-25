@@ -168,10 +168,10 @@ private func checkCurves(_ d:inout Dice)throws {
     for _ in 0..<300 {
         var t=Track(name:"",color:0)
         t.envelope=Dictionary((0..<d.roll(12)).map{_ in (d.roll(200),d.part()*2)}){a,_ in a}
-        let ramp=Slope(t.envelope)
+        let ramp=Ramp(t.envelope)
         for _ in 0..<40 {
             let x=d.chance(50) ? Double(d.roll(220))/4:d.part()*55
-            try must(ramp.value(x)==t.value(x),"a curve at beat \(x)")
+            try must(ramp.at(x)==t.value(x),"a curve at beat \(x)")
         }
     }
     for key in -3..<140 {try must(tuned(key)==Float(hertz(key)),"the pitch of key \(key)")}

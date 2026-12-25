@@ -158,7 +158,7 @@ extension Editor {
             let snapped=snap.below(beat)
             if first {
                 self.noteDrag=nil;self.marquee=nil;self.dragChanged=false
-                self.noteCopies.removeAll();self.copyNotes=false
+                self.noteCopies.removeAll();self.direct.stepped=false
                 let hit=rects.last{$0.1.contains(pt)}?.0
                 let tail=edges.last{$0.1.contains(pt) && (hit==nil || hit?.id==$0.0.id)}?.0
                 if let e=hit ?? (self.commandHeld ? nil:tail) {
@@ -168,7 +168,6 @@ extension Editor {
                     else if !self.selection.contains(e.id) {self.selection=[e.id]}
                     self.initialSelection=self.selection
                     self.noteOriginOffset=0;self.noteDrag=e
-                    self.copyNotes=self.option
                     self.resizeNote=tail != nil && !self.option
                     self.listen(e)
                 }else if full && !self.commandHeld && !self.shift && !self.option,
@@ -182,7 +181,7 @@ extension Editor {
                 }else if !self.option {
                     var n=Pitch(pitch:pitch,start:m.sourceTime(snapped),duration:min(snap.above(beat),limit)-snapped,velocity:0.9)
                     n.settle()
-                    self.noteOriginOffset=snapped-n.start;self.checkpoint();self.noteFocus=true;self.dragChanged=true;self.selection=[n.id];self.initialSelection=[n.id];self.noteDrag=n;self.resizeNote=true
+                    self.noteOriginOffset=snapped-n.start;self.stepOnce();self.noteFocus=true;self.dragChanged=true;self.selection=[n.id];self.initialSelection=[n.id];self.noteDrag=n;self.resizeNote=true
                     if full {self.extendThrough(n.end)}
                     self.p.tracks[r].midi?.notes.append(n)
                     self.listen(n);self.sync()
@@ -218,7 +217,7 @@ extension Editor {
             let existing=m.notes.contains{$0.id==current.id}
             let originals=existing ? m.notes.filter{self.initialSelection.contains($0.id)}:[current]
             guard !originals.isEmpty else{return}
-            let copy=self.copyNotes && existing
+            let copy=self.option && existing && !self.resizeNote
             let velocity=self.shift && !copy
             let resize=self.resizeNote && !copy
             var move=delta,transpose=pitch-current.pitch
@@ -227,24 +226,17 @@ extension Editor {
                     move=clamp(move,-n.start,max(0,limit-n.end))
                     transpose=clamp(transpose,-n.pitch,127-n.pitch)
                 }
-                if copy && move==0 && transpose==0 {
-                    if self.dragChanged && self.selection != self.initialSelection {
-                        let ids=Set(self.noteCopies.values)
-                        self.p.tracks[r].midi?.notes.removeAll{ids.contains($0.id)}
-                        self.selection=self.initialSelection;self.sync()
-                    }
-                    return
-                }
             }
+            let still = !velocity && !resize && move==0 && transpose==0
             if !self.dragChanged {
                 if hypot(pt.x-self.origin.x,pt.y-self.origin.y)<2 {return}
-                if !velocity && (resize ? delta==0:move==0 && transpose==0) {return}
-                self.checkpoint();self.dragChanged=true
-                if copy {
-                    self.noteCopies=Dictionary(uniqueKeysWithValues:originals.map{($0.id,UUID())})
-                    self.selection=Set(self.noteCopies.values)
-                }
+                if still || !velocity && resize && delta==0 {return}
+                self.stepOnce();self.dragChanged=true
+                self.noteCopies=Dictionary(uniqueKeysWithValues:originals.map{($0.id,UUID())})
             }
+            // Copies exist only while they are somewhere else. Every step starts
+            // from the notes as they were, so Option can change its mind.
+            let cloning=copy && !still,clones=Set(self.noteCopies.values),known=self.noteCopies
             var changes=[UUID:Pitch]()
             for original in originals {
                 var e=original
@@ -258,35 +250,27 @@ extension Editor {
                     e.start=original.start+move
                     e.settle()
                     e.pitch=original.pitch+transpose
-                    if let id=self.noteCopies[original.id] {e.id=id}
+                    if cloning,let id=known[original.id] {e.id=id}
                 }
                 changes[e.id]=e
             }
-            let focus=self.noteCopies[current.id] ?? current.id
-            guard let e=changes[focus],var notes=self.p.tracks[r].midi?.notes else{return}
+            let focus=cloning ? known[current.id] ?? current.id:current.id
+            guard let e=changes[focus],let now=self.p.tracks[r].midi?.notes else{return}
             let end=changes.values.map(\.end).max() ?? 0
-            for i in notes.indices {
-                if let update=changes.removeValue(forKey:notes[i].id) {
-                    if update.id==focus {
-                        if update.pitch != notes[i].pitch {self.listen(update)}
-                        else if update.start != notes[i].start {self.show(update)}
-                    }
-                    notes[i]=update
-                }
+            let olds=Dictionary(originals.map{($0.id,$0)}){$1}
+            var notes=now.compactMap{n -> Pitch? in clones.contains(n.id) ? nil:changes[n.id] ?? olds[n.id] ?? n}
+            if cloning {notes+=originals.compactMap{n in known[n.id].flatMap{changes[$0]}}}
+            // Strike again where the note under the pointer went, not on every move.
+            let was=now.first{$0.id==focus} ?? now.first{$0.id==current.id || $0.id==known[current.id]}
+            if let was {
+                if e.pitch != was.pitch {self.listen(e)}
+                else if e.start != was.start {self.show(e)}
             }
-            if copy && !changes.isEmpty {
-                self.selection=Set(self.noteCopies.values)
-                for n in originals {
-                    if let id=self.noteCopies[n.id],let clone=changes[id] {
-                        notes.append(clone)
-                        if id==focus {if clone.pitch != n.pitch {self.listen(clone)}else{self.show(clone)}}
-                    }
-                }
-            }
-            if self.p.tracks[r].midi?.notes==notes {return}
+            if now==notes {return}
+            self.selection=existing ? cloning ? clones:self.initialSelection:[current.id]
             if full && !velocity {self.extendThrough(end)}
             self.p.tracks[r].midi?.notes=notes
-            let hint=copy ? "Copy \(originals.count) · ":resize ? "Length · ":""
+            let hint=cloning ? "Copy \(originals.count) · ":resize ? "Length · ":""
             self.message(hint+"\(pitchName(e.pitch)) · Velocity \(Int((e.velocity*127).rounded())) · "+String(format:"%.2f beats",e.duration))
             self.sync()
         }
@@ -309,7 +293,7 @@ extension Project {
         MusicSequenceGetTempoTrack(s,&tempoTrack)
         if let tempoTrack {MusicTrackNewExtendedTempoEvent(tempoTrack,0,tempo)}
         for (i,lane) in tracks.enumerated(){
-            guard let m=lane.midi else{continue}
+            guard let m=lane.midi,lane.gone != true else{continue}
             var track:MusicTrack?
             MusicSequenceNewTrack(s,&track)
             guard let track else{throw Problem("Could not create MIDI track")}

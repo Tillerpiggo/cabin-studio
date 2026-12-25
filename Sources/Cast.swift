@@ -90,7 +90,8 @@ final class Notes {
 // A curve that is read many times. Track.value walks every point for a beat.
 struct Ramp {
     let keys:[Int],values:[Double]
-    init(_ points:[Int:Double]) {let k=points.keys.sorted();keys=k;values=k.map{points[$0]!}}
+    // Track.value looks no further back than -1.
+    init(_ points:[Int:Double]) {let k=points.keys.filter{$0 >= -1}.sorted();keys=k;values=k.map{points[$0]!}}
     func at(_ beat:Double)->Double {
         guard !keys.isEmpty else{return 1}
         let x=beat*4

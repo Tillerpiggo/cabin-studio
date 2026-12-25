@@ -165,13 +165,14 @@ extension Editor {
         addTrackButton(y+18)
         if audio.clip != nil {
             let cy=top-audioHeight/2-2
+            audioHandle()
             symbol("waveform",26,cy,15,violet)
             text(audio.url?.deletingPathExtension().lastPathComponent ?? "Audio",43,cy,11.5,soft,.medium,0,false,side-165)
             let label=p.detected.map{bpmText($0)+" BPM ⌄"} ?? "Detect ⌄"
             pill(R(x:side-119,y:cy-12,width:80,height:24),label,"Audio tempo options",true){
                 if self.p.detected==nil {self.reanalyze()}else{self.tempoMenu()}
             }
-            icon("xmark",side-24,cy,"Remove backing audio",dim,nil,22){self.detach()}
+            icon("xmark",side-24,cy,"Take the audio out of the song",dim,nil,22){self.detach()}
         }
         zone(R(x:left,y:y,width:w,height:top-y),"Drag anywhere on the ruler or waveform to scrub · ⌃ drag the ruler to loop an area"){point,_ in
             self.seek(start+(point.x-left)/scale)
@@ -188,27 +189,16 @@ extension Editor {
             let strip=strips[trackTop+j],t=top+(Double(j)-trackFraction)*row
             stripHeader(trackTop+j,t,row)
             let region=R(x:left,y:t,width:w,height:row-3)
-            if let moving,rowAt(pointer)==trackTop+j,strip.node != moving {
-                let fraction=(pointer.y-t)/row
-                if fraction<0.25 || fraction>0.75 {
-                    box(R(x:nestX(strip.depth),y:fraction<0.25 ? t-2:t+row-2,width:width-22-nestX(strip.depth),height:2),violet)
-                }else{outline(R(x:nestX(strip.depth),y:t,width:width-22-nestX(strip.depth),height:row-3),violet,5,1,2)}
-            }
+            if leaving(strip.node) {box(R(x:0,y:t,width:width,height:row-1),panelFill,0,0.55)}
             guard let r=strip.track else {
                 zone(region,"Scrub stack · Click the folder to collapse or expand"){pt,_ in self.seek(start+(pt.x-left)/scale)}
                 continue
             }
             if let name=strip.parameter {
-                zone(region,"Draw "+p.tracks[r].parameterTitle(name).lowercased()+" automation · Shift-drag erases · Right-click for more"){pt,first in
-                    if first {self.checkpoint();self.lastCell = -1;self.selectLane(r)}
-                    let k=clamp(Int(round(4*(start+Double(pt.x-left)/scale))),0,Int(ceil(self.p.length*4))-1)
-                    if self.shift {
-                        for key in min(k,self.lastCell<0 ? k:self.lastCell)...max(k,self.lastCell) {self.p.tracks[r].setPoint(name,key,nil)}
-                    }else{
-                        let v=clamp(2*(region.maxY-4-pt.y)/(region.height-8),0,2)
-                        self.p.tracks[r].setPoint(name,k,v)
-                    }
-                    self.lastCell=k;self.sync()
+                let plot=Plot(x:left-start*scale,step:scale/4,top:t+4,height:row-12)
+                drawPoints(r,name,plot,region)
+                zone(region,"Draw "+p.tracks[r].parameterTitle(name).lowercased()+" automation · Drag a point to move it, ⌥ drag to copy · ⌘-click or ⌘-drag to select several · Shift-drag erases"){pt,first in
+                    self.bend(r,name,plot,0...(Int(ceil(self.p.length*4))-1),pt,first)
                 }
                 continue
             }
@@ -230,7 +220,7 @@ extension Editor {
             phraseControls(r,region)
         }
         ctx.restoreGState();zoneClip=nil
-        drawDropSpot(base)
+        drawLanding(base)
         drawEnd(y,base)
         regionPreview(top,row,base)
         drawTrackBox()

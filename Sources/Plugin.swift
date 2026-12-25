@@ -42,12 +42,28 @@ class Desk:NSView,Board {
     }
     override func mouseDown(with e:NSEvent) {
         read(e);clicks=e.clickCount
+        // Picking and dragging are the editor's, so it needs the same keys.
+        desk.shift=shift;desk.option=option;desk.commandHeld=e.modifierFlags.contains(.command);desk.clicks=clicks
+        desk.beginGesture()
         drag=zones.last{$0.rect.contains(pointer)}
+        let event=NSApp.currentEvent
         drag?.action(pointer,true);needsDisplay=true
+        if NSApp.currentEvent !== event {drag=nil;desk.endGesture()}
     }
-    override func mouseDragged(with e:NSEvent) {read(e);drag?.action(pointer,false);needsDisplay=true}
+    override func mouseDragged(with e:NSEvent) {
+        // Escape in the middle of a drag ends it.
+        if desk.direct.before==nil {drag=nil}
+        read(e);desk.option=option;drag?.action(pointer,false);desk.showBadge();needsDisplay=true
+    }
     override func mouseUp(with e:NSEvent) {
-        read(e);drag=nil;desk.release("plugin");finishSlot(pointer);needsDisplay=true
+        read(e);drag=nil;desk.release("plugin")
+        if desk.haul != nil {desk.finishHaul()}else{finishSlot(pointer)}
+        desk.endGesture();needsDisplay=true
+    }
+    override func flagsChanged(with e:NSEvent) {
+        option=e.modifierFlags.contains(.option)
+        if desk.haul != nil || desk.direct.level != nil,drag != nil {desk.option=option;drag?.action(pointer,false);desk.showBadge();needsDisplay=true}
+        else{super.flagsChanged(with:e)}
     }
     override func rightMouseDown(with e:NSEvent) {
         read(e)
@@ -184,7 +200,11 @@ extension Editor {
         if !CommandLine.arguments.contains("--screens") {panel.orderFront(nil)}
         redraw()
     }
-    func pluginClosed(_ id:UUID) {plugins[id]=nil;redraw()}
+    func pluginClosed(_ id:UUID) {
+        plugins[id]=nil
+        if case .level(id,_,_)=picked {unpick()}
+        redraw()
+    }
     func refreshPlugins() {
         for (id,panel) in plugins {
             if lane(id)==nil {panel.close()}else{panel.view.refresh()}
@@ -258,7 +278,7 @@ final class PluginView:Desk {
         guard !busy,moving || shown != revision || lastBeat != desk.pos,let scene else{return}
         busy=true;shown=revision;lastBeat=desk.pos
         let s=desk.liveScene(scene),t=desk.pos,parts=desk.liveParts(),pads=desk.flashes()
-        let ages=desk.live.map{(desk.now-$0)*desk.p.tempo/60}
+        let ages=desk.live.map{(desk.now-$0)*desk.beatRate}
         Self.worker.async { [weak self] in
             let image=s.render(t,size:240,live:ages,midi:parts,pads:pads)
             DispatchQueue.main.async {
@@ -273,6 +293,7 @@ final class PluginView:Desk {
     override func mouseDown(with e:NSEvent) {
         if desk.selected != row {desk.selectLane(row)}
         super.mouseDown(with:e)
+        if track.fx==clonesFX && pointer.y>=Self.rigTop {holdLevel()}
     }
     func change(_ action:(inout Track)->Void) {
         let r=row
@@ -522,7 +543,7 @@ final class PluginView:Desk {
                 if first {e.selectLane(self.row);e.press(self.row,key,self.shift ? 0.46:1,"plugin")}
             }
         }
-        if t.fx==clonesFX {rigDeck(384)}
+        if t.fx==clonesFX {rigDeck(Self.rigTop)}
         text(hint.isEmpty ? (e.learning != nil ? "Move a control on your MIDI device to link it":"The keys on the pads play whichever device is selected"):hint,14,bounds.height-14,10.5,dim,.medium,0,false,w-28)
     }
 }

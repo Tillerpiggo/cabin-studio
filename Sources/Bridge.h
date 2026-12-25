@@ -64,6 +64,8 @@ void strikeTuned(void *p,int row,float velocity,int tune,float duration);
 void strike(void *p,int row,float velocity);
 void transport(void *p,double beat,bool playing);
 double positionOf(void *p);
+// How fast the song plays, up to 1. A mixer of its own, as in an export, plays at 1.
+void mixSpeed(void *p,double speed);
 // Repeat beats [start,end) while looping. An empty range repeats the whole song.
 void loopRange(void *p,double start,double end);
 void audioBlock(void *p,float *left,float *right,int frames);

@@ -12,12 +12,13 @@ struct Zone {
 }
 struct EditSnapshot {
     var project:Project,lane:Int,notes:Set<UUID>,regions:Set<RegionKey>,noteFocus:Bool
+    var picked=Pick.none
 }
 final class Editor:NSView {
     var p=Project.beat(),scene=Scene(.beat())
     var audio=Audio(),midi=Midi()
     var selected=0,bar=0,all=true,playing=false,record=false,perform=false,automate=false
-    var pos=0.0,live=[Double](repeating:-10,count:3),lastTick=0.0
+    var pos=0.0,speed=1.0,live=[Double](repeating:-10,count:3),lastTick=0.0
     var history=[EditSnapshot](),future=[EditSnapshot](),saved=Project.beat(),file:URL?
     var roll=true,compactMixer=false
     var arranging=true, maximized=false, follow=true, clicks=1
@@ -32,9 +33,12 @@ final class Editor:NSView {
     var noteGrid=NoteGrid.saved
     var viewStart=0.0, viewLength=0.0
     var regionRows=[[MIDIRegion]](),regionDrag:RegionDrag?,trackBox:TrackBox?
-    var regionKeys=Set<RegionKey>() {didSet{if oldValue != regionKeys {trackCache=nil}}}
-    var strips=[Strip](), folded=Set<UUID>(),openControls=Set<Int>(),marked=Set<Int>()
-    var moving:Node?,activeMenu:StudioMenu?,nesting=0
+    var regionKeys=Set<RegionKey>() {didSet{if oldValue != regionKeys {trackCache=nil};if !regionKeys.isEmpty {unpick()}}}
+    var strips=[Strip](), folded=Set<UUID>(),openControls=Set<Int>()
+    // What Delete acts on when it is not a note or a region. See Direct.swift.
+    var picked=Pick.none {didSet{if picked != oldValue {showPick(oldValue)}}}
+    var direct=Direct()
+    var activeMenu:StudioMenu?,nesting=0
     var cachedSelection=Set<UUID>()
     var trackCache:Plate?, cacheLayout=[Double]()
     var tails=[Held](),padFlashes=[(row:Int,start:Double,velocity:Double,serial:Int)]()
@@ -49,21 +53,22 @@ final class Editor:NSView {
     var typingPanel:TypingPanel?
     var home:HomeView?
     var typing:TypingKeys? {typingPanel?.isVisible==true ? typingPanel?.keys:nil}
-    var selection=Set<UUID>(),initialSelection=Set<UUID>(),commandHeld=false,selectTool=true,dragChanged=false
+    var selection=Set<UUID>() {didSet{if !selection.isEmpty {unpick()}}}
+    var initialSelection=Set<UUID>(),commandHeld=false,selectTool=true,dragChanged=false
     var marquee:R?,dock=true,splitHeight:Double?,stageSplit:Double?
     // Explicit fits and pitch zoom set a new range. Resizing instead keeps
     // a continuous top pitch and points-per-semitone, even at the MIDI edges.
     var fixedPitches:(top:Double,step:Double)?
     var pitchRows=0.0 {didSet{fixedPitches=nil}}
     var noteOriginOffset=0.0
-    var noteFocus=false,copyNotes=false
+    var noteFocus=false
     var loopDrag:LoopDrag?
     var noteCopies=[UUID:UUID]()
     var overGrip=false
     // Boards: knobs, slots, meters and the windows that carry them.
     var knobStart=0.0,knobOrigin=P(x:-9e4,y:0),learning:Knob?
     var menuZones=[(rect:R,open:(NSEvent)->Void)](),meterSpots=[(rect:R,track:Int?)]()
-    var slotMap=[ObjectIdentifier:[(lane:Int,rect:R)]](),slotDrag:(lane:Int,point:P)?
+    var slotMap=[ObjectIdentifier:[(lane:Int,rect:R)]]()
     var plugins=[UUID:PluginPanel](),mixerPanel:MixerPanel?,rackTop=0
     var audioLevels=[0.0,0.0],gated=false
     let levels=MeterBank()
@@ -75,7 +80,7 @@ final class Editor:NSView {
     var carry:Carry?
     // Notes recorded since the project opened, and those not quantized yet.
     var takes=Set<UUID>(),pendingTakes=Set<UUID>(),quantizeRect=R.zero
-    var cycleFrom:Double?,cycleBase:LoopArea?,cycleMoved=false,markerDrag:Marker?
+    var cycleFrom:Double?,cycleBase:LoopArea?,cycleMoved=false
     var clip:Clipping?,turned=[Knob:Double](),lastTurn=0.0
     var velocityLane=true,velocityFrom=0.0,velocityBase=[UUID:Double]()
     var shelf=0,shelves=Shelves(),recentChanged:(()->Void)?
@@ -141,7 +146,9 @@ final class Editor:NSView {
     }
     func sync(){
         previewRevision &+= 1
-        let next=min(selected,p.tracks.count-1)
+        checkHaul()
+        var next=min(selected,p.tracks.count-1)
+        if p.tracks[next].gone==true {next=p.shown.first ?? next}
         if next != selected || scene.project.tracks.indices.contains(next) && scene.project.tracks[next].midi?.id != p.tracks[next].midi?.id {
             selection=[];pitchRows=0
         }
@@ -161,6 +168,7 @@ final class Editor:NSView {
         p.trimLoopArea()
         rebuildRegions()
         if !selection.isEmpty,let rest=index.left(of:selection,in:selected) {selection=rest}
+        if picked != .none {picked=valid(picked)}
         rebuildStrips()
         trackCache=nil;overviewCache=nil
         constrainWindow()
@@ -182,7 +190,7 @@ final class Editor:NSView {
         display.pending=true;redraw()
     }
     var snapshot:EditSnapshot {
-        EditSnapshot(project:p,lane:selected,notes:selection,regions:regionKeys,noteFocus:noteFocus)
+        EditSnapshot(project:p,lane:selected,notes:selection,regions:regionKeys,noteFocus:noteFocus,picked:picked)
     }
     func checkpoint(){
         if history.last?.project != p {history.append(snapshot);if history.count>120 {history.removeFirst()}}
@@ -195,16 +203,18 @@ final class Editor:NSView {
         guard let q=(redo ? future:history).last else{return}
         do {try audio.load(q.project)}catch{errorPanel(error);return}
         if redo {history.append(snapshot);future.removeLast()}else{future.append(snapshot);history.removeLast()}
-        drag=nil;noteDrag=nil;regionDrag=nil;marquee=nil;trackBox=nil;loopDrag=nil;cycleFrom=nil
-        regionKeys=[];selection=[];p=q.project;sync()
+        drag=nil;noteDrag=nil;regionDrag=nil;marquee=nil;trackBox=nil;loopDrag=nil;cycleFrom=nil;dropGesture()
+        regionKeys=[];selection=[];picked = .none;keepCurves{p=q.project};sync()
         // A step can fall between playing a note and quantizing it.
         pendingTakes=takes;settleTakes(true)
-        if p.tracks.indices.contains(q.lane) && (!q.notes.isEmpty || !q.regions.isEmpty) {
+        if p.tracks.indices.contains(q.lane) && (!q.notes.isEmpty || !q.regions.isEmpty || q.picked != .none) {
             if selected != q.lane {selectLane(q.lane)}
             selection=q.notes.intersection(p.tracks[selected].midi?.notes.map{$0.id} ?? [])
             regionKeys=q.regions.filter{regionRows.indices.contains($0.lane) && regionRows[$0.lane].contains($0.clip)}
         }
-        noteFocus=q.noteFocus;redraw()
+        noteFocus=q.noteFocus
+        if q.picked != .none {picked=valid(q.picked)}
+        redraw()
     }
     func message(_ s:String){notice=s;until=now+3;redraw()}
     func silent(_ e:Error){
@@ -233,10 +243,10 @@ final class Editor:NSView {
             if drag==nil {bar=min(p.bars-1,Int(pos/4));revealPlayhead(following:true)}
         }
         let decaying = coastPassage(clamp(clock-lastTick,0.001,0.05)) || !tails.isEmpty || !padFlashes.isEmpty
-        tails.removeAll{(clock-($0.released ?? $0.started))*p.tempo/60>memory($0)}
+        tails.removeAll{(clock-($0.released ?? $0.started))*beatRate>memory($0)}
         if playing || (held.isEmpty && tails.isEmpty) {helixLiveStart=nil}
-        padFlashes.removeAll{(clock-$0.start)*p.tempo/60>(p.tracks[$0.row].riftKeeps ? riftMemory:6)}
-        let active=playing || decaying || !held.isEmpty || live.contains(where:{(clock-$0)*p.tempo/60<5}) || live.contains(where:{(lastTick-$0)*p.tempo/60<5})
+        padFlashes.removeAll{(clock-$0.start)*beatRate>(p.tracks[$0.row].riftKeeps ? riftMemory:6)}
+        let active=playing || decaying || !held.isEmpty || live.contains(where:{(clock-$0)*beatRate<5}) || live.contains(where:{(lastTick-$0)*beatRate<5})
         if active {
             display.pending=true
             if previousStart != viewStart || previousRoll != rollStart || (!perform && !arranging) {redraw()}
@@ -276,7 +286,7 @@ final class Editor:NSView {
         if !held.isEmpty {release()}
         if !playing,let a=p.cycle,!a.contains(pos) {seek(a.start)}
         freePassage()
-        previewRevision &+= 1;playing.toggle()
+        previewRevision &+= 1;retime{playing.toggle()}
         if !playing {record=false;settleTakes(true)}
         transport(audio.mixer,pos,playing)
         // Straight after the start, before any of the song can be heard.
@@ -297,6 +307,7 @@ final class Editor:NSView {
         typing?.needsDisplay=true;redraw()
     }
     func trigger(_ r:Int,_ v:Double){
+        guard p.tracks[r].gone != true else{message("\(drumNames[r]) was deleted · Track > Add Drum Tracks brings it back");return}
         if !folded.isEmpty {
             let before=folded.count
             folded.subtract(p.lineage(.lane(r)))
@@ -332,7 +343,7 @@ final class Editor:NSView {
             return
         }
         guard !over || p.rack(stripTrack).isEmpty else{message("Move or remove the effects on \(p.tracks[stripTrack].name) before turning it into \(instruments[i])");return}
-        let rows=all ? p.tracks.indices.filter{!p.tracks[$0].isFX}:[stripTrack]
+        let rows=all ? p.shown.filter{!p.tracks[$0].isFX}:[stripTrack]
         edit {q in for r in rows {q.tracks[r].instrument=i}}
         if i==helixID || i==latticeID || i==rosetteID || i==loomID || i==murmurID || i==solidsID || i==popID || i==passageID || Staging.of(i) != nil || over {
             openDock(stripTrack)
@@ -376,12 +387,15 @@ final class Editor:NSView {
         typing?.reset()
         stop();drag=nil;noteFocus=false;marquee=nil;noteDrag=nil;trackBox=nil;regionDrag=nil;activeRegion=nil;trackTop=0;history=[];future=[];takes=[];pendingTakes=[];file=source;selected=0;automate=false;all=false
         compactMixer=false;dock=true;pitchRows=0;selection=[];selectTool=true;stageSplit=nil;splitHeight=nil
-        arranging=true;maximized=false;openControls=[];folded=[];marked=[]
+        arranging=true;maximized=false;openControls=[];folded=[];picked = .none;direct=Direct()
         viewStart=0;viewLength=0;follow=true;roll=true
         rollStart=0;rollLength=0;rollFollow=true;manualRow=nil;endInPiano=false
         gestureInPiano=nil;dismissTravel=0;scrollLockUntil=0;rackTop=0;learning=nil
         for panel in plugins.values {panel.close()}
-        p=q.forEditing();saved=p
+        speed=1;mixSpeed(audio.mixer,1)
+        p=q.forEditing()
+        if p.shown.isEmpty {p.addDrums()}
+        saved=p
         if p.tracks.contains(where:{$0.visualFX}) {
             for g in p.groups where g.name=="Drum kit" && p.members(g.id).allSatisfy({p.tracks[$0].mute}) {folded.insert(g.id)}
         }
@@ -391,7 +405,7 @@ final class Editor:NSView {
         sync()
         activeMenu?.close()
         let first=p.tracks.count>3 && p.name != "Supernova" && p.name != "Eventide" ? 3:0
-        openDock(first)
+        openDock(p.tracks[first].gone==true ? p.shown[0]:first)
         if let source {Library.remember(source)}
         closeHome()
     }
@@ -460,8 +474,10 @@ final class Editor:NSView {
         }catch{errorPanel(error)}
     }
     func detach(){
+        let name=audio.url?.deletingPathExtension().lastPathComponent ?? "the audio"
         var q=p;q.music="";q.detected=nil;q.kit=0.9
         try? audio.load(q);checkpoint();p=q;sync()
+        message("Took \(name) out of the song · The file stays · ⌘Z to undo")
     }
     override func draggingEntered(_ sender:NSDraggingInfo)->NSDragOperation{.copy}
     override func performDragOperation(_ sender:NSDraggingInfo)->Bool{
@@ -511,9 +527,19 @@ final class Editor:NSView {
             if e.keyCode==53 {regionDrag=nil;drag=nil;until=0;constrainWindow();redraw()}
             return
         }
+        if haul != nil {
+            if e.keyCode==53 {_=cancelGesture();message("Nothing moved")}
+            return
+        }
+        if e.keyCode==53 && cancelGesture() {return}
         if e.keyCode==53 && !regionKeys.isEmpty && selection.isEmpty {activeRegion=nil;redraw();return}
         if e.keyCode==53 && endPreview != nil {endPreview=nil;drag=nil;constrainWindow();redraw();return}
-        if !perform && (e.keyCode==51 || e.keyCode==117) {deleteNotes();return}
+        if e.keyCode==53 && picked != .none && !playing && !perform {
+            // The track on show looks the same without its pick, so Escape goes on.
+            let quiet=picked == .rows([p.tracks[selected].midi?.id ?? UUID()])
+            choose(.none);if !quiet {return}
+        }
+        if !perform && (e.keyCode==51 || e.keyCode==117) {if !e.isARepeat {deletePicked()};return}
         if e.modifierFlags.contains(.command){super.keyDown(with:e);return}
         if !perform,(123...126).contains(e.keyCode),arrow(e.keyCode,e.modifierFlags) {return}
         guard !e.isARepeat else{return}
@@ -592,26 +618,30 @@ final class Editor:NSView {
         wheelDelta = .zero;dragStart=now;knobDrag=false
         clicks=e.clickCount;commandHeld=e.modifierFlags.contains(.command)
         pointer=convert(e.locationInWindow,from:nil);origin=pointer;option=e.modifierFlags.contains(.option);shift=e.modifierFlags.contains(.shift)
+        beginGesture()
         drag=e.modifierFlags.contains(.control) ? loopZone(pointer):nil
         if drag==nil {drag=zones.last{$0.rect.contains(pointer)}}
-        drag?.action(pointer,true);redraw()
+        let event=NSApp.currentEvent
+        drag?.action(pointer,true);endPress(event);redraw()
     }
     override func flagsChanged(with event:NSEvent){
-        if let d=regionDrag,!d.loop && !d.resize {
-            option=event.modifierFlags.contains(.option)
-            if d.moved {updateRegion(pointer)}
-        }else{super.flagsChanged(with:event)}
+        if !optionChanged(event.modifierFlags.contains(.option)) {super.flagsChanged(with:event)}
     }
     override func mouseDragged(with e:NSEvent){
         pointer=convert(e.locationInWindow,from:nil)
         if trackBox != nil {updateTrackBox(pointer);return}
-        if regionDrag != nil {option=e.modifierFlags.contains(.option)}
-        if noteDrag != nil && !dragChanged && e.modifierFlags.contains(.option) {copyNotes=true}
-        if regionDrag != nil {updateRegion(pointer);return}
-        drag?.action(pointer,false)
+        option=e.modifierFlags.contains(.option)
+        if regionDrag != nil {updateRegion(pointer);showBadge();return}
+        drag?.action(pointer,false);showBadge()
         if marquee != nil && docked {refreshTimeline(true)}else if !knobDrag {redraw()}
     }
-    override func mouseUp(with e:NSEvent){finishCarry(convert(e.locationInWindow,from:nil));finishCycle();markerDrag=nil;finishTrackBox();finishRegion();finishEndDrag();finishLoopDrag();window?.invalidateCursorRects(for:self);release("bassPad");release("helixPad");finishSlot(convert(e.locationInWindow,from:nil));if let moving {finishDrop(moving,at:convert(e.locationInWindow,from:nil))};drag=nil;noteDrag=nil;marquee=nil;redraw()}
+    override func mouseUp(with e:NSEvent){
+        pointer=convert(e.locationInWindow,from:nil)
+        finishCarry(pointer);finishCycle();finishTrackBox();finishRegion();finishEndDrag();finishLoopDrag()
+        window?.invalidateCursorRects(for:self);release("bassPad");release("helixPad")
+        if haul != nil {finishHaul()}else{finishSlot(pointer)}
+        endGesture();drag=nil;noteDrag=nil;marquee=nil;redraw()
+    }
     let rasterUI = !CommandLine.arguments.contains("--screens")
     override var wantsUpdateLayer:Bool {rasterUI}
     override var isOpaque:Bool {true}

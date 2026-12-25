@@ -189,6 +189,44 @@ is stored as Track.rig, and a track without one uses the All shapes preset.
 Run --clone-check and --screens --clones-ui for the tests. --clone-sheets
 writes contact sheets of every preset to build/.
 
+## Select, delete, move and copy
+
+Direct.swift holds the one rule for everything on screen: a click picks a thing,
+Delete removes it, a drag moves it, Option copies it and ⌘D repeats it. Notes
+and regions have selections of their own. `Editor.picked` holds the rest, and
+picking one lets go of the others, so Delete always has one meaning. `aim` picks
+what a menu opens on, and rows show ⌫ and ⌘D only where the keys would do the
+same.
+
+A gesture remembers the project and its undo steps from the mouse-down. Escape
+restores them, and each mouse move starts from them again, so Option can change
+its mind in the middle of a drag. Haul.swift moves tracks, stacks and effects.
+The line on screen and the drop come from the same `landing`. Handles.swift
+moves markers, the loop area, automation points and drum hits, and Levels.swift
+the levels of a Clones chain. Something new on screen needs a case in `Pick`.
+
+Copies.swift copies and removes tracks, effects and stacks as plain data and
+gives every part and note a new id. `duplicateMenu(_:)` is the menu with the
+other ways to duplicate. Warp.swift moves music in time: canons, half and double
+speed, reversed, and a section played again. Curves are warped by asking which
+beat of the original the copy has reached.
+
+The first three tracks must exist, because their index is their drum. A deleted
+one stays in the file as an empty lane with `Track.gone`, and `Project.shown`
+leaves it out of the list, the sound and the picture. The flag is only written
+when it is set, so other projects save the same bytes as before.
+
+Speed.swift has the preview speed. `mixSpeed` makes Mixer.cpp advance the beat,
+the voices and the count-in by less for each sample. At normal speed the output
+is the same to the bit. Live notes are timed in seconds, so everything that
+turns their age into beats uses `beatRate`, and `retime` keeps the ages when the
+speed changes. Exports have a mixer of their own and never hear about it.
+
+Run --direct-check for the data and the mixer, with --files and a folder to
+check that your own projects read and save without a change. --screens
+--direct-ui drives real mouse and key events for every kind of thing, and
+--copy-sheets writes contact sheets of the effects a copy can come with.
+
 ## Recording, the library and quantize
 
 Carry.swift holds dragging from the library and the recording countdown. The

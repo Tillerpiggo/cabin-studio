@@ -5,7 +5,7 @@ import AppKit
 extension Project {
     // Any solo, on a track or on a stack, silences everything outside it.
     var soloed:Bool {
-        for i in tracks.indices where tracks[i].solo {return true}
+        for i in tracks.indices where tracks[i].solo && tracks[i].gone != true {return true}
         for g in groups where g.solo {return true}
         return false
     }
@@ -24,7 +24,7 @@ extension Project {
         for i in tracks.indices {
             if let id=tracks[i].midi?.id,places[id]==nil {places[id]=i}
             if tracks[i].isFX {effects=true;continue}
-            if tracks[i].mute {continue}
+            if tracks[i].mute || tracks[i].gone==true {continue}
             var solo=tracks[i].solo
             if let id=tracks[i].parent,let s=stacks[id] {
                 if s.mute {continue}
@@ -55,25 +55,6 @@ extension Project {
 private let keyHertz=(0..<128).map{Float(hertz($0))}
 // `hertz` without a power of two for every note.
 func tuned(_ key:Int)->Float {keyHertz.indices.contains(key) ? keyHertz[key]:Float(hertz(key))}
-// An automation curve in order. `Track.value` gets the same numbers by going
-// through every point each time.
-struct Slope {
-    private var keys=[Double](),values=[Double]()
-    init(_ points:[Int:Double]) {
-        // `value` looks no further back than -1.
-        let list=points.sorted{$0.key<$1.key}.drop{$0.key < -1}
-        keys=list.map{Double($0.key)};values=list.map(\.value)
-    }
-    func value(_ t:Double)->Double {
-        let x=t*4
-        var a=0,b=keys.count
-        while a<b {let m=(a+b)/2;if keys[m]<=x {a=m+1}else{b=m}}
-        if a==0 {return values.first ?? 1}
-        if a==keys.count {return values[a-1]}
-        let l=values[a-1],h=values[a]
-        return l+(h-l)*(x-keys[a-1])/(keys[a]-keys[a-1])
-    }
-}
 extension Part {
     // The same as `phrases`, without sorting. A bar only needs its longest
     // note, and notes inside regions that are written down change nothing.

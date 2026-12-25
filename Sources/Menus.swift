@@ -9,6 +9,8 @@ extension Editor {
     // the inspector, a slot of the rack and the mixer.
     func laneItems(_ r:Int)->[MenuItem] {
         let t=p.tracks[r],bends=t.instrument==riftID || t.instrument==masqueID
+        // Several chosen tracks are copied, colored and deleted together.
+        let rows=rows(at:r)
         let preset=MenuItem("Preset",t.factory.first{$0.state==t.device}?.name,art:.symbol("slider.horizontal.3"),children:presetItems(r))
         var list=t.isFX ? [
             preset,MenuItem("Replace With",art:.symbol("arrow.triangle.2.circlepath"),children:effectItems(t.fx){self.swapEffect(r,$0,$1)})]:[
@@ -20,19 +22,17 @@ extension Editor {
                MenuItem("Open in Piano Roll",art:.symbol("pianokeys")){self.openDock(r)}]
         if t.isFX {list.append(MenuItem(t.mute ? "Turn On":"Bypass",art:.symbol("power")){self.edit{$0.tracks[r].mute.toggle()}})}
         var more=[MenuItem("MIDI Input…"){self.selectLane(r);self.settings()},
-                  MenuItem("Reset Controls"){self.edit{$0.tracks[r].resetControls()}}]
+                  MenuItem("Reset Controls"){self.edit{$0.tracks[r].resetControls()}},.line]+stretchItems(rows)
         if !t.isFX {
             more+=[.line,MenuItem("Group Selected Tracks",shortcut:"⌘G"){if !self.marked.contains(r) {self.selectLane(r)};self.newStack()}]
-            if p.parent(.lane(r)) != nil {more.append(MenuItem("Move Out of Stack"){self.moveOut(.lane(r))})}
+            if p.parent(.lane(r)) != nil {more.append(MenuItem("Move Out of Stack"){self.moveOut(rows)})}
         }
-        var twin=duplicateMenu(r)
-        if twin.art==nil {twin.art = .symbol("plus.square.on.square")}
         list+=[.line,MenuItem("Rename…",art:.symbol("pencil")){self.selectLane(r);self.renameInline(r)},
                MenuItem("Color",toneNames[t.color%toneNames.count],art:.color(t.color),children:toneNames.enumerated().map{j,name in
-                   MenuItem(name,art:.color(j),on:t.color==j){self.edit{$0.tracks[r].color=j}}
+                   MenuItem(name,art:.color(j),on:t.color==j){self.edit{q in for case .lane(let i) in rows {q.tracks[i].color=j}}}
                }),
-               MenuItem("More",art:.symbol("ellipsis.circle"),children:more),.line,twin]
-        if r>=3 {list.append(MenuItem(t.isFX ? "Remove Effect":"Delete Track",art:.symbol("trash"),shortcut:r==selected ? "⌫":nil){self.removeLane(r)})}
+               MenuItem("More",art:.symbol("ellipsis.circle"),children:more),.line,duplicateMenu(r),
+               MenuItem("Delete "+menuTitle(rows,t.isFX ? "Effect":"Track"),art:.symbol("trash"),shortcut:isPicked(.lane(r)) ? "⌫":nil){self.deleteRows(rows)}]
         return list
     }
     // Changes one track, whatever the library is set to.
@@ -40,9 +40,11 @@ extension Editor {
         selectLane(r)
         let was=all;all=false;choose(i);all=was
     }
-    func moveOut(_ n:Node) {edit{q in let outer=q.parent(n).flatMap{q.group($0)?.parent};q.place(n,in:outer)}}
-    func trackMenu(_ r:Int,_ event:NSEvent?,_ view:NSView,_ at:P) {showMenu(laneItems(r),event,view,at)}
-    func slotMenu(_ r:Int,_ event:NSEvent,_ view:NSView) {showMenu(laneItems(r),event,view)}
+    func moveOut(_ rows:[Node]) {
+        edit{q in for n in rows {let outer=q.parent(n).flatMap{q.group($0)?.parent};q.place(n,in:outer)}}
+    }
+    func trackMenu(_ r:Int,_ event:NSEvent?,_ view:NSView,_ at:P) {aim(.lane(r));showMenu(laneItems(r),event,view,at)}
+    func slotMenu(_ r:Int,_ event:NSEvent,_ view:NSView) {trackMenu(r,event,view,.zero)}
 
     // The presets that come with a device, then the saved ones.
     func presetItems(_ r:Int)->[MenuItem] {
@@ -79,19 +81,28 @@ extension Editor {
 
     // MARK: Regions and the ruler
     // The row under the pointer: a region, blank space, a track name, an
-    // automation row or a stack.
+    // automation row or a stack. Below the last row there is only room to add.
     func rowMenu(_ event:NSEvent,_ pt:P) {
-        guard let index=rowAt(pt) else{return}
+        if audio.clip != nil,audioRow.contains(pt) {audioMenu(event);return}
+        guard let index=rowAt(pt) else{
+            if arranging,pt.y>=laneStart,pt.y<dockY-21 {trackAdder(pt,event)}
+            return
+        }
         let strip=strips[index]
         guard let r=strip.track else{
-            if let id=strip.group {showMenu(stackItems(id),event,self)}
+            if let id=strip.group {aim(.stack(id));showMenu(stackItems(id),event,self)}
             return
         }
         let chosen=regionKeys,t=viewStart+(pt.x-timelineX)/beatScale
-        selectLane(r)
+        if strip.parameter==nil,pt.x<timelineX || t>=editLimit {aim(.lane(r))}else{selectLane(r)}
         if let key=strip.parameter {
             let title=p.tracks[r].parameterTitle(key)
-            showMenu([MenuItem("Clear \(title) Automation",art:.symbol("eraser"),enabled:!p.tracks[r].points(key).isEmpty){self.edit{$0.tracks[r].clearPoints(key)}},
+            var points=[MenuItem]()
+            if case .points(let id,key,let keys)=picked,id==p.tracks[r].midi?.id {
+                points=[MenuItem("Duplicate \(counted(keys.count,"Point"))",art:.symbol("plus.square.on.square"),shortcut:"⌘D"){self.duplicatePicked()},
+                        MenuItem("Delete \(counted(keys.count,"Point"))",art:.symbol("trash"),shortcut:"⌫"){self.deletePicked()},.line]
+            }
+            showMenu(points+[MenuItem("Clear \(title) Automation",art:.symbol("eraser"),enabled:!p.tracks[r].points(key).isEmpty){self.edit{$0.tracks[r].clearPoints(key)}},
                       MenuItem("Hide Automation",art:.symbol("eye.slash")){self.toggleControls(r)},.line,
                       trackRow(r)],event,self);return
         }
@@ -109,7 +120,7 @@ extension Editor {
     }
     func regionItems(_ r:Int,_ c:MIDIRegion,_ t:Double,_ at:P)->[MenuItem] {
         let n=regionKeys.count
-        var list=[MenuItem("Quantize",quantizeLabel,art:.symbol("squareshape.split.3x3"),children:quantizeItems(at))]
+        var list=[MenuItem("Quantize",quantizeLabel,art:.symbol("squareshape.split.3x3"),children:quantizeItems(at)),speedMenu()]
         if n<2 {
             list.insert(MenuItem("Split Region Here",art:.symbol("square.split.2x1")){self.splitRegion(r,c,t)},at:0)
             if c.repeats {
@@ -144,23 +155,30 @@ extension Editor {
         return list
     }
     func stackItems(_ id:UUID)->[MenuItem] {
-        var list=[MenuItem("Rename Stack…",art:.symbol("pencil")){self.renameStack(id)}]
-        if p.parent(.stack(id)) != nil {list.append(MenuItem("Move Out of Stack",art:.symbol("arrow.up.left")){self.moveOut(.stack(id))})}
-        return list+[.line,MenuItem("Ungroup Stack","Keeps the tracks",art:.symbol("folder.badge.minus")){self.edit{$0.dissolve(id)}}]
+        let rows=isPicked(.stack(id)) && chosenRows.count>1 ? chosenRows:[.stack(id)]
+        var list=[MenuItem("Rename Stack…",art:.symbol("pencil")){self.renameStack(id)},speedMenu(rows)]
+        if p.parent(.stack(id)) != nil {list.append(MenuItem("Move Out of Stack",art:.symbol("arrow.up.left")){self.moveOut(rows)})}
+        return list+[MenuItem("Ungroup Stack","Keeps the tracks",art:.symbol("folder.badge.minus")){self.edit{$0.dissolve(id)}},.line,
+            MenuItem("Duplicate "+menuTitle(rows,"Stack"),art:.symbol("plus.square.on.square"),shortcut:"⌘D"){self.duplicateRows(rows)},
+            MenuItem("Delete "+menuTitle(rows,"Stack"),rows.count>1 ? nil:"With its tracks",art:.symbol("trash"),shortcut:"⌫"){self.deleteRows(rows)}]
     }
     func rulerMenu(_ event:NSEvent,_ pt:P)->Bool {
         guard arranging,pt.x>=timelineX,pt.y>=bottom+44,pt.y<laneStart else{return false}
         let beat=viewStart+(pt.x-timelineX)/beatScale
         if let m=p.markers?.last(where:{markerRect($0).contains(pt)}) {
-            showMenu([MenuItem("Rename Marker…",art:.symbol("pencil")){self.renameMarker(m)},
-                      MenuItem("Delete Marker",art:.symbol("trash")){self.edit{q in q.markers?.removeAll{$0==m};if q.markers?.isEmpty==true {q.markers=nil}}}],event,self)
+            choose(.marker(m))
+            showMenu([MenuItem("Rename Marker…",art:.symbol("pencil")){self.renameMarker(m)},.line,
+                      MenuItem("Duplicate Marker",art:.symbol("plus.square.on.square"),shortcut:"⌘D"){self.repeatMarker(m)},
+                      MenuItem("Delete Marker",art:.symbol("trash"),shortcut:"⌫"){self.choose(.marker(m));self.deletePicked()}],event,self)
             return true
         }
         var list=[MenuItem("Add Marker Here",art:.symbol("bookmark"),enabled:beat<p.length){self.addMarker(beat)},.line,
                   MenuItem("Loop Selected Regions",art:.symbol("repeat"),enabled:!regionKeys.isEmpty){self.cycleSelection()}]
         if let a=p.loopArea {
-            list+=[MenuItem("Loop",art:.symbol("power"),on:a.on){self.toggleLoop()},
-                   MenuItem("Remove Loop Area",art:.symbol("trash")){self.clearLoopArea()}]
+            let here=picked == .loop
+            list+=[MenuItem("Loop",art:.symbol("power"),on:a.on){self.toggleLoop()},.line,
+                   MenuItem("Copy Its Music After It",art:.symbol("plus.square.on.square"),shortcut:here ? "⌘D":nil){self.choose(.loop);self.duplicatePicked()},
+                   MenuItem("Remove Loop Area",art:.symbol("trash"),shortcut:here ? "⌫":nil){self.clearLoopArea()}]
         }
         showMenu(list,event,self)
         return true
@@ -206,7 +224,7 @@ extension Editor {
                    MenuItem("Octave Up",shortcut:"⇧↑"){_=self.arrow(126,.shift)},MenuItem("Octave Down",shortcut:"⇧↓"){_=self.arrow(125,.shift)},
                    MenuItem("Semitone Up",shortcut:"↑"){_=self.arrow(126,[])},MenuItem("Semitone Down",shortcut:"↓"){_=self.arrow(125,[])},.line,
                    MenuItem("Bar Earlier",shortcut:"⇧←"){_=self.arrow(123,.shift)},MenuItem("Bar Later",shortcut:"⇧→"){_=self.arrow(124,.shift)}]),
-               MenuItem("Quantize to \(noteGrid.title)",art:.symbol("squareshape.split.3x3"),shortcut:"⌘U"){self.quantize()},.line]
+               MenuItem("Quantize to \(noteGrid.title)",art:.symbol("squareshape.split.3x3"),shortcut:"⌘U"){self.quantize()},speedMenu(),.line]
         return list+clipboardItems()+[.line,MenuItem(one ? "Delete Note":"Delete \(notes.count) Notes",art:.symbol("trash"),shortcut:"⌫"){self.deleteNotes()}]
     }
     func gridItems()->[MenuItem] {
@@ -265,16 +283,18 @@ extension Editor {
             MenuItem("Add \(n) Bar"+(n==1 ? "":"s"),enabled:p.bars+n<=512){self.changeLength(self.p.bars+n)}
         }+[.line,MenuItem("Set Length…"){self.setLength()}],nil,self,at)
     }
-    func tempoMenu() {
-        showMenu([MenuItem("Set BPM…",art:.symbol("number")){self.askTempo()},
+    var tempoItems:[MenuItem] {
+        let list=[MenuItem("Set BPM…",art:.symbol("number")){self.askTempo()},
                   MenuItem("Tap Tempo",art:.symbol("hand.tap"),shortcut:"T"){self.tapTempo()},
                   MenuItem("Half Tempo",bpmText(p.tempo/2),art:.symbol("tortoise"),enabled:p.tempo>=80){self.setTempo(self.p.tempo/2)},
                   MenuItem("Double Tempo",bpmText(p.tempo*2),art:.symbol("hare"),enabled:p.tempo<=120){self.setTempo(self.p.tempo*2)},.line,
                   MenuItem("Use Detected Tempo",p.detected.map(bpmText) ?? "None",art:.symbol("waveform"),enabled:p.detected != nil){if let v=self.p.detected {self.setTempo(v)}},
                   MenuItem("Analyze Audio Again",art:.symbol("arrow.clockwise"),enabled:audio.clip != nil){self.reanalyze()},.line,
                   MenuItem("Metronome",art:.symbol("metronome"),shortcut:"K",on:clickOn){self.toggleClick()},
-                  MenuItem("Countdown Before Recording",art:.symbol("timer"),on:countIn){self.toggleCountIn()}],nil,self,P(x:width/2+115,y:51))
+                  MenuItem("Countdown Before Recording",art:.symbol("timer"),on:countIn){self.toggleCountIn()}]
+        return list
     }
+    func tempoMenu() {showMenu(tempoItems,nil,self,P(x:width/2+115,y:51))}
     func presets() {
         func load(_ title:String,_ detail:String?=nil,_ i:Int?=nil,_ make:@escaping ()->Project)->MenuItem {
             MenuItem(title,detail,art:i.map{.instrument($0)}){self.replace(make())}

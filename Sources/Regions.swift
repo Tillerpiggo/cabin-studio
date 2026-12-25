@@ -112,7 +112,7 @@ extension Editor {
         regionRows[r].first{$0.contains(beat)}
     }
     func selectRegion(_ r:Int,_ clip:MIDIRegion){
-        noteFocus=false;selectLane(r);marked=[];selection=[];activeRegion=clip;redraw()
+        noteFocus=false;selectLane(r);unpick();selection=[];activeRegion=clip;redraw()
     }
     func newRegion(_ r:Int,_ beat:Double) {
         guard regionAt(r,beat)==nil,beat>=0,beat<editLimit else{return}
@@ -170,7 +170,7 @@ extension Editor {
         }
         if !loop && clicks==1 && regionKeys.count>1 && regionKeys.contains(key) {
             let chosen=regionKeys
-            noteFocus=false;selectLane(r);regionKeys=chosen;selection=[];marked=[]
+            noteFocus=false;selectLane(r);regionKeys=chosen;selection=[]
         }else{selectRegion(r,c)}
         if preserveNotes {selection=prior;noteFocus=true}
         let t=piano ? rollStart+(pt.x-timelineX)/rollScale:viewStart+(pt.x-timelineX)/beatScale
@@ -234,6 +234,7 @@ extension Editor {
         guard p.tracks.indices.contains(d.lane),p.tracks.indices.contains(d.target),regionRows[d.lane].contains(d.clip) else{return}
         if !d.moved {
             if d.resize {noteFocus=false;selection=[]}
+            else if !d.loop && !option && regionKeys.count>1 {regionKeys=[RegionKey(d.lane,d.clip)]}
             if !d.loop && !d.resize && !playing {
                 seek(d.piano ? rollStart+(origin.x-timelineX)/rollScale:viewStart+(origin.x-timelineX)/beatScale)
             }

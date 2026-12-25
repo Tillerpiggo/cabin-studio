@@ -147,7 +147,7 @@ extension Editor {
     }
     private func item(_ i:Int,_ r:R,_ hover:Bool,_ lit:Bool) {
         let fx=shelf==1,r0=stripTrack,name=fx ? fxKinds[i].name:instruments[i]
-        let on = !fx && (all ? p.tracks.allSatisfy{$0.isFX || $0.instrument==i}:p.tracks[r0].instrument==i)
+        let on = !fx && (all ? p.tracks.allSatisfy{$0.isFX || $0.gone==true || $0.instrument==i}:p.tracks[r0].instrument==i)
         // A row takes its own patch of sky along when the list scrolls.
         if on {Galaxy.draw(r,8,.on,hover ? .hover:.still,seed:i)}
         else if hover || lit {box(r,button,8)}
