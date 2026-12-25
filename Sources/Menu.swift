@@ -29,10 +29,13 @@ extension Array where Element==MenuItem {
     func leaves(_ path:[String]=[])->[(item:MenuItem,path:[String])] {
         filter(\.usable).flatMap{i in (i.action==nil ? []:[(i,path)])+i.children.leaves(path+[i.title])}
     }
-    // Drops dividers that ended up first, last or doubled.
+    // Drops dividers that ended up first, last or doubled, at every level.
     var tidy:[MenuItem] {
         var out=[MenuItem]()
-        for i in self where !(i.isLine && out.last?.isLine ?? true) {out.append(i)}
+        for var i in self where !(i.isLine && out.last?.isLine ?? true) {
+            if !i.children.isEmpty {i.children=i.children.tidy}
+            out.append(i)
+        }
         if out.last?.isLine==true {out.removeLast()}
         return out
     }

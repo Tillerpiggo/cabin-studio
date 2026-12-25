@@ -7,7 +7,7 @@ func menuUI(_ e:Editor,_ capture:@escaping (String)throws->Void)throws {
     let hand=MenuHand(e:e,capture:capture)
     e.saved=e.p;e.replace(.fxDemo());e.seek(6.6);hand.size(1400,880)
     try hand.lists();try hand.nebula()
-    try hand.pointing();try hand.typing();try hand.placing()
+    try hand.pointing();try hand.typing();try hand.placing();try hand.windows()
     try hand.adding();try hand.contexts();try hand.library()
     try hand.pictures()
 }
@@ -92,7 +92,7 @@ extension MenuHand {
     // MARK: What the menus are made of
     func lists()throws {
         let list=[.line,MenuItem("Head"),MenuItem("A"){},.line,.line,MenuItem("B",children:[MenuItem("C"){},MenuItem("D",enabled:false){}]),.line].tidy
-        try check(list.map(\.title)==["Head","A","","B"],"dividers at the ends and in pairs go away")
+        try check(list.map(\.title)==["Head","A","","B"] && [MenuItem("A",children:[MenuItem("B"){},.line])].tidy[0].children.count==1,"dividers at the ends and in pairs go away, at every level")
         try check(list.leaves().map(\.item.title)==["A","C"] && list.leaves()[1].path==["B"],"the rows that do something know where they are")
         try check(fits("ech","Echo",[])==0 && fits("ga","Glass Garden",[])==1 && fits("rror","Mirrors",[])==2 && fits("kal mir","Symmetry",["Kaleidoscope mirrors"])==3 && fits("x","Echo",["Repeats"])==nil,"a name counts for more than the text about it")
         try check(Catalog.visuals.flatMap{$0.ids}.sorted()==Array(instruments.indices) && Catalog.effects.flatMap{$0.ids}.sorted()==Array(fxKinds.indices),"every instrument and every effect is in one group")
@@ -256,6 +256,33 @@ extension MenuHand {
         try check(m.panels[1].frame.minX<m.panels[0].frame.minX && m.panels[2].frame.minX<m.panels[1].frame.minX,"and open to the other side")
         m.close()
     }
+
+    // MARK: As real windows
+    // The other tests hand events to the menu. Here they go through the app, so
+    // this covers the panels and the monitor that catches them.
+    func windows()throws {
+        StudioMenu.hidden=false;defer{StudioMenu.hidden=true}
+        var chosen=""
+        func open()->StudioMenu {
+            e.showMenu([MenuItem("First",children:[MenuItem("Inner"){chosen="Inner"}]),MenuItem("Second"){chosen="Second"}],nil,e,P(x:300,y:200));return menu!
+        }
+        func key(_ code:UInt16) {
+            NSApp.sendEvent(NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],timestamp:0,windowNumber:e.window!.windowNumber,context:nil,characters:"",charactersIgnoringModifiers:"",isARepeat:false,keyCode:code)!)
+        }
+        func mouse(_ type:NSEvent.EventType,_ at:P,_ w:NSWindow) {
+            NSApp.sendEvent(NSEvent.mouseEvent(with:type,location:w.convertPoint(fromScreen:at),modifierFlags:[],timestamp:0,windowNumber:w.windowNumber,context:nil,eventNumber:0,clickCount:1,pressure:1)!)
+        }
+        var m=open(),panel=m.panels[0]
+        try check(panel.isVisible && !panel.isKeyWindow && !panel.isMainWindow,"the panel shows and leaves the keyboard with the studio")
+        key(125);key(124);try check(m.panels.count==2 && m.panels[1].isVisible && lit(m,1)=="Inner","keys reach the menu")
+        let inner=m.panels[1];key(53);try check(menu==nil && !panel.isVisible && !inner.isVisible,"Escape takes every level away")
+        m=open();panel=m.panels[0];let at=spot(m,0,"Second")
+        mouse(.leftMouseDown,at,panel);mouse(.leftMouseUp,at,panel)
+        try check(soon{chosen=="Second"} && menu==nil && !panel.isVisible,"so does a click")
+        m=open();let away=P(x:m.panels[0].frame.minX-60,y:m.panels[0].frame.midY)
+        mouse(.leftMouseDown,away,e.window!);mouse(.leftMouseUp,away,e.window!)
+        try check(menu==nil && chosen=="Second","and a click beside it")
+    }
 }
 extension MenuHand {
     // MARK: Adding things
@@ -353,6 +380,7 @@ extension MenuHand {
         func type(_ s:String) {e.shelves.field!.stringValue=s;e.shelves.keys!.controlTextDidChange(Notification(name:NSControl.textDidChangeNotification,object:e.shelves.field));paint(e)}
         func press(_ s:Selector) {_=e.shelves.keys!.control(e.shelves.field!,textView:NSTextView(),doCommandBy:s);paint(e)}
         type("glacier");try check(e.shelfMatches.contains(helixID),"it finds a pad by name")
+        type("water");try check(e.shelfMatches.contains(8),"and a look");type("mirror");try check(e.shelfMatches==[latticeID],"wherever it is said")
         type("s");let found=e.shelfMatches;press(#selector(NSResponder.moveDown(_:)))
         try check(found.count>3 && e.shelves.lit==1 && instruments[found[0]].hasPrefix("S"),"names come first and the arrows step")
         press(#selector(NSResponder.insertNewline(_:)));try check(e.p.tracks[e.stripTrack].instrument==found[1] && e.shelves.field==nil,"Return loads the one that is lit");e.restore()
