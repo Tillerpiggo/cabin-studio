@@ -9,7 +9,7 @@ func menuUI(_ e:Editor,_ capture:@escaping (String)throws->Void)throws {
     try hand.lists();try hand.nebula()
     try hand.pointing();try hand.typing();try hand.placing();try hand.windows()
     try hand.adding();try hand.contexts();try hand.library()
-    try hand.pictures()
+    try hand.pictures();try hand.speed()
 }
 
 // A window with the open menu over it, as it would be on screen.
@@ -392,6 +392,28 @@ extension MenuHand {
         try check(e.p==start,"every step can be undone")
     }
 
+    // MARK: Speed, on a very large project
+    func speed()throws {
+        func time(_ n:Int,_ action:()->Void)->Double {
+            let start=CACurrentMediaTime();for _ in 0..<n {action()}
+            return (CACurrentMediaTime()-start)*1000/Double(n)
+        }
+        func open(_ items:()->[MenuItem]) {e.showMenu(items(),nil,e,P(x:300,y:200));paint(menu!.panels[0].view);menu!.close()}
+        // An error here must fail the test and not wait behind a dialog.
+        var big=Project.giant()
+        for i in big.tracks.indices {if let c=big.tracks[i].curves?["Width"] {big.tracks[i].curves=["Weight":c]}}
+        try big.validate();try e.audio.load(big)
+        e.replace(big);size(1400,880)
+        let r=e.p.tracks.firstIndex{!$0.isFX && !e.p.rack(e.p.tracks.firstIndex(of:$0)!).isEmpty}!,lanes=e.p.tracks.count
+        e.selectLane(r);paint(e)
+        let first=time(1){open{e.laneItems(r)}},again=time(10){open{e.laneItems(r)}}
+        try check(again<30,"with \(lanes) lanes a track menu opens in \(String(format:"%.1f, then %.1f",first,again)) ms")
+        let ctx=bitmap(1400),old=NSGraphicsContext.current
+        NSGraphicsContext.current=NSGraphicsContext(cgContext:ctx,flipped:true);defer{NSGraphicsContext.current=old}
+        let shelf=time(20){e.zones=[];e.library()}
+        e.redraw();try check(shelf<8,"the library draws in \(String(format:"%.2f",shelf)) ms")
+    }
+
     // MARK: Pictures
     func pictures()throws {
         let host=e.p.tracks.firstIndex{$0.instrument==helixID}!
@@ -410,7 +432,7 @@ extension MenuHand {
             e.showShelf(1);paint(e);try snap("ShelfEffects"+tail)
             e.showShelf(0);e.startSearch();e.shelves.field!.stringValue="mirr";e.searchLibrary("mirr");paint(e);try snap("ShelfSearch"+tail)
             e.searchLibrary("");e.endSearch()
-            e.pointer=P(x:120,y:e.top+150);e.redraw();try snap("ShelfHover"+tail)
+            e.showInLibrary(popID);paint(e);e.pointer=try find("Pop · Visual only",e.zones);e.redraw();try snap("ShelfHover"+tail)
             e.pointer=P(x:-1,y:-1);e.shelves=Shelves();e.selectLane(host);e.redraw();paint(e)
             click(try find("Add a track",e.zones),e);try show("MenuTrack","3D")
             click(try find("Add a track",e.zones),e);menu!.search("dr");try show("MenuTrackSearch")

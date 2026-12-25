@@ -157,12 +157,13 @@ extension Editor {
             box(art,c,8,0.16);outline(art,c,8,0.36);symbol(fxKinds[i].icon,art.midX,art.midY,15,c)
         }else{thumbnail(i,art,7);outline(art,white,7,on ? 0.3:0.10)}
         text(name,x,r.midY-8,12.5,white,.semibold,0,false,r.maxX-x-plus)
-        text(fx ? Catalog.about(effect:i):Catalog.about(i),x,r.midY+8.5,10.5,on ? 0xc6cbe0:dim,.medium,0,false,r.maxX-x-plus)
+        text(fx ? Catalog.about(effect:i):Catalog.about(i),x,r.midY+8.5,10.5,on ? 0xc6cbe0:dim,.medium,0,false,r.maxX-x-6)
         // A click loads. A drag carries the item to the tracks.
         if fx {source(r,"Insert \(name) on \(p.tracks[r0].name)  ·  Drag onto any track",Carry(kind:i,effect:true))}
         else {source(r,(i==riftID && all ? "Rift · Visual only · Adds a track that warps everything else on stage":i==masqueID && all ? "Masque · Visual only · Adds a track of dancing masks that restyle everything else on stage":(i>=helixID ? name+" · Visual only · Load on ":"Load \(name) on ")+(all ? "all tracks":p.tracks[r0].name))+"  ·  Drag to add a track",Carry(kind:i,effect:false))}
         if hover {
-            let b=R(x:r.maxX-25,y:r.midY-10,width:20,height:20),over=b.contains(pointer) && !fx
+            // Beside the name, so the line below keeps its full width.
+            let b=R(x:r.maxX-25,y:r.midY-19,width:20,height:20),over=b.contains(pointer) && !fx
             _=hot(b)
             if over {box(b,white,6,0.16)}
             symbol("plus",b.midX,b.midY,11,over || on ? white:soft)
