@@ -212,9 +212,10 @@ extension Diorama {
             let lane=lanes.reduce(Float(0)){d+1>=$1.0 && d+1<$1.1 ? max($0,$1.2):$0}
             let q=spin(-a.turn)*spin(atan2(rise,long)-Float.pi/2,X)
             // Each piece follows a line of its own beside the middle and bends with it.
-            func laid(_ x:Float,_ wide:Float,_ y:Float=0)->Prop {
+            // Rails are a little longer than their place, so no gap opens in a bend.
+            func laid(_ x:Float,_ wide:Float,_ y:Float=0,_ more:Float=1)->Prop {
                 let p=a.at+ra*x,v=b.at+rb*x-p,m=2*simd_dot(v,ra)/(wide*4)
-                var o=Prop(at:p+Y*(ya+y),sizes:V3(wide,simd_dot(v,fa)/(2-0.48*abs(m)),1),turn:q);o.move.y=m
+                var o=Prop(at:p+Y*(ya+y),sizes:V3(wide,simd_dot(v,fa)/(2-0.48*abs(m))*more,1),turn:q);o.move.y=m
                 return o
             }
             let whole=(wa+wb)*0.5,calm=1-0.9*smooth(5,24,d)
@@ -223,7 +224,7 @@ extension Diorama {
                 for k:Float in [-1,1] {var p=laid(k*0.52,k);p.tint=V4(w[.glass]*0.8,1);p.glow=V4(w[.rail]*((0.22*calm+2.4*whole)*shine),0);p.skin.w=0.62;sides.append(p)}
             }
             for k:Float in [-1,1] {
-                var p=laid(k*1.16,k,abs(slam)*0.05*exp(-abs(d)*0.5));p.glow=V4(w[.rail]*((0.95+2.2*run+1.2*whole)*shine),0);rails.append(p)
+                var p=laid(k*1.16,k,abs(slam)*0.05*exp(-abs(d)*0.5),1.008);p.glow=V4(w[.rail]*((0.95+2.2*run+1.2*whole)*shine),0);rails.append(p)
                 if d<16 {
                     let x=k*1.16,y=ya+0.085,ink=blend(w[.rail],V3(1,1,1),0.45)*((0.9+2*run+whole)*(1-smooth(8,16,d))*shine)
                     s.beam(a.at+ra*x+Y*y,b.at+rb*x+Y*(y+rise),0.007,0.007,ink)
