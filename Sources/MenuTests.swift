@@ -382,7 +382,7 @@ extension MenuHand {
         func type(_ s:String) {e.shelves.field!.stringValue=s;e.shelves.keys!.controlTextDidChange(Notification(name:NSControl.textDidChangeNotification,object:e.shelves.field));paint(e)}
         func press(_ s:Selector) {_=e.shelves.keys!.control(e.shelves.field!,textView:NSTextView(),doCommandBy:s);paint(e)}
         type("glacier");try check(e.shelfMatches.contains(helixID),"it finds a pad by name")
-        type("water");try check(e.shelfMatches.contains(8),"and a look");type("mirror");try check(e.shelfMatches==[latticeID],"wherever it is said")
+        type("water");try check(e.shelfMatches.contains(8),"and a look");type("mirror");try check(e.shelfMatches.contains(latticeID) && e.shelfMatches.contains(heliographID) && !e.shelfMatches.contains(helixID),"wherever it is said")
         type("s");let found=e.shelfMatches;press(#selector(NSResponder.moveDown(_:)))
         try check(found.count>3 && e.shelves.lit==1 && instruments[found[0]].hasPrefix("S"),"names come first and the arrows step")
         press(#selector(NSResponder.insertNewline(_:)));try check(e.p.tracks[e.stripTrack].instrument==found[1] && e.shelves.field==nil,"Return loads the one that is lit");e.restore()
