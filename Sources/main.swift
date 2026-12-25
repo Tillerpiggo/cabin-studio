@@ -65,6 +65,9 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         file.addItem(.separator())
         add(file,"Detect Audio Tempo…"){e.reanalyze()}
         add(file,"Import Audio or MIDI…","i"){e.open(true)}
+        add(file,"Import 3D Model…","i"){e.chooseModel()}
+        file.items.last?.keyEquivalentModifierMask=[.command,.option]
+        add(file,"Stop Importing 3D Model"){e.importing?.cancel()}
         add(file,"Map Attacks from Audio…"){e.analyze()}
         add(file,"Export MIDI Notes…","M"){e.exportNotes()}
         add(file,"Export Movie…","e"){e.export()}
@@ -166,6 +169,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
     @objc func execute(_ item:NSMenuItem){commands[item.tag]()}
     // The projects screen covers the editor, so commands that edit wait for it to close.
     func validateMenuItem(_ item:NSMenuItem)->Bool {
+        if item.title=="Stop Importing 3D Model" {return editor.importing != nil}
         guard editor.home != nil else{return true}
         switch item.menu?.title {
         case "Cabin Studio","Help":return true
@@ -241,6 +245,9 @@ if CommandLine.arguments.contains("--shot"){
 if CommandLine.arguments.contains("--model-finish"){
     do{try finishModels();exit(0)}catch{print(error.localizedDescription);exit(1)}
 }
+if CommandLine.arguments.contains("--import-check"){
+    do{try checkImport();exit(0)}catch{print(error.localizedDescription);exit(1)}
+}
 if CommandLine.arguments.contains("--staged-check"){
     do{try checkStaged();exit(0)}catch{print(error.localizedDescription);exit(1)}
 }
@@ -252,6 +259,9 @@ if CommandLine.arguments.contains("--fx-check"){
 }
 if CommandLine.arguments.contains("--fx-sheets"){
     do {try fxSheets();exit(0)}catch{print(error);exit(1)}
+}
+if CommandLine.arguments.contains("--basics-check"){
+    do {try basicsChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
 }
 if CommandLine.arguments.contains("--clone-check"){
     do {try cloneChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
@@ -307,12 +317,20 @@ if CommandLine.arguments.contains("--bench"){
 if CommandLine.arguments.contains("--test"){
     do {try tests();exit(0)}catch{print(error);exit(1)}
 }
+// A misspelled check must not open the app's window.
+if !CommandLine.arguments.contains(where:{["--screens","--latency","--trace"].contains($0)}) {
+    let opens=["--rush","--stacks","--rosette","--rift","--masque","--solids","--pop","--hyperspace","--passage","--murmur","--loom","--helix","--lattice"]
+    if let odd=CommandLine.arguments.dropFirst().first(where:{$0.hasPrefix("--") && !opens.contains($0)}) {print("There is no switch called",odd);exit(2)}
+}
 trace("main")
 // Shader compilation dominates the first launch. Start it before AppKit.
 if !CommandLine.arguments.contains("--screens") {
     DispatchQueue.global(qos:.userInitiated).async{_=Helix.engine}
     DispatchQueue.global(qos:.userInitiated).async{_=Galaxy.sky}
 }
+// After a crash macOS asks whether to open the windows again. A check has nobody
+// to answer, so it does not ask then. This lasts only as long as the process.
+if CommandLine.arguments.contains(where:{["--screens","--latency","--trace"].contains($0)}) {UserDefaults.standard.register(defaults:["ApplePersistenceIgnoreState":true])}
 let app=NSApplication.shared
 let host=Host()
 app.setActivationPolicy(.regular)

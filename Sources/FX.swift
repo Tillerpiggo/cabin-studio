@@ -77,7 +77,7 @@ let fxKinds:[FXKind]=[
            labels:["Spread","Size","Spin","Color","Mix"],
            hints:["How far the copies stand apart","Size of every copy","How fast everything turns","How far copies shift in hue","Blend with the single picture"],
            defaults:[1,1,1,0.25,1],
-           presets:clonePresets)]
+           presets:clonePresets)]+basicKinds
 let echoFX=0,invertFX=1,reverbFX=2,distortFX=3,symmetryFX=4
 let foldCounts=[2,3,4,5,6,7,8,9,10,12,16,24]
 let foldStyles=["Copies","Mirror","Grid","Tunnel"]
@@ -324,6 +324,7 @@ final class FXUnit {
     }
     // The numbers one frame of the shader needs, or nil when nothing sounds.
     func uniforms(_ t:Double,_ input:FXInput,_ size:Int,_ taps:Int)->[SIMD4<Float>]? {
+        if kind==placeFX {return placed(t,input,size)}
         let lane=dials.at(t),release=max(0.04,track.setting("release"))
         let speed=clamp(lane.drive,0.15,1.5)
         let near=hits(t,input,ahead:kind==reverbFX ? 1.5:0)
@@ -441,6 +442,7 @@ extension Scene {
 }
 extension FXUnit {
     func sounding(_ t:Double,_ input:FXInput)->Bool {
+        if kind==placeFX {return placed(t,input,0) != nil}
         let near=hits(t,input,ahead:kind==reverbFX ? 1.5:0)
         if near.isEmpty {return false}
         return kind==echoFX && (remap(near,t).beat != t || !taps(near,t,1).isEmpty) || kind != echoFX && uniforms(t,input,0,0) != nil
@@ -467,7 +469,7 @@ final class FXEngine {
             door.withLock{libraries[i]=result}
         }
         let lib=try libraries[0]!.get(),vivid=try libraries[1]!.get()
-        let names=["lay","finishLayers","gather","shrinkLayer","cloneSource","cloneFinish"]+fxShaders
+        let names=["lay","finishLayers","gather","shrinkLayer","cloneSource","cloneFinish","place","recolor"]+fxShaders
         var built=[Result<MTLComputePipelineState,Error>?](repeating:nil,count:names.count)
         let gate=NSLock()
         DispatchQueue.concurrentPerform(iterations:names.count){i in
@@ -632,6 +634,8 @@ final class FXFrame {
             run("cloneFinish",out,[dry,stage],[u[0],build.view])
             return out
         }
+        if unit.kind==placeFX {run("place",out,[dry],u);return out}
+        if unit.kind==colorFX {run("recolor",out,[dry],u,unit.palette(u));return out}
         run(fxShaders[unit.kind],out,[dry],u)
         return out
     }
