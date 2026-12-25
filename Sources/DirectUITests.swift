@@ -105,6 +105,42 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     click(head(.lane(0)));click(head(.lane(solids)),.command);click(head(.lane(solids)))
     try check(e.chosenRows==[.lane(solids)],"a plain click on one of them picks it alone")
 
+    // MARK: other ways to duplicate
+    func leaves(_ items:[MenuItem],_ path:String="")->[(String,MenuItem)] {
+        items.flatMap{i in i.children.isEmpty ? i.action==nil ? []:[(path+i.title,i)]:leaves(i.children,path+i.title+" > ")}
+    }
+    func ways(_ r:Int)->[(String,MenuItem)] {leaves(e.duplicateMenu(r).children)}
+    func way(_ r:Int,_ name:String)throws->MenuItem {
+        guard let i=ways(r).first(where:{$0.0==name})?.1 else{throw Problem("Direct: no way to duplicate called "+name)}
+        return i
+    }
+    let menu=e.duplicateMenu(3)
+    try check(menu.title=="Duplicate Track" && menu.shortcut=="⌘D" && menu.action != nil && menu.children.first?.title=="Copy","the duplicate menu starts with the plain copy")
+    try check(menu.children.filter{!$0.title.isEmpty}.map(\.title)==["Copy","Empty Copy","Copy Without Effects","In Time","In Pitch","In Space","In Motion","As an Echo"],"and has every other way")
+    var tried=0
+    for (name,item) in ways(3)+ways(solids)+ways(echo) where item.enabled {
+        item.action!();paint()
+        let all=ids(e.p);try e.p.validate()
+        guard e.p.tracks.count>song.tracks.count,Set(all).count==all.count,e.history.count==steps+1,e.pickedRows.count==1,e.notice.contains("⌘Z") else{throw Problem("Direct: \(name) left \(e.p.tracks.count) tracks, \(e.history.count-steps) steps, "+e.notice)}
+        undo();guard e.p==start,e.history.count==steps else{throw Problem("Direct: \(name) is not undone in one step")}
+        tried+=1
+    }
+    try check(tried>=58,"all \(tried) of them make a sound project, in one step, and undo")
+    let last=song.tracks.count
+    func music(_ r:Int)->[(Double,Int)] {e.p.tracks[r].midi!.notes.map{($0.start,$0.pitch)}.sorted{$0<$1}}
+    func shifted(_ r:Int,_ by:Double)->[(Double,Int)] {music(r).map{(($0.0+by).truncatingRemainder(dividingBy:64),$0.1)}.sorted{$0<$1}}
+    try way(3,"In Time > A Bar Later").action!();paint()
+    try check(music(last).elementsEqual(shifted(3,4),by:==) && e.notice.contains("Aurora 2, a bar later"),"a canon answers a bar later: "+e.notice);try capture("DirectCanon");undo()
+    try way(3,"In Pitch > Octave Up").action!();try check(music(last).elementsEqual(music(3).map{($0.0,$0.1+12)},by:==),"an octave up");undo()
+    try way(3,"Empty Copy").action!();try check(music(last).isEmpty && e.p.rack(last).count==2 && e.p.tracks[last].instrument==e.p.tracks[3].instrument,"an empty copy keeps the instrument and its effects");undo()
+    try way(3,"Copy Without Effects").action!();try check(e.p.rack(last).isEmpty && e.p.rack(3).count==2 && music(last).count==music(3).count,"a copy without effects");undo()
+    try way(3,"In Space > Worlds").action!();paint()
+    try check(e.p.rack(last).map{e.p.tracks[$0].fx}==[echoFX,muteFX,clonesFX] && e.p.tracks[e.p.rack(last)[2]].setting("always")==3 && e.p.tracks[last].midi?.sound == -1,"in space adds Clones at the end, with a pad held down");try capture("DirectInSpace");undo()
+    try check(!(try way(3,"In Time > Half Time").enabled==false) && ways(solids).contains{$0.0=="On Other Pads > Next Pads"} && !ways(solids).contains{$0.0.contains("Octave")},"pads move to other pads")
+    click(head(.lane(3)));click(head(.lane(4)),.command)
+    try way(4,"In Time > Reversed").action!();try once("a way applies to every chosen track"){kids(light).count==4 && e.p.tracks.count==last+5}
+    e.pickRows([]);paint()
+
     // MARK: drum tracks
     click(head(.lane(1)));erase()
     try check(e.p.tracks[1].gone==true && !e.strips.contains{$0.track==1} && !e.p.enabled(1) && e.selected != 1,"Delete takes a drum track off the screen and out of the sound")

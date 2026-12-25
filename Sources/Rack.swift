@@ -344,6 +344,7 @@ extension Editor:Board {
             list.append(("",false,nil))
             let rows=rows(at:r)
             list.append(("Duplicate "+(rows.count>1 ? rowTitle(rows):"Effect"),false,{self.duplicateRows(rows)}))
+            list.append(("Duplicate As…",false,{self.showMenu(self.duplicateMenu(r).children,event,view)}))
             list.append(("Delete "+(rows.count>1 ? rowTitle(rows):"Effect"),false,{self.deleteRows(rows)}))
         }else{
             for j in instruments.indices {list.append((instruments[j],j==tr.instrument,{self.selectLane(r);let was=self.all;self.all=false;self.choose(j);self.all=was}))}
@@ -367,6 +368,7 @@ extension Editor:Board {
             ("Rename…",false,{self.selectLane(r);self.renameInline(r)}),
             ("MIDI Input…",false,{self.selectLane(r);self.settings()}),
             ("Duplicate Track",false,{self.duplicateTrack(r)}),
+            ("Duplicate As…",false,{self.showMenu(self.duplicateMenu(r).children,event,view,at)}),
             ("Reset Controls",false,{self.edit{$0.tracks[r].resetControls()}})]
         list.append(("Delete Track",false,{self.removeLane(r)}))
         list.append(("",false,nil))

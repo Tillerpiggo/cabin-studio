@@ -363,6 +363,7 @@ extension Editor {
             entry("Rename"){self.renameInline(r)}
             entry("Rename & MIDI Input…"){self.settings()}
             entry("Duplicate "+(rows.count>1 ? rowTitle(rows):p.tracks[r].isFX ? "Effect":"Track")){if rows.count>1 {self.duplicateRows(rows)}else{self.duplicateTrack(r)}}
+            entry("Duplicate As…"){self.showMenu(self.duplicateMenu(r).children,event)}
             entry("Group Selected Tracks"){self.newStack()}
             menu.addItem(.separator())
             for key in parameters {

@@ -175,9 +175,93 @@ extension Project {
     }
 }
 
+extension Track {
+    // Something that a copy could play later, faster or backwards.
+    var timed:Bool {midi?.notes.isEmpty==false || !envelope.isEmpty || curves?.values.contains{!$0.isEmpty}==true}
+}
+// The pad that shows each preset best, in the order of the presets.
+private let showcase=[clonesFX:[4,2,6,7,8,8,4,4],motionFX:[2,1,7,10,4],echoFX:[0,1,3,4]]
+extension Project {
+    static func showcasePad(_ kind:Int,_ preset:Int)->Int {
+        guard let pads=showcase[kind],pads.indices.contains(preset) else{return 0}
+        return pads[preset]
+    }
+    // A copy for the eye. Its effect does nothing until a pad plays it, so one
+    // is held down. The original already plays these notes, so the copy is silent.
+    mutating func dress(_ r:Int,_ kind:Int,_ preset:Int,_ pad:Int?=nil) {
+        guard !tracks[r].isFX,tracks[r].instrument != riftID,tracks[r].instrument != masqueID else{return}
+        let lane=insertEffect(kind,on:r)
+        tracks[lane].device=tracks[lane].factory[preset].state
+        tracks[lane].set("always",Double((pad ?? Self.showcasePad(kind,preset))+1))
+        tracks[r].midi?.sound = -1;version=max(version,5)
+    }
+}
+
 // The ways to duplicate a track, as one row for its menus.
 extension Editor {
+    // Every chosen track is copied when `r` is one of them. `alter` gets the
+    // copies one by one, and all of it is one undo step.
+    func duplicateTrack(_ r:Int,_ how:String="",_ alter:(inout Project,Int)->Void={_,_ in}) {
+        guard p.tracks[r].midi != nil else{return}
+        let rows=rows(at:r)
+        var fresh=[Node]()
+        change{q in
+            fresh=q.duplicate(rows)
+            // Changes can add and remove lanes, so the copies go by their ids.
+            let copies=q.under(fresh).lanes.sorted().filter{!q.tracks[$0].isFX || fresh.contains(.lane($0))}.compactMap{q.tracks[$0].midi?.id}
+            let folders=fresh.map{n -> UUID? in switch n {case .lane(let i):return q.tracks[i].midi?.id;case .stack(let id):return id}}
+            for id in copies {if let i=q.tracks.firstIndex(where:{$0.midi?.id==id}) {alter(&q,i)}}
+            fresh=folders.compactMap{id in q.tracks.firstIndex{$0.midi?.id==id}.map(Node.lane) ?? id.map(Node.stack)}
+        }
+        showCopies(fresh)
+        if fresh.count==1,case .lane(let copy)=fresh[0] {let kept=pick;openDock(copy);pick=kept}
+        message("Duplicated \(fresh.count==1 ? "as ":"")\(rowTitle(fresh))\(how.isEmpty ? "":", "+how) · ⌘Z to undo")
+    }
     func duplicateMenu(_ r:Int)->MenuItem {
-        MenuItem(p.tracks[r].isFX ? "Duplicate Effect":"Duplicate Track",shortcut:"⌘D"){self.duplicateTrack(r)}
+        let t=p.tracks[r],lanes=t.isFX ? [r]:[r]+p.rack(r),keys=Set((t.midi?.notes ?? []).map(\.pitch))
+        func row(_ title:String,_ how:String,_ able:Bool=true,_ detail:String?=nil,_ alter:@escaping (inout Project,Int)->Void)->MenuItem {
+            MenuItem(title,detail,enabled:able){self.duplicateTrack(r,how,alter)}
+        }
+        var list=[MenuItem("Copy",art:.symbol("plus.square.on.square"),shortcut:"⌘D"){self.duplicateTrack(r)}]
+        var empty=row("Empty Copy","without its notes",lanes.contains{p.tracks[$0].timed}){q,i in
+            for j in q.under([.lane(i)]).lanes {q.tracks[j].empty()}
+        }
+        empty.art = .symbol("square.dashed");list.append(empty)
+        if !t.isFX {
+            var plain=row("Copy Without Effects","without its effects",lanes.count>1){q,i in q.remove(q.rack(i).map(Node.lane))}
+            plain.art = .symbol("square.slash");list.append(plain)
+        }
+        // In time. In a loop a copy that is late by its whole length is no different.
+        let moves=lanes.contains{p.tracks[$0].timed}
+        func later(_ title:String,_ how:String,_ d:Double)->MenuItem {
+            row(title,how,moves && (p.looping ? d.truncatingRemainder(dividingBy:p.length) != 0:d<p.length)){$0.warp($1,.later(d))}
+        }
+        list+=[.line,MenuItem("In Time",art:.symbol("clock"),enabled:moves,children:[
+            MenuItem("Canon"),later("A Beat Later","a beat later",1),later("Half a Bar Later","half a bar later",2),later("A Bar Later","a bar later",4),.line,
+            row("Half Time","in half time",moves){$0.warp($1,.half)},row("Double Time","in double time",moves){$0.warp($1,.double)},
+            row("Reversed","played backwards",moves){$0.warp($1,.reversed)}])]
+        // Pitch, or for the instruments that are played with pads the next pads.
+        let mirror=row("Mirrored","mirrored",t.visualFX ? !keys.isEmpty:keys.count>1){q,i in
+            if q.tracks[i].visualFX {q.tracks[i].movePads{11-$0}}else{q.tracks[i].mirrorPitch()}
+        }
+        let octaves=[row("Octave Up","an octave up",t.canShift(12)){q,i in q.tracks[i].mapPitch{$0+12}},
+                     row("Octave Down","an octave down",t.canShift(-12)){q,i in q.tracks[i].mapPitch{$0-12}}]
+        let pads=[row("Next Pads","on the next pads",!keys.isEmpty){q,i in q.tracks[i].movePads{$0+1}},
+                  row("Previous Pads","on the pads before",!keys.isEmpty){q,i in q.tracks[i].movePads{$0-1}}]
+        list.append(MenuItem(t.visualFX ? "On Other Pads":"In Pitch",art:.symbol(t.visualFX ? "square.grid.3x3":"arrow.up.arrow.down"),enabled:!keys.isEmpty,
+                             children:(t.visualFX ? pads:[])+(t.octavesMatter ? octaves:[])+[mirror]))
+        if !t.isFX {
+            let able=takesQuietly(r)
+            list.append(.line)
+            for (title,kind) in [("In Space",clonesFX),("In Motion",motionFX),("As an Echo",echoFX)] {
+                let name=fxKinds[kind].name
+                guard able else{list.append(MenuItem(title,"Not on \(t.instrumentName)",art:.effect(kind),enabled:false){});continue}
+                list.append(MenuItem(title,name,art:.effect(kind),children:fxKinds[kind].presets.enumerated().map{k,f in
+                    let pad=Project.showcasePad(kind,k),names=kind==clonesFX ? (f.rig ?? .standard).names:fxKinds[kind].actions
+                    return row(f.name,"with \(name) · \(f.name)",true,names[pad]){$0.dress($1,kind,k)}
+                }))
+            }
+        }
+        return MenuItem(t.isFX ? "Duplicate Effect":"Duplicate Track",art:.symbol("plus.square.on.square"),shortcut:"⌘D",children:list){self.duplicateTrack(r)}
     }
 }

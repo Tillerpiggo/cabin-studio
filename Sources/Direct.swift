@@ -174,12 +174,6 @@ extension Editor {
         }
         pickRows(Set(rows.compactMap(rowID)))
     }
-    func duplicateTrack(_ r:Int) {
-        guard p.tracks[r].midi != nil,case .lane(let copy)=duplicateRows([.lane(r)]).first else{return}
-        let kept=pick
-        openDock(copy);pick=kept
-        message("Duplicated as \(p.tracks[copy].name) · ⌘Z to undo")
-    }
     func removeLane(_ r:Int) {if p.tracks.indices.contains(r) {deleteRows([.lane(r)])}}
     // Menus act on every chosen track when the one they were opened on is one of them.
     func rows(at r:Int)->[Node] {isPicked(.lane(r)) && chosenRows.count>1 ? chosenRows:[.lane(r)]}

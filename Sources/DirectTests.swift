@@ -144,6 +144,17 @@ func directChecks()throws {
     var kit=Track.visual(rosetteID);kit.midi?.notes=[36,56].map{Pitch(pitch:$0,start:0,duration:1,velocity:1)}
     kit.movePads{11-$0};try check(kit.midi!.notes.map(\.pitch)==[56,36],"drum pads mirror on the drum keys")
 
+    // MARK: copies for the eye
+    q=song
+    guard case .lane(let ghost)=q.duplicate([.lane(3)])[0] else{throw Problem("Direct: a track becomes a track")}
+    let still=frame(q,5)
+    q.dress(ghost,clonesFX,1);try q.validate()
+    let clones=q.rack(ghost).last!
+    try check(q.tracks[clones].fx==clonesFX && q.tracks[clones].rig == .worlds && q.tracks[ghost].midi?.sound == -1 && frame(q,5) != still,"a copy with an effect shows it at once and makes no sound")
+    let rift=q.tracks.count
+    q.tracks.append(.visual(riftID));q.dress(rift,echoFX,0)
+    try check(q.rack(rift).isEmpty,"Rift takes none")
+
     // MARK: stretch
     q=riff
     try check(q.stretch([3],slower:true) && q.bars==4 && heard(q)==["60@0.00+1.00","62@2.00+0.50","64@7.00+1.00","65@12.00+2.00"],"half speed makes the song longer")
@@ -178,4 +189,30 @@ func directChecks()throws {
     try check(q.copySection(0,2,to:6),"copying over a loop");try q.validate()
     try check(heard(q)==["60@0.00+1.00","60@4.00+1.00","60@6.00+1.00","60@8.00+1.00","60@12.00+1.00"],"writes the loop out first")
     print("Copies, removals, warps and sections passed")
+}
+
+// `--copy-sheets`: every pad of the presets that a copy can come with, on three
+// kinds of track, to choose the pad each copy holds down.
+func copySheets()throws {
+    func sheet(_ images:[CGImage],_ columns:Int,_ file:String)throws {
+        let n=images[0].width,rows=(images.count+columns-1)/columns
+        let c=CGContext(data:nil,width:columns*n,height:rows*n,bitsPerComponent:8,bytesPerRow:columns*n*4,space:rgbSpace,bitmapInfo:flags)!
+        for (i,im) in images.enumerated() {c.draw(im,in:CGRect(x:i%columns*n,y:(rows-1-i/columns)*n,width:n,height:n))}
+        try png(c.makeImage()!,file)
+    }
+    var glow=Project.stackedDemo().forEditing();for r in [0,1,2,4] {glow.tracks[r].mute=true}
+    var helix=Project.helixDemo().forEditing();let h=helix.tracks.firstIndex{$0.instrument==helixID}!;for r in helix.tracks.indices where r != h {helix.tracks[r].mute=true}
+    var solids=Project.solidsDemo().forEditing();let s=solids.tracks.firstIndex{$0.instrument==solidsID}!;for r in solids.tracks.indices where r != s {solids.tracks[r].mute=true}
+    for (name,p,r) in [("orrery",glow,3),("helix",helix,h),("solids",solids,s)] {
+        for kind in [clonesFX,motionFX,echoFX] {
+            var list=[CGImage]()
+            for preset in fxKinds[kind].presets.indices {for pad in 0..<12 {
+                var q=p
+                guard case .lane(let copy)=q.duplicate([.lane(r)])[0] else{continue}
+                q.dress(copy,kind,preset,pad)
+                list.append(autoreleasepool{Scene(q).render(5.3,size:170)})
+            }}
+            try sheet(list,12,"build/copy-\(fxKinds[kind].name)-\(name).png")
+        }
+    }
 }
