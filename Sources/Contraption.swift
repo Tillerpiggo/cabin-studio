@@ -3,73 +3,329 @@ import simd
 // Contraption: a brass music machine on a small stage. It shoots steel balls
 // that fly in arcs and land on drums, bars and bells exactly on their notes.
 // Everything was modelled for it in Blender (art/models/contraption.py). A ball
-// is nowhere kept: where it is follows from how long ago its note began.
+// is kept nowhere: where it is follows from how long ago its note began.
 extension Staging {
     static let contraption=Staging(id:contraptionID,name:"Contraption",family:"Metal · Brass machine",note:"Balls that hit the beat",
         pads:["Big drum","Snare","Cymbals","Tom","Low bar","Middle bar","High bar","Bell","Gong","Strings","Whistles","Gears","Off"],
         looks:["Workshop","Midnight show","Rose dream"],
-        lookHints:["Lamplight on brass, and night in the windows","One cold spotlight and a dark curtain","Dusk in pink, with rose gold"],
+        lookHints:["Lamplight on brass, and night in the windows","One cold spotlight before a velvet curtain","Dusk in pink, with rose gold"],
         dials:["Force","Light","Clockwork","Distance"],
-        hints:["How hard balls hit and how far they bounce","How much light everything gives off","How fast wheels turn while nothing plays","How far away you stand","Brightness"],
-        color:1,tail:4,ahead:2,still:9.4,set:Diorama.contraption,demo:Project.contraptionDemo)
+        hints:["How hard balls hit and how far they bounce","How much light everything gives off","How fast things move while nothing plays","How far away you stand","Brightness"],
+        color:1,tail:4,ahead:2,
+        presets:[("Grand opening",[1.3,1.25,1,1.05],1),("Music box",[0.7,0.9,1.4,0.7],0),("Sweet dreams",[0.8,1.2,0.6,1],2),("Full steam",[1.6,1.4,1.8,1.1],0)],
+        still:17.1,set:Diorama.contraption,demo:Project.contraptionDemo)
 }
 
-// Where things stand. The numbers are those of the models.
-private let deck:Float=0.32,machine=V3(0,0.32,-0.10),axle=V3(0,0.94,0.03),throat=V3(0,1.86,-0.27)
-private let gravity:Float=3.0
+// Where things stand, in the numbers of their models.
+private let deck:Float=0.32,machine=V3(0,0.32,-0.10),axle=V3(0,0.94,0.03),mouth=V3(0,1.79,-0.27),bead:Float=0.066,gravity:Float=3
 private struct Drum {
-    let base:V3,yaw:Float,skin:V3,tilt:Float,wide:Float
+    let name:String,base:V3,yaw:Float,skin:V3,tilt:Float,wide:Float
     var turn:simd_quatf {spin(yaw)*spin(tilt,V3(1,0,0))}
     var top:V3 {base+spin(yaw).act(skin)}
     var way:V3 {turn.act(V3(0,1,0))}
 }
-private let drums=[Drum(base:V3(-1.22,deck,0.62),yaw:0.32,skin:V3(0,0.6263,0.1138),tilt:0.733,wide:0.43),
-                   Drum(base:V3(1.10,deck,0.86),yaw:-0.22,skin:V3(0,0.5296,0.0488),tilt:0.611,wide:0.288),
-                   Drum(base:V3(1.60,deck,0.12),yaw:-0.40,skin:V3(0,0.8434,0.0868),tilt:0.698,wide:0.228)]
+private let drums=[0:Drum(name:"ctkick",base:V3(-1.22,deck,0.62),yaw:0.32,skin:V3(0,0.7063,0.1138),tilt:0.733,wide:0.43),
+                   1:Drum(name:"ctsnare",base:V3(1.10,deck,0.86),yaw:-0.22,skin:V3(0,0.5296,0.0488),tilt:0.611,wide:0.288),
+                   3:Drum(name:"cttom",base:V3(1.60,deck,0.12),yaw:-0.40,skin:V3(0,0.8434,0.0868),tilt:0.698,wide:0.228)]
 private let bars:[(turn:Float,size:Float)]=[(-0.3927,1.0),(0,0.94),(0.3927,0.88)]
-private func barAt(_ i:Int)->V3 {V3(1.27*sin(bars[i].turn),deck+0.352,1.27*cos(bars[i].turn))}
-private let cymbals=[(at:V3(-1.72,deck+1.02,0.02),wide:Float(0.40)),(at:V3(-1.56,deck+1.60,-0.22),wide:Float(0.29))]
-private let bellAt=V3(1.385,deck+1.63,-0.45),gongAt=V3(0,2.45,-1.45),lyre=V3(-0.92,deck,-0.95),chest=V3(0.90,deck,-0.95)
+private let cymbals:[(at:V3,wide:Float,rest:simd_quatf)]=[(V3(-1.72,deck+1.02,0.02),0.40,spin(0.38,V3(1,0,0))*spin(-0.12,V3(0,0,1))),(V3(-1.56,deck+1.60,-0.22),0.29,spin(0.38,V3(1,0,0))*spin(-0.20,V3(0,0,1)))]
+private let bellAt=V3(1.385,deck+1.63,-0.45),gongAt=V3(0,2.45,-1.45),lyre=V3(-0.92,deck,-0.95),chest=V3(0.90,deck,-0.95),pipes:[Float]=[-0.29,-0.15,0,0.15,0.29]
+private let funnel=V3(0.61,1.67,0.10),dish=spin(0.52,V3(1,0,0))*spin(-0.10,V3(0,0,1))
+// The wheels: their place, their teeth, which one drives them and from what side.
+private let wheels:[(name:String,at:V3,teeth:Float,from:Int,way:Float)]=[("ctwheel",axle,40,0,0),("ctgear",axle+V3(-0.5969,0.4026,0),24,0,2.5482),("ctpinion",axle+V3(0.5563,0.2958,0),16,0,0.4887),("ctgear",axle+V3(0.8333,-0.0588,0),24,2,-0.9076)]
+
+private struct Mood {let pads:[V3],bulb,night:V3,metal,wood:V4}
+private let moods=[
+    Mood(pads:[0xff6a34,0xffb45c,0xffdc94,0xff8a4a,0xffa63a,0xffbb4e,0xffd069,0xffefc4,0x1ff0d6,0xff8a86,0xffe6c8,0xffb050].map{light($0)},bulb:light(0xffa044),night:light(0x2f62ff),metal:V4(1,1,1,1),wood:V4(1,1,1,1)),
+    Mood(pads:[0x8fbcff,0xdfeaff,0xffe9bc,0x7fa8ff,0xffd48a,0xffe0a6,0xffecc8,0xeaf3ff,0xff1c38,0xb0c8ff,0xd8e6ff,0xffcf8a].map{light($0)},bulb:light(0xffc27a),night:light(0x9fc2ff),metal:V4(0.96,1.0,1.10,1),wood:V4(0.8,0.8,1.0,1)),
+    Mood(pads:[0xff5c8a,0xffa3b4,0xffd0c4,0xff7fb0,0xff9a86,0xffb39a,0xffcab4,0xfff0ea,0x5affc4,0xd58cff,0xffd6f0,0xffa0b8].map{light($0)},bulb:light(0xffa58c),night:light(0xff7eb0),metal:V4(1.08,0.88,1.75,1),wood:V4(1.1,0.8,1.3,1))]
+
+// One ball: from the horn to its target in one arc, and off the stage in more.
+private struct Throw {
+    let from:V3,to:V3,fly:Float,out:V3
+    var start:V3 {(to-from)/fly+V3(0,gravity*fly/2,0)}
+    // Where it is so many beats after it landed, or before.
+    func at(_ t:Float)->V3 {
+        if t<0 {let u=max(0,t+fly);return from+start*u-V3(0,gravity*u*u/2,0)}
+        var p=to,v=out,t=t
+        for _ in 0..<7 {
+            // It comes down on the stage, or beside it on the floor.
+            func fall(_ y:Float)->Float {(v.y+sqrt(max(0,v.y*v.y+2*gravity*(p.y-y))))/gravity}
+            var last=fall(deck+bead)
+            let q=p+v*last
+            if p.y<deck || simd_length(SIMD2(q.x,q.z))>1.98 {last=fall(bead)}
+            if t<last {return p+v*t-V3(0,gravity*t*t/2,0)}
+            p+=v*last-V3(0,gravity*last*last/2,0);v=V3(v.x*0.72,(gravity*last-v.y)*0.46,v.z*0.72);t-=last
+        }
+        return p+V3(v.x,0,v.z)*t
+    }
+}
 
 extension Diorama {
     static func contraption(_ c:Cue)->Diorama? {
         var s=Diorama()
-        let shine=c.weight,force=c.size
-        s.eye=V3(0.9*sin(c.turn(64)),3.1+0.12*sin(c.turn(48,0.2)),7.75);s.aim=V3(0,1.45,0);s.angle=34
-        s.focus=simd_length(s.eye-V3(0,1.2,0.3));s.aperture=0.02
+        let m=moods[c.look],shine=c.weight,force=0.35+0.65*c.size,warm=blend(m.bulb,c.tone,0.5)
+        func upright(_ p:V3,_ turn:Float=0,_ tint:V4=V4(1,1,1,1),_ on:Float=0)->Prop {Prop(at:p,turn:spin(turn),tint:tint,glow:V4(0,0,0,on))}
+
+        // A number between -1 and 1 for every note: the same when it is played
+        // live, and when the song comes round.
+        func chance(_ n:Played,_ k:Double=0)->Float {
+            var x=c.clock-n.age+1e-6
+            if let lap=c.lap {x=(x.truncatingRemainder(dividingBy:lap)+lap).truncatingRemainder(dividingBy:lap)}
+            return Float(sin((x-1e-6)*(2.39996+k*0.777)+Double(n.pitch)*1.7+k*2.1))
+        }
+        // Between beats the small cymbal is hit, on them the large one.
+        func small(_ n:Played)->Bool {let x=c.clock-n.age;return abs(x-x.rounded())>0.13}
+        // What is left of a blow on something that swings: all of it at once, then less and less.
+        func swing(_ list:[Played],_ fade:Float,_ pace:Float)->Float {
+            clamp(list.reduce(Float(0)){$0+$1.v*exp(-Float($1.age)*fade)*cos(Float($1.age)*pace)}*force,-1,1)
+        }
+        // How much light a note gives: most on the blow, some while it is held.
+        func lit(_ n:Played,_ held:Float,_ fall:Float)->Float {
+            n.v*(held+(1-held)*exp(-Float(n.age)/0.30))*exp(-Float(n.after)/fall)*(1-smooth(2.8,4,Float(n.after)))
+        }
+        func lit(_ list:[Played],_ held:Float,_ fall:Float)->Float {list.reduce(Float(0)){max($0,lit($1,held,fall))}*shine}
+        let held:[Float]=[0.35,0.3,0.5,0.35,0.55,0.55,0.55,0.6,0.7,0.6,0.8,0.8],fall:[Float]=[0.35,0.25,0.8,0.3,0.7,0.7,0.7,1,1.5,0.8,0.5,0.8]
+        let on=(0..<12).map{lit(c.of($0),held[$0],fall[$0])}
+
+        // Where we stand: low before the stage, drifting slowly from side to side.
+        let far=blend(0.62,1.0,clamp(c.spread,0,1.6))
+        s.aim=V3(0.04*sin(c.turn(64)),1.42,0);s.eye=s.aim+V3(1.05*sin(c.turn(64)),1.70+0.14*sin(c.turn(48,0.2)),7.75)*far;s.angle=34
+        s.focus=simd_length(s.eye-V3(0,1.2,0.35));s.aperture=0.045
         s.beat=Float(c.beat);s.seconds=Float(c.beat*60/c.tempo)
-        s.key=simd_normalize(V3(-0.55,0.85,0.50));s.sun=light(0xffd2a0,3.4);s.softness=0.10;s.middle=V3(0,1.1,0);s.reach=2.9
-        s.top=light(0x20242e);s.horizon=light(0x14100e);s.bottom=light(0x1c0d06);s.haze=light(0x0b0a0c);s.thick=0.01
+
+        // Light: one warm key, softboxes that brass can mirror, and night behind.
+        s.key=simd_normalize(V3(-0.62,0.86,0.46));s.sun=light(0xffcf9c,3.6);s.softness=0.10;s.middle=V3(0,1.05,-0.1);s.reach=2.95
+        s.top=light(0x1a130f);s.horizon=light(0x100b0a);s.bottom=light(0x1c0e07);s.haze=light(0x0a0d1c);s.thick=0.02;s.clear=8.5
         s.cards=[Card(way:V3(-0.55,0.75,0.55),half:SIMD2(0.42,0.32),color:light(0xffd8a8,3.4),soft:0.12),
                  Card(way:V3(-1,0.15,0.15),half:SIMD2(0.10,0.9),color:light(0xffe2bc,2.2),soft:0.06),
-                 Card(way:V3(0.9,0.25,-0.40),half:SIMD2(0.14,0.9),color:light(0x7fa6ff,2.6),soft:0.08),
+                 Card(way:V3(0.9,0.25,-0.40),half:SIMD2(0.16,0.9),color:m.night*3.0,soft:0.08),
                  Card(way:V3(0.10,1,-0.25),up:V3(0,0,1),half:SIMD2(0.8,0.18),color:light(0xffe8cc,1.6),soft:0.12),
                  Card(way:V3(0.25,0.30,1),half:SIMD2(0.9,0.35),color:light(0xffb878,0.55),soft:0.5)]
-        s.floor=deck;s.mirror=2.2;s.ground=V3(0,0,0);s.groundRough=0.12;s.edge=2.0
-        func plain(_ p:V3,_ turn:Float=0,_ on:Float=1)->Prop {var q=Prop(at:p,turn:spin(turn));q.glow=V4(0,0,0,on);return q}
-        s.add("ctstage",[plain(V3(0,0,0))]);s.add("ctfloor",[plain(V3(0,deck+0.0015,0))],shadow:false)
-        s.add("ctbody",[plain(machine)])
-        s.add("cthorn",[plain(machine+V3(0,1.42,-0.17))]);s.add("ctspring",[Prop(at:machine+V3(0,1.34,-0.17),sizes:V3(1,0.09,1))])
-        s.add("ctwheel",[plain(axle)])
-        for (i,name) in ["ctkick","ctsnare","cttom"].enumerated() {s.add(name,[plain(drums[i].base,drums[i].yaw)])}
-        s.add("ctskin",drums.map{var p=Prop(at:$0.top,size:$0.wide,turn:$0.turn);p.glow=V4(0,0,0,0);return p})
-        s.add("ctarms",[plain(V3(-1.72,deck,0.02))])
-        s.add("ctcymbal",cymbals.map{Prop(at:$0.at,size:$0.wide,turn:spin(0.35,V3(1,0,0))*spin(-0.12,V3(0,0,1)))})
-        s.add("ctrack",[plain(V3(0,deck,0))])
-        s.add("ctbar",(0..<3).map{i in Prop(at:barAt(i),sizes:V3(1,1,bars[i].size),turn:spin(bars[i].turn)*spin(0.4189,V3(1,0,0)),glow:V4(0,0,0,0))})
-        s.add("ctcrook",[plain(V3(1.70,deck,-0.45))]);s.add("ctbell",[plain(bellAt)])
-        s.add("ctmeridian",[plain(gongAt)]);s.add("ctgong",[Prop(at:gongAt,size:0.62,glow:V4(0,0,0,0))])
-        s.add("ctharp",[plain(lyre,0.32)])
-        s.add("ctchest",[plain(chest,-0.28)])
-        for (k,x) in [Float(-0.29),-0.15,0,0.15,0.29].enumerated() {
-            s.add(["ctpipe3","ctpipe2","ctpipe1","ctpipe2","ctpipe3"][k],[plain(chest+spin(-0.28).act(V3(x,0.40,0)),-0.28,0)])
+        s.floor=deck;s.mirror=5;s.ground=V3(0,0,0);s.groundRough=0.10;s.rim=1.95
+        s.bloom=1;s.vignette=0.32;s.exposure=1.05;s.grain=0.3
+        func lamp(_ at:V3,_ reach:Float,_ color:V3,_ size:Float=0.1) {if simd_reduce_max(color)>0.004 {s.lamps.append(Lamp(at:at,reach:reach,color:color,size:size))}}
+
+        // The hall.
+        s.add("ctroom",[upright(V3(0,0,0),0,m.wood)],shadow:false)
+        s.add("cthall",[Prop(at:V3(0,0,-7.2),glow:V4(m.night*0.55,0))],shadow:false)
+        lamp(V3(2.6,3.4,-3.6),8,m.night*9,0.3);lamp(V3(-2.9,3.2,-3.4),8,m.night*6,0.3)
+
+        // The stage and what stands on it.
+        s.add("ctstage",[upright(V3(0,0,0),0,m.wood)]);s.add("ctfloor",[upright(V3(0,deck+0.0015,0),0,m.wood)],shadow:false)
+        s.add("ctbody",[upright(machine,0,m.metal)])
+        s.add("ctarms",[upright(V3(-1.72,deck,0.02),0,m.metal)]);s.add("ctrack",[upright(V3(0,deck,0),0,m.metal)])
+        s.add("ctcrook",[upright(V3(1.70,deck,-0.45),0,m.metal)]);s.add("ctmeridian",[upright(gongAt,0,m.metal)])
+        s.add("ctharp",[upright(lyre,0.32,m.metal)]);s.add("ctchest",[upright(chest,-0.28,m.metal,on[10])])
+
+        // Wheels that mesh. All look the same after 8 teeth, so a note may add any
+        // number of eights, and nothing jumps when it is over.
+        func turned(_ n:Played)->Float {
+            let pace=11*(0.55+0.45*n.v)*force,long=Float(n.long),a=Float(n.age)
+            if n.after<=0 {return pace*a}
+            let left=8*((pace*long+2)/8).rounded(.up)-pace*long,stop=2*left/pace,b=min(a-long,stop)
+            return pace*long+pace*b-pace*b*b/(2*stop)
         }
-        s.add("ctbulb",(0..<40).map{i in let a=Float(i)*Float.pi/20;var p=Prop(at:V3(1.975*sin(a),0.181,1.975*cos(a)),turn:spin(a));p.glow=V4(0,0,0,1);return p})
-        s.bloom=1;s.vignette=0.3;s.exposure=1
-        _=shine;_=force
+        let teeth=8*c.turn(16)/Float(tau)+c.of(11).reduce(Float(0)){$0+turned($1)}
+        var angles=[Float](),placed=[String:[Prop]]()
+        for w in wheels {
+            // Teeth of one meet the gaps of the other on the line between their middles.
+            let first=wheels[w.from],a=angles.isEmpty ? -teeth*Float(tau)/40:w.way+Float.pi-Float.pi/w.teeth+(w.way-angles[w.from])*first.teeth/w.teeth
+            angles.append(a);placed[w.name,default:[]].append(Prop(at:w.at,turn:spin(a,V3(0,0,1)),tint:m.metal))
+        }
+        for (name,list) in placed.sorted(by:{$0.key<$1.key}) {s.add(name,list)}
+
+        // Every ball.
+        let lean=spin(0.16,V3(1,0,0)),muzzle=mouth+lean.act(V3(0,0.10,0))
+        func thrown(_ n:Played)->Throw {
+            let k=chance(n),j=chance(n,1),l=chance(n,2)
+            var to=V3.zero,fly:Float=1.4,out=V3(0,1.8,0.9)
+            switch n.pad {
+            case 0,1,3:
+                let d=drums[n.pad]!
+                to=d.top+d.turn.act(V3(0.22*k*d.wide,0.03*d.wide-0.20*d.wide*n.v*force+bead,0.16*j*d.wide))
+                (fly,out)=n.pad==0 ? (1.5,V3(-0.28+0.22*k,1.95,0.95)):n.pad==1 ? (1.42,V3(0.32+0.2*k,1.85,0.9)):(1.36,V3(0.75+0.2*k,1.7,0.62))
+            case 2:
+                let y=small(n) ? 1:0,q=cymbals[y]
+                to=q.at+q.rest.act(V3(0.46+0.1*k,0.05,0.42)*q.wide)+V3(0,bead,0);(fly,out)=y==0 ? (1.5,V3(-0.62,1.75,0.72+0.15*j)):(1.25,V3(-0.80,1.2,0.75))
+            case 4,5,6:
+                let b=bars[n.pad-4],q=spin(b.turn)*spin(0.4189,V3(1,0,0))
+                to=V3(1.27*sin(b.turn),deck+0.352,1.27*cos(b.turn))+q.act(V3(0.04*k,0.052+bead-0.05*n.v*force,0.05*j));fly=1.4;out=V3(0.30*Float(n.pad-5)+0.22*k,1.95,0.72)
+            case 7:
+                let w=simd_normalize(V3(-0.70,0.30,0.65));to=bellAt+V3(0,-0.27,0)+w*(0.17+bead);fly=1.3;out=V3(0.10+0.25*k,1.5,1.35)
+            case 8: to=gongAt+V3(0.03*k,0.03*j,0.075+bead);fly=1.35;out=V3((k<0 ? -1:1)*(0.85+0.15*abs(j)),0.95,2.0)
+            case 9: to=lyre+spin(0.32).act(V3(0.03*k,1.27+0.06*j,0.03));fly=1.35;out=V3(-0.55,0.35,-1.35)
+            case 10: to=chest+V3(0,1.70+bead*0.6,0);fly=1.45
+            default: to=funnel+dish.act(V3(0.125*cos(0.4+0.4*k),-0.01,-0.125*sin(0.4+0.4*k)));fly=1.2
+            }
+            out*=V3(1,1,1)*(0.55+0.45*force)*(0.8+0.2*n.v)
+            return Throw(from:muzzle,to:to,fly:fly*(1.10-0.18*n.v)*(1+0.05*l),out:out)
+        }
+        var steel=[Prop](),recoil=V3.zero,flash:Float=0,fed:Float=0
+        for n in c.strikes {
+            let path=thrown(n),t=Float(n.age),u=t+path.fly,way=simd_normalize(path.start)
+            fed+=smooth(-0.30,0,u)
+            if u<0 {flash=max(flash,0.5*n.v*smooth(-0.45,0,u));continue}
+            // The horn is pushed back and rings on its spring.
+            recoil-=way*n.v*exp(-5*u)*cos(15*u);flash=max(flash,n.v*exp(-u*4.5))
+            var at=path.at(t),size=bead*smooth(-0.02,0.07,u)*(1-smooth(3.0,3.7,t))
+            if n.pad==10,t>0 {
+                // It dances on the steam, and falls into the pipe when that ends.
+                let up=0.40*(1-exp(-t*7))*n.v*(1+0.08*sin(t*9)),b=Float(n.after)
+                at=path.to+V3(0.025*sin(t*7),up-1.6*b*b,0.025*cos(t*5.3)-0.025);if at.y<path.to.y-0.12 {size=0}
+            }else if n.pad==11,t>0 {
+                // Round and round in the funnel, and gone.
+                let v=0.80*(1-pow(min(1,t/1.3),1.4)),a=0.4+0.4*chance(n)+t*(5+5*t),r=0.006+0.133*pow(v,1.7)
+                at=funnel+dish.act(V3(r*cos(a),-0.16*pow(1-v,1.25)+0.055-0.5*max(0,t-1.3),-r*sin(a)));size=t<1.55 ? bead:0
+            }
+            if size>0 {steel.append(Prop(at:at,size:size,tint:V4(1,1,1,1)))}
+            // A fine trace of light behind it.
+            let k=n.v*shine*(1-smooth(2.0,3.4,t))*(n.pad>=10 && t>0 ? exp(-t*5):1)
+            if k>0.01 {
+                var a=at
+                for i in 1...12 {
+                    let back=Float(i)*0.036
+                    if back>u {break}
+                    let b=n.pad>=10 && t>0 ? path.at(min(0,t-back)):path.at(t-back),fade=1-Float(i)/12
+                    s.beam(a,b,0.011*fade+0.002,0.011*fade,blend(m.pads[n.pad],V3(1,1,1),0.25)*1.6*k*fade*fade);a=b
+                }
+            }
+            // Its blow.
+            if t>=0,t<1.2 {
+                let q=m.pads[n.pad]*n.v*shine
+                s.spark(path.to,0.13,q*1.6*exp(-t*9))
+                for i in 0..<12 {
+                    let a=Float(i)*2.39996+chance(n,3)*3,h=0.35+0.65*Played.luck(Double(i),n.pad),p=path.to+V3(cos(a)*t*0.9*h,(0.55+0.9*h)*t-1.6*t*t,sin(a)*t*0.9*h)
+                    s.spark(p,0.008,q*3.2*exp(-t*3.6))
+                }
+            }
+        }
+        s.add("ctball",steel+(0..<30).map{i in
+            // The ones that wait move up by one with every shot.
+            let a=(Float(i)+fed.truncatingRemainder(dividingBy:1))*Float(tau)/30
+            return Prop(at:machine+V3(0.656*sin(a),0.62+0.656*cos(a),-0.17),size:0.050)
+        })
+        let kick=recoil*0.075*force,tilt=lean*spin(-0.22*recoil.z*force,V3(1,0,0))*spin(0.22*recoil.x*force,V3(0,0,1))
+        s.add("cthorn",[Prop(at:mouth+V3(0,kick.y,0),turn:tilt,tint:m.metal,glow:V4(warm*2.2*flash*shine,0))])
+        s.add("ctspring",[Prop(at:machine+V3(0,1.381,-0.17),sizes:V3(1,max(0.02,0.077+kick.y),1),tint:m.metal)])
+        lamp(mouth+V3(0,0.36,0.10),2.4,warm*1.6*flash*shine);s.spark(mouth+tilt.act(V3(0,0.24,0)),0.16,warm*0.8*flash*shine)
+
+        // Drums: the skin gives way and lights up from inside.
+        for (i,d) in drums {
+            let blow=swing(c.of(i),4.5,17),q=d.turn
+            s.add(d.name,[upright(d.base-V3(0,0.012*blow,0),d.yaw,m.metal)])
+            var p=Prop(at:d.top-V3(0,0.012*blow,0),size:d.wide,turn:q);p.move.x=blow>=0 ? blow/3:1+blow/3
+            p.glow=V4(m.pads[i]*1.5*on[i],0);p.run=V4(9,0.1,0,0);s.add("ctskin",[p])
+            lamp(d.top+d.way*0.28,2.2,m.pads[i]*0.9*on[i]*(d.wide*2+0.2),0.12)
+        }
+        // Cymbals rock on their pins.
+        let both=c.of(2)
+        var plates=[Prop](),caps=[Prop]()
+        for (i,q) in cymbals.enumerated() {
+            let mine=both.filter{small($0)==(i==1)},rock=swing(mine,1.5,10),glow=lit(mine,0.5,0.8)
+            let turn=q.rest*spin(-0.34*rock,simd_normalize(V3(-0.42,0,0.46)))*spin(0.10*swing(mine,1.2,7.3),V3(1,0,0))
+            var p=Prop(at:q.at,size:q.wide,turn:turn,tint:m.metal,glow:V4(m.pads[2]*0.9*glow,0))
+            if let n=mine.last {p.run=V4(Float(n.age)*2.6,0.22,1.4*exp(-Float(n.age)*1.6),0)}
+            plates.append(p);caps.append(Prop(at:q.at+turn.act(V3(0,0.195*q.wide,0)),turn:turn,tint:m.metal))
+            lamp(q.at+V3(0.1,0.22,0.25),1.8,m.pads[2]*0.6*glow)
+        }
+        s.add("ctcymbal",plates);s.add("ctcap",caps)
+        // Bars dip and ring.
+        s.add("ctbar",bars.enumerated().map{i,b in
+            let notes=c.of(4+i),blow=swing(notes,3.6,19),q=spin(b.turn)*spin(0.4189,V3(1,0,0)),glow=on[4+i]*(1+0.18*sin(Float(notes.last?.age ?? 0)*31))
+            let at=V3(1.27*sin(b.turn),deck+0.352,1.27*cos(b.turn))-q.act(V3(0,0.05*blow,0))
+            var p=Prop(at:at,sizes:V3(1,1,b.size),turn:q*spin(0.05*blow,V3(1,0,0)),tint:m.metal,glow:V4(m.pads[4+i]*1.5*glow,0))
+            p.run=V4(0.12+Float(notes.last?.age ?? 0)*3.2,0.14,1.0*exp(-Float(notes.last?.age ?? 9)*3),0)
+            lamp(at+V3(0,0.30,0.10),1.8,m.pads[4+i]*0.55*glow)
+            return p
+        })
+        // The bell swings.
+        let toll=swing(c.of(7),0.9,6.5)
+        s.add("ctbell",[Prop(at:bellAt,turn:spin(0.42*toll,simd_normalize(V3(-0.65,0,-0.70)))*spin(0.4,V3(0,1,0)),tint:m.metal,glow:V4(m.pads[7]*3*on[7],0.25))])
+        lamp(bellAt+V3(-0.10,-0.30,0.34),2.2,m.pads[7]*0.9*on[7])
+        // The gong is the only one in this color.
+        let sway=swing(c.of(8),0.65,4.6),hang=gongAt+V3(0,0.745,0),back=spin(0.24*sway,V3(1,0,0))
+        do {
+            var p=Prop(at:hang+back.act(gongAt-hang),size:0.62,turn:back,tint:m.metal,glow:V4(m.pads[8]*1.6*on[8],0))
+            if let n=c.of(8).last {p.run=V4(0.10+Float(n.age)*1.5,0.16,1.6*exp(-Float(n.age)*0.9),0)}
+            s.add("ctgong",[p])
+            lamp(gongAt+V3(0,0.1,0.65),4.2,m.pads[8]*2.2*on[8],0.4);lamp(gongAt+V3(0,0.3,-0.9),7,m.pads[8]*3.0*on[8],0.4)
+        }
+        // The strings swing one after another.
+        s.add("ctstring",(0..<7).map{i in
+            let x=Float(i-3)*0.056,a=V3(x*0.95,0.825,0.055),b=V3(x*1.10,1.675,0.02),q=spin(0.32),late=0.028*Double(abs(i-3))
+            let list=c.of(9).filter{$0.age>=late},pace=21+2.3*Float(i)
+            var bend:Float=0;for n in list {let t=Float(n.age-late);bend+=n.v*force*exp(-t*1.1)*cos(t*pace)}
+            bend=clamp(bend,-1,1)*(i%2==0 ? 1:-1)
+            var p=Prop(at:lyre+q.act(a),sizes:V3(1,simd_length(b-a),1),turn:q*simd_quatf(from:V3(0,1,0),to:simd_normalize(b-a)),glow:V4(m.pads[9]*3.2*lit(list,0.6,0.8),0))
+            p.move.x=bend>=0 ? bend/3:1+bend/3
+            return p
+        })
+        lamp(lyre+V3(0.1,1.25,0.4),2.4,m.pads[9]*0.9*on[9])
+        // Whistles, and their steam in the light.
+        for (i,name) in ["ctpipe3","ctpipe2","ctpipe1"].enumerated() {
+            s.add(name,(i==2 ? [2]:[i,4-i]).map{k in
+                let p=chest+spin(-0.28).act(V3(pipes[k],0.40+0.02*swing(c.of(10),5,22)*(k==2 ? 1:0.5),0))
+                return Prop(at:p,turn:spin(-0.28),tint:m.metal,glow:V4(m.pads[10]*2.4*on[10],0))
+            })
+        }
+        for n in c.of(10) {
+            for k in 0..<5 {
+                let tall:Float=[0.84,1.06,1.30,1.06,0.84][k],top=chest+spin(-0.28).act(V3(pipes[k],0.42+tall,0)),wait=k==2 ? 0:0.05+0.03*Float(abs(k-2))
+                for i in 0..<(k==2 ? 34:16) {
+                    let born=wait+Float(i)*(k==2 ? 0.055:0.115),t=Float(n.age)-born
+                    if t<0 || Double(born)>max(0.25,n.long) {continue}
+                    let l=Played.luck(Double(i)*1.31+Double(k)*7.7),h=Played.luck(Double(i)*2.17+Double(k)*3.3,1)
+                    let rise=0.62*(1-exp(-t*2.2))*(0.8+0.5*l)+0.10*t,side=(l-0.5)*0.45*t+0.05*sin(t*3+h*6),wide=0.035+0.15*(1-exp(-t*1.2))
+                    let thick=n.v*shine*smooth(0,0.05,t)*exp(-t*1.5)*(k==2 ? 0.16:0.10)
+                    s.spark(top+V3(side,rise,(h-0.5)*0.35*t),wide,m.pads[10]*thick)
+                }
+            }
+        }
+        lamp(chest+V3(0,1.95,0.35),2.6,m.pads[10]*0.8*on[10])
+        // The funnel, and the lamps around the stage, which light one after another.
+        s.add("ctfunnel",[Prop(at:funnel,turn:dish,tint:m.metal,glow:V4(m.pads[11]*1.6*on[11],0))])
+        var ring=[Float](repeating:0,count:40)
+        for n in c.of(11) {
+            for i in 0..<40 {
+                let k=Float(i<=20 ? i:40-i),come=smooth(k-0.6,k+0.4,Float(n.age)*7+0.5)*(Double(k/7)<=n.long+0.05 ? 1:0),gone=1-smooth(k-1,k+2,Float(n.after)*12-3)
+                ring[i]=max(ring[i],n.v*come*gone)
+            }
+        }
+        let wink=0.5+0.5*sin(c.turn(2)+2*sin(c.turn(1)))*sin(c.turn(4,0.3))
+        s.add("ctbulb",(0..<40).map{i in
+            let a=Float(i)*Float.pi/20,b=ring[i]*shine,rest=i==36 ? 0.10+0.5*wink:0.16,at=V3(1.975*sin(a),0.181,1.975*cos(a))
+            if b>0.02 || i==36 {s.spark(at+V3(sin(a),0,cos(a))*0.05,0.10,warm*(0.8*b+(i==36 ? 0.10*wink:0)))}
+            return Prop(at:at,size:1.5,turn:spin(a),glow:V4(warm*2.6*b,rest+b))
+        })
+        for k in 0..<5 {
+            let a=Float(k-2)*0.55,first=38+(k-2)*4
+            var b:Float=0;for i in 0..<5 {b+=ring[(first+i)%40]*0.2*shine}
+            lamp(V3(2.35*sin(a),0.18,2.35*cos(a)),2.2,warm*(0.10+1.3*b))
+        }
+        // A stone on the dial for each pad.
+        s.add("ctjewel",(0..<12).map{i in
+            let a=Float(i)*Float.pi/6
+            return Prop(at:machine+V3(0.5455*sin(a),0.62+0.5455*cos(a),0.072),size:0.028,tint:V4(blend(m.pads[i],V3(1,1,1),0.1)*0.7,1),glow:V4(m.pads[i]*(0.12+3*on[i]),0))
+        })
+        // Dust in the light.
+        for i in 0..<70 {
+            let l=(0..<6).map{Played.luck(Double(i)*1.37,$0)},a=c.turn(64)
+            let p=V3((l[0]-0.5)*4.6+0.25*sin(a*Float(1+i%3)+l[3]*6.3),0.6+2.8*l[1]+0.15*sin(a*Float(1+i%2)+l[4]*6.3),(l[2]-0.5)*4+0.25*cos(a*Float(1+i%3)+l[5]*6.3))
+            s.spark(p,0.006,light(0xffd8a8,0.5)*(0.3+0.7*l[3]))
+        }
         return s
     }
 }
 extension Project {
-    static func contraptionDemo()->Project {staged(contraptionID,120,8,[(0,0,1,1),(1,1,1,1)])}
+    // Each thing on the stage by itself, then all of it together.
+    static func contraptionDemo()->Project {
+        var n=[(Int,Double,Double,Double)]()
+        func at(_ bar:Double,_ list:[(Int,Double,Double,Double)]) {for x in list {n.append((x.0,bar*4+x.1,x.2,x.3))}}
+        at(0,[(0,1,0.4,1),(0,3,0.4,0.8)]);at(1,[(0,0,0.4,1),(1,1,0.3,0.9),(0,2,0.4,0.8),(1,3,0.3,1),(3,3.5,0.3,0.8)])
+        at(2,[(4,0,1,1),(5,1,1,0.9),(6,2,1,0.9),(7,3,1.5,1)]);at(3,[(2,0,1,1),(2,0.5,0.3,0.6),(2,1,1,0.8),(2,1.5,0.3,0.6),(9,2,2,1)])
+        at(4,[(11,0,3.5,1),(0,0,0.4,1),(4,1,0.5,0.8),(5,1.5,0.5,0.8),(6,2,0.5,0.9),(1,3,0.3,1)]);at(5,[(10,0,1.5,1),(0,0,0.4,0.9),(3,1,0.3,0.8),(1,1.5,0.3,0.7),(7,2,1.5,1),(10,3,0.8,0.8)])
+        at(6,[(8,0,4,1),(0,0,0.4,1),(1,1,0.3,0.9),(0,2,0.4,0.9),(1,3,0.3,0.9)]);at(7,[(0,0,0.4,1),(4,0.5,0.4,0.8),(5,1,0.4,0.8),(6,1.5,0.4,0.9),(1,1,0.3,1),(2,2,1.5,1),(3,2.5,0.3,0.9),(9,2,1.5,0.9),(1,3,0.3,1),(7,3,1,0.9),(3,3.5,0.3,0.8)])
+        return staged(contraptionID,112,8,n)
+    }
 }

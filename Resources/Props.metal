@@ -15,7 +15,7 @@ struct World {
     float4 top,middle,bottom;      // the surroundings above, at the horizon and below
     float4 fog;                    // color, density for each unit of distance
     float4 air;                    // distance where fog begins, how fast it thins with height, height of the floor, 1 in the mirror
-    float4 ground,mirror;          // the floor's color and roughness; reflection, ripple, radius of its edge, -
+    float4 ground,mirror;          // the floor's color and roughness; reflection, ripple, radius of its edge, radius where it ends sharply or 0
     float4 lens;                   // focus distance, aperture, bloom, vignette
     float4 count;                  // cards, lamps, grain, occlusion
     float4 stars;                  // stars, how they twinkle, clouds of dust, water rings in use
@@ -456,7 +456,12 @@ fragment Painted floorSurface(Ground in [[stage_in]],constant World &w [[buffer(
     float3 m=mirror.sample(misted,uv,level(blur)).rgb*0.6+mirror.sample(misted,uv,level(blur+1.2)).rgb*0.4;
     float f=0.05+0.95*pow(1-saturate(dot(s.n,s.v)),5);
     c+=m*w.mirror.x*mix(f,1.0,0.25);
-    float edge=1-smoothstep(0.6,1.0,length(in.at.xz)/max(1.0,w.mirror.z));
+    float out=length(in.at.xz),edge=1-smoothstep(0.6,1.0,out/max(1.0,w.mirror.z));
+    if(w.mirror.w>0) {
+        // Beyond the rim there is nothing, not even something to hide behind.
+        edge=saturate((w.mirror.w-out)/max(1e-5,fwidth(out))+0.5);
+        if(edge<=0) discard_fragment();
+    }
     return finished(w,c,in.at,edge,soft);
 }
 
