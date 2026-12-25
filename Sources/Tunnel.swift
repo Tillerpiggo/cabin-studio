@@ -87,14 +87,15 @@ final class TunnelEngine {
     }
     // The picture is traced, edges get extra rays, then bloom and film.
     func encode(_ take:Take,_ view:Tunnel,_ base:MTLTexture?,_ out:MTLTexture) {
-        let n=out.width,first=take.light(n),clean=take.light(n)
+        let n=out.width,first=take.light(n),shine=take.light(n),clean=take.light(n)
         let a=take.light(max(8,n/4)),near=take.light(max(8,n/4)),b=take.light(max(4,n/16)),wide=take.light(max(4,n/16))
         var view=view
         view.film.x=Float(n);view.film.y=base==nil ? 0:1
         let rows=view.bytes
-        take.compute(trace,[first],rows);take.compute(edges,[first,clean],rows)
+        take.enter("passage trace \(n)"){take.compute(trace,[first,shine],rows)}
+        take.enter("passage edges \(n)"){take.compute(edges,[first,clean,shine],rows)}
         take.shrink(clean,a);take.blur(2.2,a,near,edge:.clamp);take.shrink(near,b);take.blur(6,b,wide,edge:.clamp)
         take.compute(develop,[out,clean,near,wide,base ?? take.blank],rows)
-        take.done(first,clean,a,near,b,wide)
+        take.done(first,shine,clean,a,near,b,wide)
     }
 }

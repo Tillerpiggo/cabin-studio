@@ -161,24 +161,40 @@ kernel void firmament(Target out [[texture(0)]],Field f [[texture(1)]],Sky relie
 float3 look(Sky s,float2 v){
     return float3(s.sample(linearEdge,float2(.5+v.x/2.5,v.y/1.5),level(0)).rgb);
 }
-// A spectrum of travelling waves. Advect each octave along the previous
-// gradient for pointed crests. Band-limit with the projected pixel footprint.
+// A spectrum of travelling waves: which way each octave runs, how often it
+// repeats and how fast it goes. Every octave turns 2.71+.33*sin(4.3k) further.
+constant float4 octaves[13]={
+    {0.22000000f,0.97500000f,3.400000f,3.45575192f},
+    {-0.60768614f,-0.79356320f,5.304000f,4.39822972f},
+    {0.98275866f,0.18223727f,8.274240f,5.34070751f},
+    {-0.99949504f,0.00588694f,12.907814f,6.59734457f},
+    {0.94577004f,-0.32333268f,20.136190f,8.48230016f},
+    {-0.46227260f,0.88618793f,31.412457f,10.36725576f},
+    {0.20332985f,-0.97861227f,49.003433f,13.19468915f},
+    {0.02250528f,0.99925898f,76.445356f,16.33628180f},
+    {-0.69826761f,-0.71515546f,119.254755f,20.42035225f},
+    {0.91365174f,0.40529680f,186.037418f,25.44690049f},
+    {-0.96494296f,-0.26059564f,290.218371f,31.73008580f},
+    {0.90332569f,-0.42781736f,452.740659f,39.89822670f},
+    {-0.59616620f,0.80225362f,706.275428f,49.63716393f}};
+// Advect each octave along the previous gradient for pointed crests.
+// Band-limit with the projected pixel footprint.
 float3 swell(float2 loc,float t,float footprint){
-    float h=0,amp=.024,freq=3.4;
+    float h=0,amp=.024;
     float2 slope=0;
-    float2 dir=float2(.22,.975);
     for(int k=0;k<13;k++){
+        float2 dir=octaves[k].xy;
+        float freq=octaves[k].z;
         if(footprint*freq>=3.1)break;
-        float phi=freq*dot(loc,dir)+t*cycle*round(sqrt(freq*3.5)/cycle);
-        float s=sin(phi);
+        float phi=freq*dot(loc,dir)+t*octaves[k].w,across;
+        float s=sincos(phi,across);
         float mask=1-smoothstep(.5,3.1,footprint*freq);
         float value=exp(1.45*(s-1));
-        float2 d=value*1.45*cos(phi)*dir;
+        float2 d=value*1.45*across*dir;
         h+=amp*(value-.4)*mask;
         slope+=amp*freq*d*mask;
         loc+=d*amp*1.72;
-        freq*=1.56;amp*=.59;
-        dir=spin(dir,2.71+.33*sin(float(k)*4.3));
+        amp*=.59;
     }
     return float3(slope,h);
 }
@@ -224,9 +240,19 @@ float3 amplitudes(constant float4* u){
     float3 a=float3(u[2].x,u[3].x,u[4].x);
     return a/max(1.f,dot(a,float3(.50,.49,.46)));
 }
+// The bass waves as the camera sees them: across by column of the picture, down
+// by how close the water is. A viewing ray runs straight down this picture, so
+// it finds its way here and asks the waves themselves only where it lands.
+float nearest(float3 amp){return 1.045/(1-dot(amp,float3(.32,.18,.115)));}
+kernel void rise(texture2d<float,access::write> out [[texture(0)]],constant float4* u [[buffer(0)]],uint2 id [[thread_position_in_grid]]){
+    float3 amp=amplitudes(u);
+    float2 at=(float2(id)+.5)/float2(out.get_width(),out.get_height());
+    float close=at.y*nearest(amp);
+    out.write(forceField(float2((at.x*2-1)*1.004,1.42)/close,amp,waveNumbers(u),float3(u[2].z,u[3].z,u[4].z)),id);
+}
 // Find the closest water intersection along the viewing ray instead of
 // stretching a flat reflection. Steep waves can occlude their own troughs.
-float3 waterHit(float2 ray,float3 amp,float3 k,float3 phase){
+float3 waterHit(float2 ray,float3 amp,float3 k,float3 phase,texture2d<float> map){
     float range=dot(amp,float3(.32,.18,.115));
     if(ray.y*(1-range) >= (amp.x+amp.y==0 ? 7.01:13.01))return 0;
     // Constrain each march step by the shortest excited wavelength and
@@ -246,19 +272,33 @@ float3 waterHit(float2 ray,float3 amp,float3 k,float3 phase){
     // Two of the bands swell and shrink as a whole over their phase.
     float2 now=float2((.79+.26*cos(phase.x*2))/1.05,.68+.33*sin(phase.y*2));
     float climb=dot(calm,float3(k.x*.46*now.x+.07,k.y*(.19*now.y+.038),k.z*.185))*fade+.25*range;
-    float crest=dot(calm,float3(.25*now.x+.042,.133*now.y+.034,.095))*fade;
+    float3 tall=calm*float3(.25*now.x+.042,.133*now.y+.034,.095)*fade;
+    float crest=tall.x+tall.y+tall.z;
     float stride=1/max(1e-6f,fall*(1+length(ray)*climb));
-    float hi=-range,lo=-range;
+    // Where the ray runs in the picture of the waves, and how far off a value
+    // between two of its rows can be.
+    float close=1.42/ray.y,scale=1/nearest(amp),across=ray.x*close*.5/1.004+.5;
+    float3 bend=tall*sq(1.42*nearest(amp)/map.get_height())*float3(sq(k.x*2),sq(k.y*1.7),sq(k.z*1.5))*.125;
+    float hi=-range,lo=-range,under=0;
     for(int i=max(1,int((range-crest)/fall));i<=int(steps);){
-        float h=range*(1-2*float(i)/steps);
-        float clear=h-forceField(ray*(1-h),amp,k,phase);
-        if(clear<0){lo=h;hi=range*(1-2*float(i-1)/steps);break;}
+        float h=range*(1-2*float(i)/steps),v=close/(1-h),w=1/sq(v*v);
+        float clear=h-map.sample(linearEdge,float2(across,v*scale),level(0)).x-dot(min(bend*w,2*tall),float3(1))-.0006;
+        if(clear<=0){
+            clear=h-forceField(ray*(1-h),amp,k,phase);
+            if(clear<0){lo=h;under=clear;hi=range*(1-2*float(i-1)/steps);break;}
+        }
         i+=max(1,int(clear*stride));
     }
-    for(int j=0;j<10;j++){
-        float h=(lo+hi)*.5;
-        if(h<forceField(ray*(1-h),amp,k,phase))lo=h;
-        else hi=h;
+    if(under<0){
+        // Between two steps the water is nearly straight.
+        float over=hi-forceField(ray*(1-hi),amp,k,phase);
+        if(over>0){
+            for(int j=0;j<3;j++){
+                float h=(lo*over-hi*under)/(over-under),clear=h-forceField(ray*(1-h),amp,k,phase);
+                if(clear<0){lo=h;under=clear;over*=.5;}else{hi=h;over=clear;under*=.5;}
+            }
+            hi=(lo*over-hi*under)/(over-under);
+        }
     }
     float2 p=ray*(1-hi);
     float e=.0045;
@@ -267,7 +307,7 @@ float3 waterHit(float2 ray,float3 amp,float3 k,float3 phase){
     float sy=forceField(p+dy,amp,k,phase)-forceField(p-dy,amp,k,phase);
     return float3(float2(sx,sy)/(2*e),hi);
 }
-float3 lakeRay(float2 p,float size,Sky sky,Field f,constant float4* u){
+float3 lakeRay(float2 p,float size,Sky sky,Field f,texture2d<float> map,constant float4* u){
     float t=u[0].x,wind=u[0].y,beat=u[0].z;
     float3 ray=normalize(float3(p,1.42));
     float2 surface=-ray.xz/ray.y;
@@ -275,7 +315,7 @@ float3 lakeRay(float2 p,float size,Sky sky,Field f,constant float4* u){
     float3 phase=float3(u[2].z,u[3].z,u[4].z);
     float3 waves=0;
     if(any(amp>.0001)&&surface.y<16){
-        waves=waterHit(surface,amp,waveNumbers(u),phase);
+        waves=waterHit(surface,amp,waveNumbers(u),phase,map);
         surface*=1-waves.z;
     }
     float footprint=surface.y*surface.y*1.35/size;
@@ -331,7 +371,7 @@ float3 lakeRay(float2 p,float size,Sky sky,Field f,constant float4* u){
     c+=float3(.012,.023,.025)*exp(p.y*15);
     return c;
 }
-kernel void lake(Target out [[texture(0)]],Sky sky [[texture(1)]],Field f [[texture(2)]],constant float4* u [[buffer(0)]],uint2 id [[thread_position_in_grid]]){
+kernel void lake(Target out [[texture(0)]],Sky sky [[texture(1)]],Field f [[texture(2)]],texture2d<float> map [[texture(3)]],constant float4* u [[buffer(0)]],uint2 id [[thread_position_in_grid]]){
     float size=float(out.get_width());
     float2 p=(float2(id)+.5)/size*2-1;
     p.y=.032-p.y;
@@ -339,7 +379,7 @@ kernel void lake(Target out [[texture(0)]],Sky sky [[texture(1)]],Field f [[text
     // Rotated subpixel samples resolve silhouettes and specular glints in HDR.
     float3 c=0;
     constexpr float2 taps[4]={float2(-.75,.25),float2(.75,-.25),float2(-.25,-.75),float2(.25,.75)};
-    for(int i=0;i<4;i++)c+=lakeRay(p+taps[i]/size,size,sky,f,u);
+    for(int i=0;i<4;i++)c+=lakeRay(p+taps[i]/size,size,sky,f,map,u);
     out.write(half4(half3(c*.25),1),id);
 }
 kernel void develop(Target out [[texture(0)]],texture2d<half,access::read> hdr [[texture(1)]], Sky halo [[texture(2)]],Sky bloom [[texture(3)]],texture2d<half,access::read> base [[texture(4)]],constant float4* u [[buffer(0)]],uint2 id [[thread_position_in_grid]]){
