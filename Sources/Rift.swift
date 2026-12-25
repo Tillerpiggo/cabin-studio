@@ -362,16 +362,10 @@ final class Rift {
     static let engine:Rift? = {
         do{return try Rift()}catch{print("Rift shader error",error);return nil}
     }()
-    let device:MTLDevice,queue:MTLCommandQueue
     private let warp:MTLComputePipelineState,card:MTLComputePipelineState,shatter:MTLRenderPipelineState
-    private let lock=NSLock()
-    private struct Plates {let near:MTLTexture,far:MTLTexture,bent:MTLTexture,panes:MTLTexture,samples:MTLTexture,out:MTLTexture}
-    private var store=[Int:[Plates]]()
     init() throws {
-        guard let gpu=MTLCreateSystemDefaultDevice(),let q=gpu.makeCommandQueue(),
-              let url=Bundle.main.url(forResource:"Rift",withExtension:"metal") else{throw Problem("Missing Rift Metal support")}
-        device=gpu;queue=q
-        let lib=try gpu.makeLibrary(source:String(contentsOf:url,encoding:.utf8),options:nil)
+        guard let shared=Gpu.shared else{throw Problem("Missing Metal support")}
+        let gpu=shared.device,lib=try shared.library("Rift")
         warp=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"bendPicture")!)
         card=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"testCard")!)
         let d=MTLRenderPipelineDescriptor()
@@ -383,65 +377,39 @@ final class Rift {
         c.sourceAlphaBlendFactor = .one;c.destinationAlphaBlendFactor = .oneMinusSourceAlpha
         shatter=try gpu.makeRenderPipelineState(descriptor:d)
     }
-    private func targets(_ n:Int)->Plates {
-        if let existing=store[n]?.popLast() {return existing}
-        func texture(_ mode:MTLStorageMode,mips:Bool=false,samples:Int=1)->MTLTexture {
-            let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.bgra8Unorm,width:n,height:n,mipmapped:mips)
-            d.storageMode=mode;d.usage=samples>1 ? .renderTarget:[.renderTarget,.shaderRead,.shaderWrite]
-            if samples>1 {d.textureType = .type2DMultisample;d.sampleCount=samples}
-            return device.makeTexture(descriptor:d)!
+    // Bends the stage. `stage` paints it at any moment, and `frame.bare` shows
+    // the bends on a test card when nothing else plays.
+    func encode(_ take:Take,_ frame:RiftFrame,_ stage:(Double,MTLTexture)->Void,_ out:MTLTexture) {
+        let n=out.width
+        func sized(_ rows:[SIMD4<Float>])->[SIMD4<Float>] {var rows=rows;rows[0].x=Float(n);return rows}
+        func load(_ clock:Double)->MTLTexture {
+            let t=take.picture(n,.mips)
+            if frame.bare {take.compute(card,[t],sized(frame.uniforms))}else{stage(clock,t)}
+            take.mips(t)
+            return t
         }
-        return Plates(near:texture(.shared,mips:true),far:texture(.shared,mips:true),bent:texture(.private),panes:texture(.private),
-                   samples:texture(.memoryless,samples:4),out:texture(.shared))
-    }
-    // Bends `ctx` in place. `past` holds the stage as it was when it broke.
-    @discardableResult
-    func draw(_ frame:RiftFrame,_ ctx:CGContext,_ past:CGContext?)->Bool {
-        autoreleasepool {
-            let n=ctx.width,t=lock.withLock{targets(n)},area=MTLRegionMake2D(0,0,n,n)
-            defer{lock.withLock{store[n,default:[]].append(t)}}
-            let cmd=queue.makeCommandBuffer()!
-            func compute(_ state:MTLComputePipelineState,_ images:[MTLTexture],_ rows:[SIMD4<Float>]) {
-                let pass=cmd.makeComputeCommandEncoder()!
-                pass.setComputePipelineState(state)
-                for (i,image) in images.enumerated() {pass.setTexture(image,index:i)}
-                var rows=rows;rows[0].x=Float(n)
-                rows.withUnsafeBytes{pass.setBytes($0.baseAddress!,length:$0.count,index:0)}
-                pass.dispatchThreads(MTLSize(width:n,height:n,depth:1),threadsPerThreadgroup:MTLSize(width:16,height:8,depth:1))
-                pass.endEncoding()
-            }
-            func load(_ image:MTLTexture,_ source:CGContext) {
-                if frame.bare {compute(card,[image],frame.uniforms)}else{
-                    source.flush()
-                    image.replace(region:area,mipmapLevel:0,withBytes:source.data!,bytesPerRow:source.bytesPerRow)
-                }
-                let blit=cmd.makeBlitCommandEncoder()!
-                blit.generateMipmaps(for:image);blit.endEncoding()
-            }
-            load(t.near,ctx)
-            if let b=frame.broken,!b.corners.isEmpty,let list=device.makeBuffer(bytes:b.corners,length:b.corners.count*MemoryLayout<RiftCorner>.stride) {
-                var old=t.near
-                if let past {load(t.far,past);old=t.far}
-                compute(warp,[t.bent,old,t.panes],b.uniforms)
-                let pass=MTLRenderPassDescriptor(),a=pass.colorAttachments[0]!
-                a.texture=t.samples;a.resolveTexture=t.panes
-                a.loadAction = .clear;a.storeAction = .multisampleResolve
-                a.clearColor=MTLClearColorMake(0,0,0,0)
-                let pen=cmd.makeRenderCommandEncoder(descriptor:pass)!
-                var glass=b.glass
-                pen.setRenderPipelineState(shatter)
-                pen.setVertexBuffer(list,offset:0,index:0)
-                pen.setVertexBytes(&glass,length:16,index:1);pen.setFragmentBytes(&glass,length:16,index:1)
-                pen.setFragmentTexture(t.bent,index:0)
-                pen.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:b.corners.count)
-                pen.endEncoding()
-            }
-            compute(warp,[t.out,t.near,t.panes],frame.uniforms)
-            cmd.commit();cmd.waitUntilCompleted()
-            if let error=cmd.error {print("Rift",error);return false}
-            t.out.getBytes(ctx.data!,bytesPerRow:ctx.bytesPerRow,from:area,mipmapLevel:0)
-            return true
+        let near=load(frame.clock),panes=take.picture(n)
+        if let b=frame.broken,!b.corners.isEmpty,let list=take.gpu.device.makeBuffer(bytes:b.corners,length:b.corners.count*MemoryLayout<RiftCorner>.stride) {
+            // The panes hold the stage as it was when it broke.
+            let old=b.clock==frame.clock || frame.bare ? near:load(b.clock),bent=take.picture(n)
+            take.compute(warp,[bent,old,take.blank],sized(b.uniforms))
+            if old !== near {take.done(old)}
+            let pass=MTLRenderPassDescriptor(),a=pass.colorAttachments[0]!,samples=take.picture(n,.samples)
+            a.texture=samples;a.resolveTexture=panes
+            a.loadAction = .clear;a.storeAction = .multisampleResolve
+            a.clearColor=MTLClearColorMake(0,0,0,0)
+            let pen=take.cmd.makeRenderCommandEncoder(descriptor:pass)!
+            var glass=b.glass
+            pen.setRenderPipelineState(shatter)
+            pen.setVertexBuffer(list,offset:0,index:0)
+            pen.setVertexBytes(&glass,length:16,index:1);pen.setFragmentBytes(&glass,length:16,index:1)
+            pen.setFragmentTexture(bent,index:0)
+            pen.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:b.corners.count)
+            pen.endEncoding()
+            take.done(bent,samples)
         }
+        take.compute(warp,[out,near,panes],sized(frame.uniforms))
+        take.done(near,panes)
     }
 }
 

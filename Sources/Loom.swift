@@ -332,15 +332,10 @@ final class Loom {
     static let engine:Loom? = {
         do{return try Loom()}catch{print("Loom shader error",error);return nil}
     }()
-    let device:MTLDevice,queue:MTLCommandQueue
     let stitch:MTLRenderPipelineState,mount:MTLComputePipelineState
-    private let lock=NSLock()
-    private var store=[Int:[[MTLTexture]]]()
     init() throws {
-        guard let gpu=MTLCreateSystemDefaultDevice(),let q=gpu.makeCommandQueue(),
-              let url=Bundle.main.url(forResource:"Loom",withExtension:"metal") else{throw Problem("Missing Loom Metal support")}
-        device=gpu;queue=q
-        let lib=try gpu.makeLibrary(source:String(contentsOf:url,encoding:.utf8),options:nil)
+        guard let shared=Gpu.shared else{throw Problem("Missing Metal support")}
+        let gpu=shared.device,lib=try shared.library("Loom")
         let d=MTLRenderPipelineDescriptor()
         d.vertexFunction=lib.makeFunction(name:"stitch");d.fragmentFunction=lib.makeFunction(name:"strand")
         let c=d.colorAttachments[0]!
@@ -350,51 +345,20 @@ final class Loom {
         stitch=try gpu.makeRenderPipelineState(descriptor:d)
         mount=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"mount")!)
     }
-    private func targets(_ n:Int)->[MTLTexture] {
-        if let existing=store[n]?.popLast() {return existing}
-        func texture(_ format:MTLPixelFormat)->MTLTexture {
-            let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:format,width:n,height:n,mipmapped:false)
-            d.storageMode=format == .bgra8Unorm ? .shared:.private
-            d.usage=[.renderTarget,.shaderRead,.shaderWrite]
-            return device.makeTexture(descriptor:d)!
+    func encode(_ take:Take,_ page:LoomPage,_ base:MTLTexture?,_ out:MTLTexture) {
+        let n=out.width,threads=take.light(n,.ink)
+        var u=page.uniforms
+        u[0].x=Float(n);u[0].y=base==nil ? 0:1
+        take.render([threads]) {pen in
+            guard !page.segments.isEmpty,let list=take.gpu.device.makeBuffer(bytes:page.segments,length:page.segments.count*MemoryLayout<LoomSegment>.stride) else{return}
+            var size=Float(n)
+            pen.setRenderPipelineState(stitch)
+            pen.setVertexBuffer(list,offset:0,index:0)
+            pen.setVertexBytes(&size,length:4,index:1)
+            pen.drawPrimitives(type:.triangleStrip,vertexStart:0,vertexCount:4,instanceCount:page.segments.count)
         }
-        return [texture(.rgba16Float),texture(.bgra8Unorm),texture(.bgra8Unorm)]
-    }
-    @discardableResult
-    func draw(_ page:LoomPage,_ ctx:CGContext?,_ mixed:Bool=false,output:MTLTexture?=nil)->Bool {
-        autoreleasepool {
-            let n=output?.width ?? ctx!.width,t=lock.withLock{targets(n)},area=MTLRegionMake2D(0,0,n,n)
-            defer{lock.withLock{store[n,default:[]].append(t)}}
-            if mixed,let ctx {
-                ctx.flush()
-                t[1].replace(region:area,mipmapLevel:0,withBytes:ctx.data!,bytesPerRow:ctx.bytesPerRow)
-            }
-            var u=page.uniforms
-            u[0].x=Float(n);u[0].y=mixed ? 1:0
-            let cmd=queue.makeCommandBuffer()!,pass=MTLRenderPassDescriptor()
-            let a=pass.colorAttachments[0]!
-            a.texture=t[0];a.loadAction = .clear;a.storeAction = .store
-            a.clearColor=MTLClearColorMake(0,0,0,0)
-            let pen=cmd.makeRenderCommandEncoder(descriptor:pass)!
-            if !page.segments.isEmpty,let list=device.makeBuffer(bytes:page.segments,length:page.segments.count*MemoryLayout<LoomSegment>.stride) {
-                var size=Float(n)
-                pen.setRenderPipelineState(stitch)
-                pen.setVertexBuffer(list,offset:0,index:0)
-                pen.setVertexBytes(&size,length:4,index:1)
-                pen.drawPrimitives(type:.triangleStrip,vertexStart:0,vertexCount:4,instanceCount:page.segments.count)
-            }
-            pen.endEncoding()
-            let film=cmd.makeComputeCommandEncoder()!
-            film.setComputePipelineState(mount)
-            for (i,image) in [output ?? t[2],t[0],t[1]].enumerated() {film.setTexture(image,index:i)}
-            u.withUnsafeBytes{film.setBytes($0.baseAddress!,length:$0.count,index:0)}
-            film.dispatchThreads(MTLSize(width:n,height:n,depth:1),threadsPerThreadgroup:MTLSize(width:16,height:8,depth:1))
-            film.endEncoding()
-            cmd.commit();cmd.waitUntilCompleted()
-            if let error=cmd.error {print("Loom",error);return false}
-            if let ctx {t[2].getBytes(ctx.data!,bytesPerRow:ctx.bytesPerRow,from:area,mipmapLevel:0)}
-            return true
-        }
+        take.compute(mount,[out,threads,base ?? threads],u)
+        take.done(threads)
     }
 }
 
@@ -558,24 +522,7 @@ func loomUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     precondition(e.p==demo)
 
     // Live playback must match export.
-    let plane=CAMetalLayer(),scene=e.scene,direct=DispatchSemaphore(value:0)
-    plane.device=Loom.engine!.device;plane.pixelFormat = .bgra8Unorm
-    plane.framebufferOnly=false;plane.drawableSize=CGSize(width:480,height:480)
-    var shown=[UInt8](repeating:0,count:480*480*4)
-    DispatchQueue.global().async {
-        if let d=scene.renderDirect(plane,5.4,480,[10,10,10],[:],[:]) {
-            let gpu=Loom.engine!,b=gpu.device.makeBuffer(length:shown.count,options:.storageModeShared)!
-            let cmd=gpu.queue.makeCommandBuffer()!,copy=cmd.makeBlitCommandEncoder()!
-            copy.copy(from:d.texture,sourceSlice:0,sourceLevel:0,sourceOrigin:MTLOrigin(),sourceSize:MTLSize(width:480,height:480,depth:1),
-                      to:b,destinationOffset:0,destinationBytesPerRow:480*4,destinationBytesPerImage:shown.count)
-            copy.endEncoding();cmd.commit();cmd.waitUntilCompleted()
-            memcpy(&shown,b.contents(),shown.count)
-        }
-        direct.signal()
-    }
-    direct.wait()
-    let still=scene.render(5.4,size:480).dataProvider!.data! as Data
-    precondition(shown.contains{$0 != 0} && zip(shown,still).allSatisfy{abs(Int($0)-Int($1))<=1})
+    try liveMatchesExport(e.scene,5.4)
     e.saved=e.p;e.replace(Project(name:"Untitled"));e.addHelix(loomID)
     precondition(e.low==35)
     e.arm();e.press(3,36,1,"a");e.release("a");e.press(3,38,0.8,"b");e.release("b");e.stop()

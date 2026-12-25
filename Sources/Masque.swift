@@ -158,57 +158,23 @@ final class Masque {
     static let engine:Masque? = {
         do{return try Masque()}catch{print("Masque shader error",error);return nil}
     }()
-    let device:MTLDevice,queue:MTLCommandQueue
     private let dress:MTLComputePipelineState,card:MTLComputePipelineState
-    private let lock=NSLock()
-    private var store=[Int:[(MTLTexture,MTLTexture)]]()
     init() throws {
-        guard let gpu=MTLCreateSystemDefaultDevice(),let q=gpu.makeCommandQueue(),
-              let url=Bundle.main.url(forResource:"Masque",withExtension:"metal") else{throw Problem("Missing Masque Metal support")}
-        device=gpu;queue=q
-        let lib=try gpu.makeLibrary(source:String(contentsOf:url,encoding:.utf8),options:nil)
+        guard let shared=Gpu.shared else{throw Problem("Missing Metal support")}
+        let gpu=shared.device,lib=try shared.library("Masque")
         dress=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"masquePicture")!)
         card=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"masqueCard")!)
     }
-    private func targets(_ n:Int)->(MTLTexture,MTLTexture) {
-        if let existing=store[n]?.popLast() {return existing}
-        // Resizing the stage leaves odd sizes behind.
-        if store.count>6 {store.removeAll()}
-        func texture(_ mips:Bool)->MTLTexture {
-            let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.bgra8Unorm,width:n,height:n,mipmapped:mips)
-            d.storageMode = .shared;d.usage=[.shaderRead,.shaderWrite]
-            return device.makeTexture(descriptor:d)!
-        }
-        return (texture(true),texture(false))
-    }
-    // Restyles `ctx` in place.
-    func draw(_ frame:MasqueFrame,_ ctx:CGContext)->Bool {
-        autoreleasepool {
-            let n=ctx.width,t=lock.withLock{targets(n)},area=MTLRegionMake2D(0,0,n,n)
-            defer{lock.withLock{store[n,default:[]].append(t)}}
-            let cmd=queue.makeCommandBuffer()!
-            var rows=[SIMD4<Float>(Float(n),Float(frame.layers.count),frame.paper ? 1:0,0)]
-            for l in frame.layers {rows+=[l.what,l.move,l.door,l.more]}
-            func compute(_ state:MTLComputePipelineState,_ images:[MTLTexture]) {
-                let pass=cmd.makeComputeCommandEncoder()!
-                pass.setComputePipelineState(state)
-                for (i,image) in images.enumerated() {pass.setTexture(image,index:i)}
-                rows.withUnsafeBytes{pass.setBytes($0.baseAddress!,length:$0.count,index:0)}
-                pass.dispatchThreads(MTLSize(width:n,height:n,depth:1),threadsPerThreadgroup:MTLSize(width:16,height:8,depth:1))
-                pass.endEncoding()
-            }
-            if frame.bare {compute(card,[t.0])}else{
-                ctx.flush()
-                t.0.replace(region:area,mipmapLevel:0,withBytes:ctx.data!,bytesPerRow:ctx.bytesPerRow)
-            }
-            let blit=cmd.makeBlitCommandEncoder()!
-            blit.generateMipmaps(for:t.0);blit.endEncoding()
-            compute(dress,[t.1,t.0])
-            cmd.commit();cmd.waitUntilCompleted()
-            if let error=cmd.error {print("Masque",error);return false}
-            t.1.getBytes(ctx.data!,bytesPerRow:ctx.bytesPerRow,from:area,mipmapLevel:0)
-            return true
-        }
+    // Restyles a finished picture. `under` is nil when there is no stage to
+    // dress and the masks show themselves on a test card.
+    func encode(_ take:Take,_ frame:MasqueFrame,_ under:((MTLTexture)->Void)?,_ out:MTLTexture) {
+        let n=out.width,stage=take.picture(n,.mips)
+        var rows=[SIMD4<Float>(Float(n),Float(frame.layers.count),frame.paper ? 1:0,0)]
+        for l in frame.layers {rows+=[l.what,l.move,l.door,l.more]}
+        if let under {under(stage)}else{take.compute(card,[stage],rows)}
+        take.mips(stage)
+        take.compute(dress,[out,stage],rows)
+        take.done(stage)
     }
 }
 
