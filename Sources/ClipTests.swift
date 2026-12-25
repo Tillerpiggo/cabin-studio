@@ -354,6 +354,31 @@ private struct ClipTest {
         let count=cost(1){_=e.pickedPitches},again=cost(1000){_=e.pickedPitches},full=cost(6){refresh()}
         print(String(format:"With 20000 notes selected: %.1f ms to find their rows once, %.4f ms after that. The window draws in %.1f ms, %.1f ms without the selection",count,again,full,bare))
         try need(e.pickedPitches.count==70 && again<0.02 && count<40,"marks of many notes are slow")
+        // The same rows as a plain search finds, after every kind of change.
+        func plainly(_ what:String)throws {
+            let all=e.scene.project.tracks[e.selected].midi?.notes ?? []
+            try need(e.pickedPitches==Set(all.filter{e.selection.contains($0.id)}.map(\.pitch)),"the marked rows are wrong after \(what)")
+        }
+        let few=Set(p.tracks[3].midi!.notes[9000..<9040].map(\.id))
+        e.selection=few;try plainly("selecting some")
+        var steps=[Double]()
+        for up in 1...8 {
+            e.edit{q in for i in 9000..<9040 {q.tracks[3].midi!.notes[i].pitch=40+(i+up)%9}}
+            refresh();e.deck.forgetRows();steps.append(cost(1){_=e.pickedPitches})
+            try plainly("moving them")
+        }
+        print(String(format:"40 of 20000 notes that move: %.3f ms to find their rows",steps.sorted()[4]))
+        try need(e.selection==few && steps.sorted()[4]<0.5,"moving a few of many notes is slow")
+        e.restore();try plainly("undo")
+        e.selection=few;e.edit{$0.tracks[3].midi!.notes.removeSubrange(8990..<9010)};try plainly("deleting some")
+        e.edit{$0.tracks[3].midi!.notes.reverse()};try plainly("another order")
+        e.selection=[];try plainly("letting go")
+        // A region that repeats has the same note several times.
+        var again4=Project.beat().forEditing();again4.bars=8;again4.version=4
+        let one=Pitch(pitch:61,start:0,duration:0.5,velocity:1),two=Pitch(pitch:66,start:1,duration:0.5,velocity:1)
+        again4.tracks.append(Track(name:"Again",color:2,instrument:2,midi:Part(notes:[one,two],regions:[MIDIRegion(start:0,cycle:4,length:16)])))
+        try open(again4,0,3);e.selection=[two.id]
+        try need(e.scene.project.tracks[3].midi!.notes.count==8 && e.pickedPitches==[66],"a note that repeats marks its row");try plainly("repeating")
         e.selection=[]
     }
     // What was drawn once is found again, in a folder that never grows past its limit.

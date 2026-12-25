@@ -191,7 +191,7 @@ final class KeyDeck {
     var hush=false                  // no card until the pointer is on another key
     fileprivate var lane:UUID?,serial=0,stale:Double?,looked=0.0,awake=false
     fileprivate var hover:Int?,since=0.0,shown=0.0
-    fileprivate var picked=(serial:-1,notes:Set<UUID>(),rows:Set<Int>())
+    fileprivate var picked:(marks:NoteMarks,rows:Set<Int>)?
     fileprivate var acts=(serial:-1,lane:0,keys:[Int:Int?]())
     // How wide a name is for each point of its size.
     private var names=[String:Double]()
@@ -201,6 +201,8 @@ final class KeyDeck {
         names[s]=w
         return w
     }
+    // For the tests, which time how long finding them takes.
+    func forgetRows() {picked=nil}
     // Tests decide for themselves whether things may move.
     static var still:Bool? = Duo.testing ? false:nil
 }
@@ -314,16 +316,20 @@ extension Editor {
     }
 
     // MARK: Marks
-    // The rows of the selected notes, counted again only when the notes or the
-    // selection changed.
+    // The rows of the selected notes. The timeline marks these notes too, so where
+    // they are in the lane is known, and only the marked ones are looked at.
     var pickedPitches:Set<Int> {
         if selection.isEmpty {return []}
-        if deck.picked.serial != duo.serial || deck.picked.notes != selection {
-            var rows=Set<Int>()
-            for n in scene.project.tracks[selected].midi?.notes ?? [] where selection.contains(n.id) {rows.insert(n.pitch)}
-            deck.picked=(duo.serial,selection,rows)
+        let table=index.table(selected,scene.project.tracks[selected].midi?.notes ?? [])
+        guard let marks=index.marks(selected,table,selection) else{return []}
+        if let known=deck.picked,known.marks===marks {return known.rows}
+        var rows=Set<Int>()
+        for (run,on) in marks.runs.enumerated() {
+            var rest=on
+            while rest != 0 {rows.insert(Int(table.pitch[run*64+rest.trailingZeroBitCount]));rest&=rest-1}
         }
-        return deck.picked.rows
+        deck.picked=(marks,rows)
+        return rows
     }
     // Filled once in the mixed color. Blending every row a second time shows when
     // many are marked.
