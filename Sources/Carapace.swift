@@ -301,15 +301,21 @@ extension Diorama {
             if a<0 {
                 if d>Road.front-4 {continue}
                 let f=road[d]
-                var p=Prop(at:f.at,size:smooth(-7,-6.4,a),turn:spin(-f.turn));p.glow=V4(ink*((0.80+1.1*exp(a*1.5))*shine),0);bars.append(p);continue
+                for side:Float in [-1,1] {var p=Prop(at:f.at+Y*ride(d),sizes:V3(side,1,side)*smooth(-7,-6.4,a),turn:spin(-f.turn));p.glow=V4(ink*((0.80+1.1*exp(a*1.5))*shine),0);bars.append(p)}
+                continue
             }
-            // The pieces ride along and sink while the note lasts, then drop to the road and pass the lens.
+            // Its halves are blown open to both sides. One is the other turned round, so their
+            // pieces never fly alike. They ride along and sink while the note lasts, then drop
+            // to the road and pass the lens.
             // Their time runs fast on the blow, nearly stands while it is held, and then runs on.
             let z=Float(n.after),held=min(a,Float(n.long)),time=0.14+0.55*(1-exp(-a/0.07))+0.16*held+2.4*z,force=1.5*(0.55+0.45*hard)*(0.7+0.3*n.v)
             let back=pace*(z-0.20*(1-exp(-z/0.20)))+0.55*(1-exp(-a/0.12)),up=0.25*(1-exp(-a/0.12))-2.2*z*z
             if back>5 {continue}
-            var p=Prop(at:way(0,up,back-0.85),size:1,turn:spin(-head));p.move=V4(force,time,(0.22+1.4*exp(-a*5))*n.v*shine,0);p.run=V4(ink*1.6,0)
-            p.glow=V4(ink*((0.30+4.8*exp(-a*7))*n.v*shine),0);shards.append(p)
+            let blown=1-exp(-a/0.06),apart=0.06+(0.62*blown+0.24*held+1.8*z)*(0.4+0.6*hard)
+            for side:Float in [-1,1] {
+                var p=Prop(at:way(side*apart,up,back-0.85),sizes:V3(side,1,side),turn:spin(-head-side*0.75*blown)*spin(-side*0.30*blown,V3(0,0,1)))
+                p.move=V4(force,time,(0.22+1.4*exp(-a*5))*n.v*shine,0);p.run=V4(ink*1.6,0);p.glow=V4(ink*((0.30+4.8*exp(-a*7))*n.v*shine),0);shards.append(p)
+            }
             let hit=way(0,0.45,-0.95),k=n.v*shine
             s.spark(hit,0.42,blend(ink,V3(1,1,1),0.35)*(5*k*exp(-a*13)))
             s.halo(hit,right,Y,0.35+11*a,0.030+0.05*a,ink*(4.5*k*sq(max(0,1-a/0.42))),72)

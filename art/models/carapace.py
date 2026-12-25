@@ -565,28 +565,54 @@ def shard(outline, deep, bevel=0.012, gap=0.006, material=0, color=1.0):
     return Clay(p, f, material, color=color, glow=np.concatenate([np.full(n, g) for _, _, g in rings] + [[0, 0]]))
 
 
+def bar(long, deep, tall, edge=0.008, line=0.014, color=1.0):
+    """A closed steel bar along x with a line of light on both of its broad sides."""
+    y, z, l = deep / 2, tall / 2, line / 2
+    # Half of its outline. The line has corners of its own, or its light would run out over the steel.
+    side = [(-y + edge, -z, 0), (y - edge, -z, 0), (y, -z + edge, 0), (y, -l, 0), (y, -l, 1), (y, l, 1), (y, l, 0), (y, z - edge, 0)]
+    outline = side + [(-a, -b, g) for a, b, g in side]
+    n = len(outline)
+    walls = [i for i in range(n) if i % 8 not in (3, 5)]
+    ends = [i for i in range(n) if i % 8 not in (4, 5)]
+    c = Clay([(x, a, b) for x in (-long / 2, long / 2) for a, b, _ in outline],
+             [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in walls] + [tuple(reversed(ends)), tuple(n + i for i in ends)], 2, color=color, glow=[g for _ in range(2) for *_, g in outline])
+    for k, i in enumerate(walls):
+        if i % 8 == 4:
+            c.material[k] = 1
+    return c
+
+
 def roadbar():
-    """A slab of dark glass across the road, cracked and full of light, made to be smashed."""
+    """The right half of a slab of dark glass across the road, cracked and full of light, made to be smashed.
+    All its pieces are small and closed, so that nothing long is left over when it breaks."""
     luck = np.random.default_rng(8)
     STEEL = np.array([0.62, 0.64, 0.72])
     wide, low, high = 1.03, 0.15, 0.70
-    # Large pieces at the sides, small ones in the middle, where it will be hit.
+    # Large pieces at the side, small ones in the middle, where it will be hit.
     seeds = []
-    while len(seeds) < 30:
-        x = luck.uniform(-1, 1)
-        p = np.array([wide * 0.97 * np.sign(x) * abs(x) ** 1.35, luck.uniform(low + 0.02, high - 0.02)])
-        if all(np.linalg.norm((p - q) * [1, 1.15]) > 0.105 + 0.115 * abs(p[0]) for q in seeds):
+    while len(seeds) < 17:
+        p = np.array([wide * 0.97 * luck.uniform(0.02, 1) ** 1.25, luck.uniform(low + 0.02, high - 0.02)])
+        if all(np.linalg.norm((p - q) * [1, 1.15]) > 0.100 + 0.110 * p[0] for q in seeds):
             seeds.append(p)
     parts = []
-    for o in cells(wide, low, high, seeds):
-        parts.append(shard(o, 0.150 * luck.uniform(0.86, 1.16), color=np.array([0.030, 0.026, 0.040]) * luck.uniform(0.6, 1.5)).move(0, luck.uniform(-0.010, 0.010), 0))
-    for z, tall in ((low - 0.040, 0.036), (high + 0.004, 0.036)):
-        parts.append(block(2.12, 0.115, tall, 0.010, 2, STEEL * 0.8).move(0, 0, z))
-        for face in (-1, 1):
-            parts.append(block(2.06, 0.010, 0.012, 0.002, 1, 1.0, glow=1.0).move(0, face * 0.060, z + tall / 2 - 0.006))
-    for side in (-1, 1):
-        parts.append(block(0.17, 0.26, 0.84, 0.034, 2, STEEL * 0.8, taper=0.72).move(side * SIDE, 0, 0.03))
-        parts.append(block(0.050, 0.268, 0.50, 0.010, 1, 1.0, glow=1.0).move(side * SIDE, 0, 0.20))
+    for o in cells(wide / 2, low, high, [q - [wide / 2, 0] for q in seeds]):
+        parts.append(shard(o + [wide / 2, 0], 0.150 * luck.uniform(0.86, 1.16), color=np.array([0.030, 0.026, 0.040]) * luck.uniform(0.6, 1.5)).move(0, luck.uniform(-0.010, 0.010), 0))
+    for z in (low - 0.022, high + 0.022):
+        ends = [0.003, 0.24, 0.52, 0.80, 1.065]
+        for a, b in zip(ends, ends[1:]):
+            parts.append(bar(b - a - 0.006, 0.115, 0.036, color=STEEL * 0.8).move((a + b) / 2, 0, z))
+    for a, b in ((0.0, 0.33), (0.335, 0.62), (0.625, 0.84)):
+        slim = lambda q: 1 - 0.28 * q / 0.84
+        post = block(0.17 * slim(a), 0.26 * slim(a), b - a, 0.026, 2, STEEL * 0.8, taper=slim(b) / slim(a))
+        post.faces += [(7, 2, 1, 0), (7, 6, 3, 2), (6, 5, 4, 3)]
+        post.material += [2] * 3
+        parts.append(post.move(SIDE, 0, 0.03 + a))
+    for a, b in ((0.20, 0.36), (0.365, 0.535), (0.54, 0.70)):
+        parts.append(block(0.046, 0.262 - 0.075 * (b - 0.2), b - a, 0.008, 1, 1.0, glow=1.0).move(SIDE, 0, a))
+    # The shards fly away from the middle of the model. A speck inside the other
+    # post puts that on the middle of the road, so they all leave it to the side.
+    e = SIDE + 0.085
+    parts.append(Clay([(-e, 0, 0.032), (-e + 0.0005, 0.0005, 0.032), (-e + 0.0005, 0, 0.0325)], [(0, 1, 2)], 2, color=0.0))
     place("Barrier", join(parts), [paint("Obsidian", rough=0.10, coat=1), paint("Light", rough=0.6, base=0x050505, corners=False, glow=0xff4fae, strength=1.4, played=1), paint("Steel", metal=1, rough=0.2)], sharp=30)
     return {"title": "Barrier"}
 
