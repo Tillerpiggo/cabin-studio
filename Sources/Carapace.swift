@@ -2,7 +2,7 @@ import simd
 
 // Carapace: A chrome beetle on a road of light.
 extension Staging {
-    static let carapace=Staging(id:carapaceID,name:"Carapace",family:"Metal · Night road",note:"A chrome beetle on a road of light",
+    static let carapace=Staging(id:carapaceID,name:"Carapace",family:"Metal · Night road",note:"A beetle racing on light",
         pads:["Thump","Bar","Left","Right","Jump","Hoop","Spikes","Pillars","Tentacles","Flare","Shift","Boss","Off"],
         looks:["One","Two","Three"],lookHints:["","",""],
         dials:["Size","Glow","Speed","Spread"],hints:["","","","","Brightness"],

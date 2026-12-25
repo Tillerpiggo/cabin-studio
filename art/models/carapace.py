@@ -640,4 +640,227 @@ def roadpillar():
     return {"title": "Pillar"}
 
 
-models = {f.__name__: f for f in (beetle, roadplate, roadside, roadrail, roadpad, roadbar, roadhoop, roadspikes, roadpillar)}
+def fin(outline, thick, material=(0, 1), color=1.0, edge=0.035, lit=None):
+    """A flat blade cut to an outline of (along, up), with a line of light on part of its edge."""
+    o = np.asarray(outline, float)
+    n = len(o)
+    d = unit(np.roll(o, -1, 0) - np.roll(o, 1, 0))
+    inside = o + np.stack([-d[:, 1], d[:, 0]], 1) * edge
+    mid = o.mean(0)
+    parts = []
+    for side in (-1, 1):
+        x = side * thick / 2
+        ring = np.concatenate([np.stack([np.full(n, x * 0.25), o[:, 0], o[:, 1]], 1), np.stack([np.full(n, x), inside[:, 0], inside[:, 1]], 1), [[x, mid[0], mid[1]]]])
+        f = [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)] + [(n + i, n + (i + 1) % n, 2 * n) for i in range(n)]
+        parts.append(Clay(ring, f if side > 0 else [tuple(reversed(q)) for q in f], material[0], color=color))
+    if lit is not None:
+        p = o[lit[0]:lit[1]]
+        parts.append(tube(np.stack([0 * p[:, 0], p[:, 0], p[:, 1]], 1), 0.017, 6, material=material[1], color=1, glow=1.0))
+    return join(parts)
+
+
+def roadfin():
+    """A row of these stands on the outside of a bend, leaning over the road. It is one for the right side."""
+    lead = spline([(0.0, 0.0), (0.16, 0.30), (0.44, 0.66), (0.86, 0.92)], 14)
+    back = spline([(0.86, 0.92), (0.66, 0.52), (0.60, 0.22), (0.62, 0.0)], 10)[1:]
+    outline = np.concatenate([lead, back])[::-1]
+    c = fin(outline, 0.075, (0, 1), np.array([0.40, 0.42, 0.50]), 0.045, (len(back) - 0, len(outline)))
+    for k, (y, z) in enumerate([(0.34, 0.16), (0.40, 0.30), (0.50, 0.44)]):
+        for x in (-0.040, 0.040):
+            c = c + block(0.012, 0.17 - 0.02 * k, 0.018, 0.003, 1, 1.0, glow=0.6).move(x, y, z)
+    c.along = np.clip(c.points[:, 2] / 0.92, 0, 1)
+    place("Fin", c.turn(-0.34, "y"), [paint("Steel", metal=1, rough=0.20), paint("Light", rough=0.6, base=0x050505, corners=False, glow=0x7fe8ff, strength=1.4, played=1)], sharp=30)
+    return {"title": "Fin"}
+
+
+def roadgate():
+    """Two crescents that meet over the road: beyond them another world begins."""
+    STEEL = np.array([0.62, 0.64, 0.74])
+    parts = []
+    path = spline([(1.30, 0, -1.10), (1.62, 0, 0.0), (1.92, 0, 1.30), (1.70, 0, 2.70), (0.92, 0, 3.80), (0.04, 0, 4.45)], 90)
+    u = np.linspace(0, 1, 90)
+    r = 0.150 * np.sin(np.clip(0.10 + 0.88 * u, 0, 1) * math.pi) ** 0.7 + 0.012
+    rib = 1 + 0.10 * np.maximum(0, np.sin(u * 26 * TAU)) ** 0.8 * smooth(0.05, 0.15, u) * (1 - smooth(0.72, 0.9, u))
+    parts.append(tube(path, r * rib, 14, flat=1.0, material=0, color=STEEL * 0.8))
+    t, a, b = frames(path)
+    inner = unit(np.stack([-t[:, 2], 0 * u, t[:, 0]], 1))
+    inner = inner * np.sign((inner * (np.array([0.0, 0, 1.4]) - path)).sum(1, keepdims=True))
+    for y, g in ((-0.045, 1.0), (0.045, 1.0)):
+        parts.append(tube((path + inner * (r * 1.02)[:, None] + [0, y, 0])[4:86], 0.0165, 7, material=1, color=1, glow=g))
+        parts[-1].along = np.concatenate([np.repeat(u[4:86], 7), [u[4], u[85]]])
+    for k in range(9):
+        i = 12 + 8 * k
+        o = -inner[i]
+        c = crystal(path[i] + o * r[i] * 0.7, path[i] + o * (r[i] + 0.34 - 0.02 * k) + t[i] * 0.16, 0.050, 4, 0.18, 0.35, 40 + k, (0, 1), STEEL * 0.4, 1.0, 0.0)
+        c.along[:] = u[i]
+        parts.append(c)
+    half = join(parts)
+    # A jewel where they meet.
+    gem = crystal((0, 0, 4.75), (0, 0, 4.02), 0.13, 6, 0.10, 0.5, 9, (0, 1), STEEL * 0.4, 1.0, 0.0)
+    gem.along[:] = 1
+    place("Gate", join([half, mirror(half), gem]), [paint("Steel", metal=1, rough=0.18), paint("Light", rough=0.6, base=0x050505, corners=False, glow=0xffffff, strength=1.4, played=1)], sharp=36)
+    return {"title": "Gate"}
+
+
+def roadarm():
+    """A huge arm that rises on the right and curls over the road. A wave runs along it."""
+    poses, segments, around, long = 12, 30, 26, 10.5
+    knots = 1 - (1 - np.arange(segments + 1) / segments) ** 1.25
+    inner = np.array([0.0, 0.05, 0.35, 0.68, 0.94, 0.985])
+    rows = np.concatenate([[mix(knots[i], knots[i + 1], f) for f in inner] for i in range(segments)] + [[1.0]])
+    saw = np.concatenate([np.array([0.0, 0.10, 0.52, 0.80, 1.0, 0.94])] * segments + [[0.0]])
+    seam = np.concatenate([np.array([1.0, 0.10, 0, 0, 0, 0.35])] * segments + [[0.0]])
+    fine = np.linspace(0, 1, 400)
+    a = np.arange(around) / around * TAU
+
+    def shape(phase):
+        theta = 0.46 - 3.05 * fine ** 1.32 - 2.3 * fine ** 5 + 0.26 * np.sin(TAU * (phase - 1.15 * fine)) * smooth(0.02, 0.5, fine)
+        x, z = np.cumsum(np.sin(theta)) * long / 400, np.cumsum(np.cos(theta)) * long / 400
+        y = 0.75 * fine * np.sin(TAU * (phase - 0.85 * fine) + 0.8)
+        at = lambda q: np.interp(rows, fine, q)
+        path, th = np.stack([at(x), at(y), at(z)], 1), at(theta)
+        out = np.stack([np.cos(th), 0 * th, -np.sin(th)], 1)
+        return path, out, np.array([0, 1.0, 0])
+    r = 0.66 * (1 - rows) ** 0.82 + 0.030
+    back = smooth(-0.25, 0.45, np.cos(a))
+    push = 1 + 0.20 * saw[:, None] * back[None] - 0.10 * smooth(0.5, 1.0, -np.cos(a))[None]
+    ridge = 0.10 * np.exp(-((np.minimum(a, TAU - a)) / 0.22) ** 2)[None] * (0.4 + 0.6 * saw[:, None])
+
+    def build(phase):
+        path, out, y = shape(phase)
+        p = path[:, None] + (out[:, None] * np.cos(a)[None, :, None] + y[None, None] * np.sin(a)[None, :, None]) * (r[:, None] * (push + ridge))[..., None]
+        skin_ = Clay(p.reshape(-1, 3), [tuple(reversed(f)) for f in grid(len(rows), around, wrap_v=True)], 0)
+        skin_.along = np.repeat(rows, around)
+        tone = mix(np.array([0.020, 0.018, 0.034]), np.array([0.075, 0.060, 0.120]), (saw[:, None] * back[None])[..., None])
+        skin_.color = tone.reshape(-1, 3)
+        skin_.glow = np.clip(seam[:, None] * smooth(0.30, 0.70, back)[None], 0, 1).reshape(-1)
+        parts = [skin_]
+        for k in range(2, segments - 1):
+            i = k * 6 + 3
+            n = -out[i]
+            for side in (-1, 1):
+                w = 0.40
+                d = n * math.cos(w) + y * math.sin(w) * side
+                along_ = unit(path[i + 1] - path[i - 1])
+                size = r[i] * 0.235
+                cup = ball(1.0, 1, 1, color=1, glow=1.0)
+                m = np.stack([along_ * size, np.cross(d, along_) * size, d * size * 0.55])
+                cup.points = cup.points @ m + path[i] + d * r[i] * 0.93
+                cup.along[:] = rows[i]
+                parts.append(cup)
+            if k % 2 == 0:
+                tip = path[i] + out[i] * (r[i] * 1.75 + 0.05) + unit(path[i + 1] - path[i - 1]) * r[i] * 0.75
+                foot = path[i] + out[i] * r[i] * 1.05
+                parts.append(tube(np.array([foot, mix(foot, tip, 0.5) + out[i] * r[i] * 0.08, tip]), np.array([0.150, 0.085, 0.004]) * (r[i] / 0.5), 6, material=0, color=np.array([0.10, 0.09, 0.16])))
+                parts[-1].along[:] = rows[i]
+        return join(parts)
+    ob = place("Arm", build(0), [paint("Hide", rough=0.24, coat=0.9, metal=0.55), paint("Cups", rough=0.4, base=0x06060a, corners=False, glow=0xb48cff, strength=0.8, played=1)], sharp=50)
+    move(ob, [build(i / poses).points for i in range(poses)], 3)
+    return {"title": "Arm", "poses": poses}
+
+
+def roadmask():
+    """The face at the end of the road, of the same make as the beetle. It opens like a pair of doors."""
+    poses = 10
+    BRONZE, DARK, GOLD = np.array([0.34, 0.33, 0.40]), np.array([0.040, 0.038, 0.055]), W(0xffc56a)
+    at = np.array([0.0, 0.12, 0.30, 0.50, 0.70, 0.85, 1.0])
+    wide = spline(np.stack([at, [0.12, 0.27, 0.50, 0.665, 0.745, 0.700, 0.560]], 1), 80)
+    deep = spline(np.stack([at, [0.20, 0.36, 0.50, 0.60, 0.56, 0.46, 0.28]], 1), 80)
+
+    def face(u, v):
+        u, v = np.asarray(u, float), np.asarray(v, float)
+        w, d = np.interp(u, wide[:, 0], wide[:, 1]), np.interp(u, deep[:, 0], deep[:, 1])
+        a = v * 1.50
+        x = w * np.sin(a) / math.sin(1.50)
+        y = -d * np.maximum(np.cos(a), 0) ** 0.80 - 0.085 * np.exp(-(x / 0.060) ** 2) * smooth(0.36, 0.55, u)
+        # The brow juts out, the eyes lie deep.
+        brow = np.exp(-((u - 0.735 - 0.06 * v) / 0.055) ** 2) * smooth(0.08, 0.3, v) * (1 - smooth(0.8, 1.0, v))
+        eye = np.exp(-((u - 0.605 - 0.10 * v) / 0.060) ** 2) * np.exp(-((v - 0.45) / 0.26) ** 2)
+        return np.stack(np.broadcast_arrays(x, y - 0.075 * brow + 0.130 * eye, mix(-1.05, 0.88, u)), -1)
+    slant = lambda k, d: (lambda v: k + d * v)
+    almond = lambda v: 0.052 * np.maximum(0, np.sin(np.clip((v - 0.17) / 0.60, 0, 1) * math.pi)) ** 0.75
+    middle = slant(0.565, 0.105)
+    half = []
+
+    def P(u0, u1, v0, v1, **k):
+        given = dict(gap=0.020, bevel=0.012, deep=0.055, frame=0.045, carve=0.008, nu=9, nv=9, material=0, color=BRONZE, inlay=GOLD * 0.8)
+        half.append(plate(face, u0, u1, v0, v1, -1, **{**given, **k}))
+    P(0.40, 0.99, 0.012, 0.150, nu=16, nv=5, up=0.022, frame=0.0)
+    P(lambda v: middle(v) + almond(v), slant(0.800, 0.03), 0.150, 0.790, nu=8, nv=16, up=0.012)
+    P(slant(0.800, 0.03), 0.99, 0.150, 0.560)
+    P(slant(0.800, 0.03), 0.99, 0.560, 0.985, nv=8)
+    P(middle, slant(0.800, 0.03), 0.790, 0.985, nv=4)
+    P(slant(0.400, 0.100), lambda v: middle(v) - almond(v), 0.150, 0.790, nu=8, nv=16, up=0.010, lift=0.016)
+    P(slant(0.400, 0.100), middle, 0.790, 0.985, nv=4, frame=0.0)
+    P(slant(0.255, 0.130), slant(0.400, 0.100), 0.100, 0.985, nu=6, nv=16, up=0.004, lift=0.020)
+    P(slant(0.115, 0.150), slant(0.255, 0.130), 0.100, 0.985, nu=6, nv=16, lift=0.020)
+    P(0.004, slant(0.115, 0.150), 0.120, 0.985, nu=5, nv=12, frame=0.0, lift=0.014)
+    half.append(skin(face, 0.004, 0.99, 0.0, 0.98, 50, 30, -1, -0.022, material=1, color=1, glow=1.0))
+    # Teeth along the slit of the mouth, points towards the middle.
+    for k in range(8):
+        u = 0.030 + 0.047 * k
+        p, _ = outward(face, np.array([u]), np.array([0.13]))
+        r = 0.046 * (1.25 - 0.05 * k)
+        half.append(crystal((p[0][0] + 0.03, p[0][1] - 0.02, p[0][2]), (0.006, p[0][1] - 0.055, p[0][2] - 0.012), r, 4, 0.10, 0.35, 60 + k, (0, 1), BRONZE, 0.8, 0.0))
+    # The eye itself: a dark lens with a slit.
+    p, _ = outward(face, np.array([0.612]), np.array([0.46]))
+    half.append(ball(1.0, 3, 2, color=1, glow=0.0).scale(0.175, 0.060, 0.070).turn(-0.36, "y").move(p[0][0], p[0][1] + 0.075, p[0][2]))
+    slit = np.linspace(-1, 1, 15)
+    half.append(tube(np.stack([slit * 0.150, -0.058 * np.sqrt(np.maximum(0, 1 - (slit * 0.86) ** 2)) - 0.004, 0 * slit], 1), 0.0150 * np.sqrt(np.maximum(0.02, 1 - slit ** 2)), 8, material=1, color=1, glow=1.0).turn(-0.36, "y").move(p[0][0], p[0][1] + 0.070, p[0][2]))
+    doors = join(half)
+
+    # A fan of blades around the head, long and short by turns.
+    crown = []
+    for k, (angle, long) in enumerate([(6.5, 1.30), (20, 0.92), (34, 1.18), (49, 0.80), (64, 1.02), (80, 0.66), (97, 0.78)]):
+        a = math.radians(angle)
+        root = np.array([0.56 * math.sin(a) * 1.12, 0.03 + 0.03 * (k % 2), 0.36 + 0.56 * math.cos(a) * 0.86])
+        c = crystal((0, 0, 0), (0, 0, long), 0.125 if k % 2 == 0 else 0.095, 4, 0.10, 0.30, 80 + k, (0, 1), BRONZE * 0.8, 0.7, 0.0).scale(1, 0.55, 1)
+        c.along[:] = np.clip(np.linalg.norm(c.points, axis=1) / 1.3, 0, 1)
+        crown.append((c, angle, root))
+    # Jaws that close around the road.
+    jaw = spline([(0.50, -0.05, -0.42), (0.86, -0.12, -0.66), (1.02, -0.18, -1.08), (0.84, -0.22, -1.50), (0.42, -0.24, -1.78), (0.16, -0.24, -1.80)], 60)
+    u = np.linspace(0, 1, 60)
+    ring = 1 + 0.12 * np.maximum(0, np.sin(u * 15 * TAU)) ** 0.7 * (1 - smooth(0.55, 0.8, u))
+    pincer = [tube(jaw, (0.140 * (1 - u) ** 0.65 + 0.006) * ring, 14, material=0, color=BRONZE)]
+    t, _, _ = frames(jaw)
+    inner = unit(np.stack([t[:, 2], 0 * u, -t[:, 0]], 1))
+    inner = inner * np.sign((inner * (np.array([0.0, -0.2, -1.0]) - jaw)).sum(1, keepdims=True))
+    pincer.append(tube((jaw + inner * (0.140 * (1 - u) ** 0.65)[:, None] - [0, 0.03, 0])[5:54], 0.0155, 6, material=1, color=1, glow=1.0))
+    for k in range(5):
+        i = 16 + 8 * k
+        pincer.append(crystal(jaw[i] + inner[i] * 0.05, jaw[i] + inner[i] * (0.28 - 0.022 * k) + t[i] * 0.03, 0.055 - 0.004 * k, 4, 0.12, 0.3, 90 + k, (0, 1), BRONZE, 0.9, 0.0))
+    pincer = join(pincer)
+    pincer.along[:] = np.clip((-pincer.points[:, 2] - 0.4) / 1.4, 0, 1)
+
+    # Behind it all, rings of fire that go down into the dark.
+    rows = []
+    for k in range(9):
+        y0 = 0.02 + 0.19 * k
+        r0, r1, r2 = (0.66 * (1 - (k + x) / 9.5) ** 1.1 for x in (0, 0.55, 1))
+        rows.append(lathe(np.array([(r0, 0), (r1, -0.10)]), 48, 1, color=1, glow=0.35 + 0.65 * k / 8).turn(-math.pi / 2, "x").scale(1, -1, 1).move(0, y0, -0.12))
+        rows[-1].along[:] = 1 - k / 9
+        rows.append(lathe(np.array([(r1, -0.10), (r2, -0.19)]), 48, 0, color=DARK).turn(-math.pi / 2, "x").scale(1, -1, 1).move(0, y0, -0.12))
+    rows.append(ball(0.075, 2, 1, color=1, glow=1.0).move(0, 1.60, -0.12))
+    throat = join(rows)
+
+    def build(o):
+        doors_ = doors.copy()
+        doors_.points = turned(doors.points, np.array([0.70, 0.10, 0]), (0.62 * o, "z")) + np.array([0.24, 0.02, 0.0]) * o
+        doors_.points = turned(doors_.points, np.array([0.5, 0, 0.2]), (0.10 * o, "y"))
+        side = [doors_]
+        for c, angle, root in crown:
+            b = c.copy()
+            a = math.radians(angle * (1 + 0.16 * o))
+            b.points = turned(c.points * np.array([1, 1, 1 + 0.10 * o]), np.zeros(3), (-0.16 + 0.20 * o, "x"), (a, "y")) + root * (1 + 0.20 * o)
+            side.append(b)
+        j = pincer.copy()
+        j.points = turned(pincer.points, np.array([0.50, 0, -0.42]), (-0.34 * o, "y")) + np.array([0.16, 0, 0.0]) * o
+        side.append(j)
+        side = join(side)
+        return join([throat, side, mirror(side)])
+    ob = place("Mask", build(0), [paint("Bronze", metal=1, rough=0.26), paint("Light", rough=0.6, base=0x050505, corners=False, glow=0xff5a2a, strength=1.2, played=1), paint("Lens", rough=0.05, coat=1, base=0x050508, corners=False)], sharp=34)
+    move(ob, [build(0.5 - 0.5 * math.cos(TAU * i / poses)).points for i in range(poses)], 2)
+    return {"title": "Mask", "poses": poses}
+
+
+models = {f.__name__: f for f in (beetle, roadplate, roadside, roadrail, roadpad, roadbar, roadhoop, roadspikes, roadpillar, roadfin, roadgate, roadarm, roadmask)}
