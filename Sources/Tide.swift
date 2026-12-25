@@ -45,11 +45,17 @@ final class Tide {
         }
     }
     func encode(_ take:Take,_ data:[SIMD4<Float>],_ nova:[Burst],_ base:MTLTexture?,_ out:MTLTexture) {
-        let n=out.width,noise=metal.noise,sky=take.light(n*5/4,.mips,high:n*3/4),far=ridges(n)
+        let n=out.width,noise=metal.noise
         var uniforms=data
         uniforms[1].w=(base==nil ? 0:1)+(nova.isEmpty ? 0:2)
         let (lake,dust)=nova.isEmpty ? (take.light(n),take.light(n/2)):take.enter("water sparks \(n)"){metal.cloud(take,nova,n)}
-        take.enter("water sky \(n)"){take.compute(stages[0],[sky,noise,far,lake,dust],uniforms);take.mips(sky)}
+        func firmament()->MTLTexture {
+            let sky=take.light(n*5/4,.mips,high:n*3/4)
+            take.enter("water sky \(n)"){take.compute(stages[0],[sky,noise,ridges(n),lake,dust],uniforms);take.mips(sky)}
+            return sky
+        }
+        // The heavens over several lakes are the same, unless sparks fly there.
+        let sky=nova.isEmpty ? take.once([SIMD4(Float(n),data[0].x,data[0].z,0),data[1]],firmament):firmament()
         take.enter("water lake \(n)"){
             // About one point of the waves for each pixel they can cover.
             let rolling=data[2].x+data[3].x+data[4].x>0,waves=take.light(rolling ? max(360,n):1,high:rolling ? max(480,n*9/10):1)

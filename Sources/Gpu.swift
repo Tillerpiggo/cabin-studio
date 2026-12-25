@@ -192,6 +192,15 @@ final class Take {
         return out
     }
     func keep(_ t:MTLTexture) {kept.insert(ObjectIdentifier(body(t)))}
+    // What several layers need alike is drawn by the first of them. `key` says
+    // everything it depends on.
+    private var alike=[[SIMD4<Float>]:MTLTexture]()
+    func once(_ key:[SIMD4<Float>],_ draw:()->MTLTexture)->MTLTexture {
+        if let t=alike[key] {return t}
+        let t=draw()
+        keep(t);alike[key]=t
+        return t
+    }
     func letGo(_ list:[MTLTexture]) {for t in list {kept.remove(ObjectIdentifier(body(t)));done(t)}}
 
     // The same picture as a layer of effects: its alpha says how much of it is
@@ -307,7 +316,7 @@ final class Take {
         gpu.give(borrowed,pages,lenses,(0,CACurrentMediaTime()-began))
         borrowed=[];pages=[];lenses=[];clean()
     }
-    private func clean() {prints=[:];owners=[:];fresh=[];needs=[];faces=[:]}
+    private func clean() {prints=[:];owners=[:];fresh=[];needs=[];faces=[:];alike=[:]}
     // Draws one thing by itself and brings it back to the processor.
     static func still(_ n:Int,_ body:(Take,MTLTexture)->Void)->CGContext? {
         guard let gpu=Gpu.shared else{return nil}
