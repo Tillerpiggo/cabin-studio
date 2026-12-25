@@ -407,7 +407,7 @@ def volute(size, turns=1.6, thick=0.02, material=0, tone=BRASS):
 
 def shell(r, deep, tone, material, lugs, hoop, hoop_tone, pattern=None, rope=None):
     """A drum that looks up. Its skin belongs at height 0."""
-    parts, body = [], turned([(0, -deep + 0.004), (r * 0.94, -deep + 0.004), (r * 0.955, -deep), (r * 0.955, -0.004), (r * 0.93, -0.002), (r * 0.93, -0.03), (0, -0.03)], 72, material, tone, 0.004, 2, cloud=0.18, dirt=0.3, shine=0.1)
+    parts, body = [], turned([(0, -deep + 0.004), (r * 0.94, -deep + 0.004), (r * 0.955, -deep), (r * 0.955, -0.004), (r * 0.93, -0.002), (r * 0.93, -r * 0.30), (0, -r * 0.30)], 72, material, tone, 0.004, 2, cloud=0.18, dirt=0.3, shine=0.1)
     parts.append(body)
     for z in (-0.014, -deep + 0.014):
         parts.append(turned([(r * 0.958, z - 0.018), (r * 1.030, z - 0.018), (r * 1.030, z + 0.022), (r * 0.975, z + 0.022), (r * 0.958, z - 0.018)], 72, hoop, hoop_tone, 0.005, 2))
@@ -498,20 +498,30 @@ def ctskin():
             z = 0.035 * smooth(1.0, 0.93, u) + push * -(0.150 * np.exp(-(u / 0.34) ** 2) + 0.055 * np.clip(1 - u * u, 0, 1)) + push * 0.020 * np.cos(u * 11) * np.clip(1 - u * u, 0, 1)
             return r * np.cos(a), r * np.sin(a), z
         return g
-
-    def tone(u, v):
-        p = np.stack([u * np.cos(v * TAU) * 2.2, u * np.sin(v * TAU) * 2.2, u * 0], -1)
-        n = fbm(p, 4, 3)
-        vein = np.exp(-(np.abs(fbm(p * 0.8, 3, 9)) / 0.035) ** 2)
-        c = 0.27 * mix(W(0xf4dcae), W(0xb07c40), np.clip(0.30 + 0.45 * n + 0.25 * vein, 0, 1)[..., None])
-        c = c * (1 - 0.35 * smooth(0.80, 1.0, u) - 0.08 * np.exp(-((u - 0.10) / 0.16) ** 2) * (0.6 + 0.8 * n))[..., None]
-        # Two fine rings of gold ink.
-        k = (np.exp(-((u - 0.80) / 0.010) ** 2) + np.exp(-((u - 0.765) / 0.005) ** 2))[..., None]
-        c = mix(c, W(0x8a4a16), np.clip(k, 0, 1) * 0.85)
-        return c[..., 0], c[..., 1], c[..., 2]
-    glow = lambda u, v: (0.16 + 0.84 * np.exp(-(u / 0.50) ** 2)) * (1 - 0.55 * smooth(0.86, 1.0, u)) * (1 - 0.35 * np.exp(-((u - 0.80) / 0.012) ** 2))
-    base = sheet(f(0), 30, 72, 0, wrap_v=True, color=tone, glow=glow, thin=1.0)
-    ob = made("Drum Skin", base, [paint("Skin", rough=0.52, coat=0.12, skin=0xc88040, thin=0.45, glow=0xffffff, strength=0.0, played=1)], None, False)
+    n = 512
+    y, x = np.meshgrid((np.arange(n) + 0.5) / n * 2 - 1, (np.arange(n) + 0.5) / n * 2 - 1, indexing="ij")
+    u, a = np.hypot(x, y), np.arctan2(y, x)
+    p = np.stack([x * 2.2, y * 2.2, x * 0], -1)
+    cloud, vein = fbm(p, 4, 3), np.exp(-(np.abs(fbm(p * 0.8, 3, 9)) / 0.030) ** 2)
+    c = 0.27 * mix(W(0xf4dcae), W(0xb07c40), np.clip(0.30 + 0.45 * cloud + 0.25 * vein, 0, 1)[..., None])
+    c = c * (1 - 0.35 * smooth(0.80, 1.0, u))[..., None]
+    # A drum maker's print in brown ink: two rings, dots between them and a star.
+    line = lambda at, wide: np.exp(-((u - at) / wide) ** 4)
+    k = (a / TAU * 40) % 1 - 0.5
+    dots = np.exp(-(((u - 0.785) ** 2 + (k * TAU / 40 * 0.785) ** 2) / 0.011 ** 2) ** 2)
+    ray = np.abs(((a / TAU * 8) % 1) - 0.5) * 2
+    long = np.where(np.floor(a / TAU * 8 + 0.5) % 2 == 0, 0.25, 0.15)
+    star = smooth(-0.004, 0.004, long * (1 - ray) ** 1.6 * 0.9 + 0.035 - u) + line(0.285, 0.006)
+    ink = np.clip(line(0.815, 0.010) + line(0.755, 0.005) + dots + 0.55 * star * (0.75 + 0.5 * cloud), 0, 1)
+    c = mix(c, c * W(0x9a5426) * 1.1, ink[..., None] * 0.85)
+    skin = paint("Skin", rough=0.52, coat=0.12, skin=0xc88040, thin=0.45, glow=0xffffff, strength=0.0, played=1, corners=False)
+    node = skin.node_tree.nodes.new("ShaderNodeTexImage")
+    node.image = picture("print", printed(c))
+    skin.node_tree.links.new(node.outputs["Color"], skin.node_tree.nodes["Principled BSDF"].inputs["Base Color"])
+    glow = lambda u, v: (0.16 + 0.84 * np.exp(-(u / 0.50) ** 2)) * (1 - 0.55 * smooth(0.86, 1.0, u))
+    base = sheet(f(0), 30, 72, 0, wrap_v=True, color=lambda u, v: (1 + 0 * u, 1 + 0 * u, 1 + 0 * u), glow=glow, thin=1.0)
+    laid(base, base.points[:, 0] * 0.5 + 0.5, base.points[:, 1] * 0.5 + 0.5)
+    ob = made("Drum Skin", base, [skin], None, False)
     move(ob, [sheet(f(x), 30, 72, 0, wrap_v=True).points for x in (0, 1, -1)], 1)
     return {"title": "Drum Skin", "poses": 3}
 
@@ -694,7 +704,7 @@ def ctjewel():
 def ctcymbal():
     """Hammered and turned bronze with a cup in the middle."""
     r = np.linspace(0.0005, 1, 60)
-    cup, bow = 0.080 * np.clip(1 - (r / 0.215) ** 2.4, 0, 1) ** 0.75, 0.115 * (1 - r ** 2.1)
+    cup, bow = 0.080 * np.clip(1 - (r / 0.215) ** 2.4, 0, 1) ** 0.75, 0.080 * (1 - r ** 2.1)
     z = cup + bow
     prof = np.concatenate([np.stack([r, z], 1), [(1.004, -0.004), (0.996, -0.012)], np.stack([r[::-3], z[::-3] - 0.016], 1)])
     dent = lambda rr, zz, w, u: (rr, zz + 0.0016 * noise(np.stack([rr * np.cos(w) * 5, rr * np.sin(w) * 5, rr * 0], -1), 4) * smooth(0.25, 0.4, rr))
@@ -707,7 +717,7 @@ def ctcymbal():
     laid(c, (np.arctan2(q[:, 1], q[:, 0]) / TAU % 1) * 6, p / 0.20, 6)
     wing = np.abs(np.cos(np.arctan2(q[:, 1], q[:, 0]) - 0.95)) ** 5
     c.color = c.color * mix(1, 0.58 + 0.80 * wing, smooth(0.22, 0.34, p))[:, None]
-    made("Cymbal", c, [brushed(paint("Bronze", closed=True, metal=1, rough=0.23, glow=0xffffff, played=1), "bronze", 0.24, 0.05, 0.085)], None, False)
+    made("Cymbal", c, [brushed(paint("Bronze", closed=True, metal=1, rough=0.23, glow=0xffffff, played=1), "bronze", 0.24, 0.05, 0.085)], 30)
     return {"title": "Cymbal"}
 
 

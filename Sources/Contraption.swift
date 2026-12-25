@@ -228,12 +228,12 @@ extension Diorama {
             // A fine trace of light behind it.
             let k=n.v*shine*(1-smooth(2.0,3.4,t))*(n.pad>=10 && t>0 ? exp(-t*5):1)
             if k>0.01 {
-                var a=at
+                var a=at;let trace=blend(m.pads[n.pad],light(0xffe2b0),0.5)*K("trail",3)
                 for i in 1...14 {
                     let back=Float(i)*0.042
                     if back>u {break}
                     let b=n.pad>=10 && t>0 ? path.at(min(0,t-back)):path.at(t-back),fade=1-Float(i)/14
-                    s.beam(a,b,0.010*fade+0.003,0.010*fade+0.001,blend(m.pads[n.pad],V3(1,1,1),0.3)*K("trail",3)*k*fade*fade);a=b
+                    s.beam(a,b,0.010*fade+0.003,0.010*fade+0.001,trace*k*fade*fade);a=b
                 }
             }
             // Its blow.
@@ -262,7 +262,10 @@ extension Diorama {
             let blow=swing(c.of(i),4.5,17),q=d.turn
             s.add(d.name,[upright(d.base-V3(0,0.012*blow,0),d.yaw,m.metal)])
             var p=Prop(at:d.top-V3(0,0.012*blow,0),size:d.wide,turn:q*spin(Float(i)*2.2));p.move.x=blow>=0 ? blow/3:1+blow/3
-            p.glow=V4(m.pads[i]*K("skin",1.5)*on[i],0);p.run=V4(9,0.1,0,0);s.add("ctskin",[p])
+            p.glow=V4(m.pads[i]*K("skin",1.3)*on[i],0)
+            // Light runs from the blow to the rim.
+            if let n=c.of(i).last {p.run=V4(0.35+Float(n.age)*K("wave",4),0.22,K("head",1.0)*exp(-Float(n.age)*5),0)}
+            s.add("ctskin",[p])
             lamp(d.top+d.way*0.45+V3(0,0,0.1),2.4,m.pads[i]*K("dl",0.45)*on[i]*(d.wide*2+0.2),0.2)
         }
         // Cymbals rock on their pins.
@@ -273,7 +276,7 @@ extension Diorama {
             let turn=q.rest*spin(-0.34*rock,simd_normalize(V3(-0.42,0,0.46)))*spin(0.10*swing(mine,1.2,7.3),V3(1,0,0))
             var p=Prop(at:q.at,size:q.wide,turn:turn,tint:m.metal,glow:V4(m.pads[2]*0.9*glow,0))
             if let n=mine.last {p.run=V4(Float(n.age)*2.6,0.22,1.4*exp(-Float(n.age)*1.6),0)}
-            plates.append(p);caps.append(Prop(at:q.at+turn.act(V3(0,0.195*q.wide,0)),turn:turn,tint:m.metal))
+            plates.append(p);caps.append(Prop(at:q.at+turn.act(V3(0,0.160*q.wide,0)),turn:turn,tint:m.metal))
             lamp(q.at+V3(0.1,0.22,0.25),1.8,m.pads[2]*0.6*glow)
         }
         s.add("ctcymbal",plates);s.add("ctcap",caps)
