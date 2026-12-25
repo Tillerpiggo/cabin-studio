@@ -31,12 +31,12 @@ extension Diorama {
             s.key=simd_normalize(V3(-0.55,0.75,0.25));s.sun=light(0x9db4ff,1.7);s.softness=0.07
             s.top=light(0x060a1c);s.horizon=light(0x141a3a);s.bottom=light(0x020308);s.haze=light(0x10152e);s.thick=0.05;s.clear=3;s.settle=0.3
             s.stars=1;s.twinkle=c.turn(16);s.dust=0.7;s.low=mate;s.high=tone;s.moon=Moon(way:V3(-0.62,0.42,-1),size:0.075,color:light(0xe6ecff,1.5),halo:1)
-            s.cards=[Card(way:V3(-0.8,0.75,-0.2),half:SIMD2(0.5,0.5),color:light(0xaebcff,1.5),soft:0.3),Card(way:V3(0.95,0.25,0.1),half:SIMD2(0.12,0.9),color:mate*0.9,soft:0.15)]
+            s.cards=[Card(way:V3(-0.8,0.75,-0.2),half:SIMD2(0.5,0.5),color:light(0xaebcff,1.5),soft:0.3),Card(way:V3(0.95,0.25,0.1),half:SIMD2(0.12,0.9),color:mate*0.9,soft:0.15),room(light(0x8fa4e0,0.20))]
             s.ground=light(0x04060c);s.groundRough=0.08;s.mirror=0.85;s.ripple=0.10;s.drift=c.stroll(48,1.2);s.bloom=1.1
         case 2:
             s.key=simd_normalize(V3(0.2,0.9,0.35));s.sun=light(0xffffff,0.35);s.softness=0.2
             s.top=light(0x04040a);s.horizon=light(0x0a0814);s.bottom=light(0x010102);s.haze=blend(tone,mate,0.5)*0.045;s.thick=0.05;s.clear=3
-            s.cards=[Card(way:V3(-0.95,0.15,0.12),half:SIMD2(0.055,1.3),color:tone*13,soft:0.03),Card(way:V3(0.95,0.15,-0.10),half:SIMD2(0.055,1.3),color:mate*13,soft:0.03)]
+            s.cards=[Card(way:V3(-0.95,0.15,0.12),half:SIMD2(0.055,1.3),color:tone*13,soft:0.03),Card(way:V3(0.95,0.15,-0.10),half:SIMD2(0.055,1.3),color:mate*13,soft:0.03),room(blend(tone,mate,0.5)*0.14)]
             let far=2.15+1.05*wide
             for (x,z,color) in [(-far,Float(-1.2),tone),(far,Float(-1.7),mate)] {
                 s.beam(V3(x,0.05,z),V3(x,2.5,z),0.020,0.020,color*9);s.beam(V3(x,0.05,z),V3(x,2.5,z),0.12,0.12,color*0.30)
@@ -47,7 +47,7 @@ extension Diorama {
             s.key=simd_normalize(V3(0.55,0.85,0.5));s.sun=light(0xffeedd,2.2);s.softness=0.16
             s.top=light(0x2a3140);s.horizon=blend(light(0x1b2029),tone,0.05);s.bottom=light(0x08090c);s.haze=s.horizon;s.thick=0.03;s.clear=5
             s.cards=[Card(way:V3(-0.85,0.45,0.5),half:SIMD2(0.42,0.8),color:light(0xbcd4ff,2.5),soft:0.12),Card(way:V3(0.9,0.3,-0.5),half:SIMD2(0.16,1.0),color:blend(light(0xffd9b0),tone,0.4)*4,soft:0.08),
-                     Card(way:V3(0.05,1,-0.1),up:V3(0,0,1),half:SIMD2(0.8,0.5),color:light(0xe8f0ff,1.3),soft:0.2)]
+                     Card(way:V3(0.05,1,-0.1),up:V3(0,0,1),half:SIMD2(0.8,0.5),color:light(0xe8f0ff,1.3),soft:0.2),room(light(0xb9c6da,0.28))]
             s.ground=light(0x0d0f13);s.groundRough=0.22;s.mirror=0.45
         }
         s.wire=blend(tone,V3(1,1,1),0.15)*1.5
@@ -144,6 +144,9 @@ extension Project {
         return staged(exhibitID,112,8,n)
     }
 }
+// The room behind the camera. Metal that faces us mirrors it and would be black
+// without it.
+private func room(_ color:V3)->Diorama.Card {.init(way:simd_normalize(V3(0.12,0.10,1)),half:SIMD2(1.5,0.8),color:color,soft:0.7)}
 // A neutral set for looking at one model: a dark floor, two softboxes and a
 // warm key light. The camera stands back far enough to see all of it.
 extension Diorama {
@@ -160,7 +163,7 @@ extension Diorama {
         s.floor=0;s.mirror=0.5;s.groundRough=0.22;s.ground=night ? light(0x05070c):light(0x101318);s.edge=9
         s.middle=V3(0,tall,0);s.reach=2.4;s.focus=simd_length(s.eye-s.aim)
         s.cards=[Card(way:V3(-0.8,0.5,0.5),half:SIMD2(0.45,0.8),color:light(0xbcd4ff,night ? 0.6:2.6),soft:0.12),Card(way:V3(0.9,0.25,-0.5),half:SIMD2(0.18,1.0),color:light(0xffd9b0,night ? 0.7:4),soft:0.08),
-                 Card(way:V3(0.05,1,-0.1),up:V3(0,0,1),half:SIMD2(0.8,0.5),color:light(0xe8f0ff,night ? 0.25:1.4),soft:0.2)]
+                 Card(way:V3(0.05,1,-0.1),up:V3(0,0,1),half:SIMD2(0.8,0.5),color:light(0xe8f0ff,night ? 0.25:1.4),soft:0.2),room(light(0xb9c6da,night ? 0.07:0.28))]
         if night {s.sun=light(0x7fa0ff,0.5);s.top=light(0x10182c);s.horizon=light(0x0c1220);s.bottom=light(0x04060a)}
         else{s.sun=light(0xfff0dd,2.3);s.top=light(0x39465c);s.horizon=light(0x222a36);s.bottom=light(0x0b0d11)}
         s.haze=s.horizon
