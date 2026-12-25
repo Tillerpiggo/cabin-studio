@@ -51,6 +51,8 @@ float cage(float2 p,float t,float w,float tilt) {
 vertex float4 screenQuad(uint i [[vertex_id]]) {
     return float4(i==1 ? 3.0:-1.0,i==2 ? 3.0:-1.0,0.0,1.0);
 }
+// Both halves mirror each other, across and down. So only the first quarter is
+// drawn, and everything after this unfolds it.
 fragment half4 lattice(float4 pixel [[position]],constant float4 *u [[buffer(0)]]) {
     float t=u[0].x, beat=t*PI*0.25;
     float hit=u[1].x,spin=u[1].y,globe=u[1].z,radial=u[1].w;
@@ -134,14 +136,18 @@ fragment half4 lattice(float4 pixel [[position]],constant float4 *u [[buffer(0)]
     light*=1.0+0.76*flare+0.34*hit;
     return half4(half3(light),1.0h);
 }
+constexpr sampler s(coord::normalized,address::clamp_to_edge,filter::linear);
+static float3 unfold(texture2d<float> quarter,float2 uv) {return quarter.sample(s,1-abs(uv*2-1)).rgb;}
+kernel void spread(texture2d<float,access::write> out [[texture(0)]],texture2d<float> raw [[texture(1)]],uint2 tid [[thread_position_in_grid]]) {
+    out.write(float4(unfold(raw,(float2(tid)+0.5)/float(out.get_width())),1),tid);
+}
 kernel void radiance(texture2d<float,access::write> out [[texture(0)]],
                      texture2d<float> raw [[texture(1)]],texture2d<float> glow [[texture(2)]],
                      texture2d<float,access::read> under [[texture(3)]],
                      constant float4 *u [[buffer(0)]],uint2 tid [[thread_position_in_grid]]) {
-    constexpr sampler s(coord::normalized,address::clamp_to_edge,filter::linear);
     float2 uv=(float2(tid)+0.5)/float(out.get_width());
     float2 d=0.245/float(out.get_width())*float2(1,1);
-    float3 col=0.25*(raw.sample(s,uv+d).rgb+raw.sample(s,uv-d).rgb+raw.sample(s,uv+float2(d.x,-d.y)).rgb+raw.sample(s,uv+float2(-d.x,d.y)).rgb);
+    float3 col=0.25*(unfold(raw,uv+d)+unfold(raw,uv-d)+unfold(raw,uv+float2(d.x,-d.y))+unfold(raw,uv+float2(-d.x,d.y)));
     col+=glow.sample(s,uv).rgb*(0.79+u[3].w*1.7);
     col=1.0-exp(-col*u[4].y*1.84);
     col=pow(max(col,float3(0.0)),float3(0.68));
