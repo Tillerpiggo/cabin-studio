@@ -75,7 +75,7 @@ struct Project: Codable, Equatable {
                 if g.solo {solo=true}
             }
         }
-        return solo || !(tracks.contains{$0.solo} || groups.contains{$0.solo})
+        return solo || !soloed
     }
     static func beat(_ index:Int=0)->Project {
         var p=Project()

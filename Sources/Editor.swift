@@ -13,7 +13,7 @@ struct Zone {
 struct EditSnapshot {
     var project:Project,lane:Int,notes:Set<UUID>,regions:Set<RegionKey>,noteFocus:Bool
 }
-class Editor:NSView {
+final class Editor:NSView {
     var p=Project.beat(),scene=Scene(.beat())
     var audio=Audio(),midi=Midi()
     var selected=0,bar=0,all=true,playing=false,record=false,perform=false,automate=false

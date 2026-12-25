@@ -88,7 +88,11 @@ extension Project {
         let nodes=tracks.indices.filter{tracks[$0].host==nil && tracks[$0].parent==id}.map{Node.lane($0)} + groups.filter{$0.parent==id}.map{Node.stack($0.id)}
         return nodes.sorted{order($0)<order($1)}
     }
-    func members(_ id:UUID)->[Int] {tracks.indices.filter{lineage(.lane($0)).contains(id)}}
+    func members(_ id:UUID)->[Int] {
+        var inside:Set<UUID>=[id]
+        for g in groups where lineage(.stack(g.id)).contains(id) {inside.insert(g.id)}
+        return tracks.indices.filter{parent(.lane($0)).map(inside.contains) ?? false}
+    }
     func rows(_ folded:Set<UUID>,_ controls:Set<Int>)->[Strip] {
         var out=[Strip]()
         func curves(_ r:Int,_ depth:Int) {

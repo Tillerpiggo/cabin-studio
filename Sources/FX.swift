@@ -118,12 +118,14 @@ extension Track {
 extension Project {
     func hostIndex(_ r:Int)->Int? {
         guard let id=tracks[r].host else{return nil}
-        return tracks.firstIndex{$0.midi?.id==id}
+        return place(of:id)
     }
     // The inserts of a track, first to last in signal order.
     func rack(_ r:Int)->[Int] {
         guard let id=tracks[r].midi?.id else{return []}
-        return tracks.indices.filter{tracks[$0].host==id}.sorted{order(.lane($0))<order(.lane($1))}
+        var out=[Int]()
+        for i in tracks.indices where tracks[i].host==id {out.append(i)}
+        return out.count<2 ? out:out.sorted{order(.lane($0))<order(.lane($1))}
     }
     mutating func insertEffect(_ kind:Int,on r:Int,at slot:Int=Int.max)->Int {
         guard let id=tracks[r].midi?.id else{return r}

@@ -54,7 +54,7 @@ extension Track {
     func knobDefault(_ j:Int)->Double {kind?.defaults[j] ?? [1,1,1,1,0.88][j]}
 }
 extension Editor {
-    func lane(_ id:UUID)->Int? {p.tracks.firstIndex{$0.midi?.id==id}}
+    func lane(_ id:UUID)->Int? {p.place(of:id)}
     // The instrument whose strip is on show. An effect belongs to its host's.
     var stripTrack:Int {p.hostIndex(selected) ?? selected}
     func range(_ k:Knob)->ClosedRange<Double> {
