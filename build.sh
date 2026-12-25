@@ -7,7 +7,7 @@ export MACOSX_DEPLOYMENT_TARGET=14.0
 export CLANG_MODULE_CACHE_PATH="$PWD/build/Modules"
 app="build/Cabin Studio 2.17.app"
 mkdir -p "$app/Contents/"{MacOS,Resources}
-parts=(Mixer Tempo Spectrum Lighten Brush NoteFile)
+parts=(Mixer Tempo Spectrum Lighten Shards Brush NoteFile)
 for name in "${parts[@]}"; do
   if [[ ! -f build/$name.o || Sources/$name.cpp -nt build/$name.o || Sources/Bridge.h -nt build/$name.o ]]; then
     clang++ -O3 -std=c++17 -c Sources/$name.cpp -o build/$name.o
