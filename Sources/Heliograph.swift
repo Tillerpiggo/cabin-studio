@@ -385,8 +385,11 @@ private struct Rig {
             if n.age<0 {continue}
             if on>0 {
                 ray(a,to-way*ball*0.5,on*(1+0.9*exp(-Float(n.age)*8)))
-                // The glass gathers the light behind it and lets it go again.
-                cone(to+way*ball,to+way*3.4,0.03,0.20,l.air*(0.6*on*mist),fade:3.0)
+                // The glass gathers the light behind it and lets it go again. Many short pieces of even width keep this straight.
+                for i in 0..<16 {
+                    let u=Float(i)/16,r=0.035+0.24*u,k=0.55*on*mist*pow(0.035/r,0.55)*pow(1-u,1.6)
+                    s.beam(to+way*(ball+3.2*u),to+way*(ball+3.2*(u+1/16)),r,r,l.air*k)
+                }
             }
             strike(pick,l.beam,l.air,1.5*left)
             // Its light falls on those around it.
@@ -395,7 +398,7 @@ private struct Rig {
                 if k>0 {strike(i,l.beam,l.air,k)}
             }
             s.spark(to,0.60*l.soft,l.air*0.40*left);s.spark(to,0.30,l.beam*(1.6*n.v*power*exp(-Float(n.age)*5)),.star)
-            s.lamps.append(Lamp(at:to+simd_normalize(s.eye-to)*0.25,reach:5.5,color:l.beam*2.2*left,size:0.18))
+            s.lamps.append(Lamp(at:to,reach:5.5,color:l.beam*2.2*left,size:0.18))
         }
     }
 
@@ -519,7 +522,7 @@ private struct Rig {
             if on<=0 {continue}
             heart=max(heart,pure*(on*1.5));fires=max(fires,on)
             // White light falls in from above, and every facet lets out a blade of colors, which come apart.
-            for (r,k) in [(Float(0.016),Float(9)),(0.09,1.0),(0.5,0.05)] {s.beam(V3(0,26,0),hub+V3(0,0.5,0),r,r,pure*(k*on*(r>0.05 ? mist:core)),fade:-0.6)}
+            for (r,k) in [(Float(0.016),Float(9)),(0.09,1.0),(0.5,0.05)] {s.beam(V3(0,26,0),hub,r,r,pure*(k*on*(r>0.05 ? mist:core)),fade:-0.6)}
             rims=max(rims,pure*(0.35*on))
             let split=0.12+0.88*(1-exp(-t*2.6)),many=30
             for j in 0..<many {
