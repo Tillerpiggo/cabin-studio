@@ -12,7 +12,7 @@ struct World {
     float4 eye;                    // where the camera is, width of the picture
     float4 clock;                  // beat, seconds, exposure, 1 with a world of its own or 0 over other instruments
     float4 key,sun;                // towards the key light and its softness; its color and how dark shadows are
-    float4 top,middle,bottom;      // the surroundings above, at the horizon and below
+    float4 top,middle,bottom;      // the surroundings above + how far the key light reaches or 0, at the horizon + how soft it ends, and below + radius where a round floor ends sharply or 0
     float4 fog;                    // color, density for each unit of distance
     float4 air;                    // distance where fog begins, how fast it thins with height, height of the floor, 1 in the mirror
     float4 ground,mirror;          // the floor's color and roughness; reflection, ripple, radius of its edge, how much of the key light it shows
@@ -30,7 +30,7 @@ struct Corner {packed_short4 at;packed_short2 normal;packed_uchar4 color,extra;p
 struct Shape {float4 center,extent,motion;};  // motion: poses, corners, 1 with strands, -
 struct Prop {
     float4 x,y,z,tint,glow,move;
-    float4 skin;   // how much it is gold, glass, wire, wet
+    float4 skin;   // how much it is gold, glass, wire, wet. Below 0 the last is how much it mirrors what stands on the floor
     float4 run;    // how far light has come along a stem, how softly it ends, how bright its head is, how much only the outline glows (then it runs up the model as a ring)
 };
 struct Material {
@@ -146,16 +146,18 @@ static float3 lit(thread const Surface &s,float3 f0,float3 l,float3 light,float 
     return c*light;
 }
 static float shaded(constant World &w,depth2d<float> map,float3 at,float3 n,float2 pixel) {
-    if(w.sun.w<=0) return 1;
+    // A spotlight only lights a round place.
+    float pool=w.top.w>0 ? 1-smoothstep(1-w.middle.w,1+w.middle.w,length((w.shade*float4(at,1)).xy)/w.top.w):1;
+    if(w.sun.w<=0 || pool<=0) return pool;
     float3 p=(w.shade*float4(at+n*w.key.w*0.6,1)).xyz;
     float2 uv=p.xy*float2(0.5,-0.5)+0.5;
-    if(any(uv<=0) || any(uv>=1)) return 1;
+    if(any(uv<=0) || any(uv>=1)) return pool;
     float turn=dapple(pixel)*6.2831853,sum=0,wide=w.key.w*0.5*length(float3(w.shade[0].x,w.shade[1].x,w.shade[2].x));
     for(int i=0;i<10;i++) {
         float r=sqrt((i+0.5)/10),a=turn+i*2.3999632;
         sum+=map.sample_compare(shady,uv+float2(cos(a),sin(a))*r*wide,p.z+0.0008);
     }
-    return mix(1.0,sum/10,w.sun.w);
+    return mix(1.0,sum/10,w.sun.w)*pool;
 }
 // Everything that lights a surface. `soft` is the part that corners keep out.
 static float3 daylight(thread const Surface &s,constant World &w,float shade,thread float &soft,bool floor=false) {
@@ -358,7 +360,7 @@ static Surface described(Seen in,bool front,constant World &w,Material m,texture
 }
 fragment Painted propSurface(Seen in [[stage_in]],bool front [[front_facing]],float3 corner [[barycentric_coord]],constant World &w [[buffer(2)]],constant Material *materials [[buffer(4)]],
                              depth2d<float> shade [[texture(0)]],texture2d<half> base [[texture(1)]],texture2d<half> bump [[texture(2)]],
-                             texture2d<half> parts [[texture(3)]],texture2d<half> shine [[texture(4)]]) {
+                             texture2d<half> parts [[texture(3)]],texture2d<half> shine [[texture(4)]],texture2d<float> mirror [[texture(5)]]) {
     Material m=materials[in.material];
     float3 light;
     Surface s=described(in,front,w,m,base,bump,parts,shine,light);
@@ -397,6 +399,14 @@ fragment Painted propSurface(Seen in [[stage_in]],bool front [[front_facing]],fl
     }else{
         c=daylight(s,w,shaded(w,shade,in.at,s.n,in.clip.xy),soft)+light;
         soft*=saturate(1-luma(light)*2);
+        if(in.skin.w<0 && w.air.w<0.5) {
+            // Polished ground made of models, in the same picture as the floor.
+            float2 lean=(w.view*float4(s.n-float3(0,1,0),0)).xy;
+            float blur=saturate(s.rough*1.4)*4.5,f=0.05+0.95*pow(1-saturate(dot(s.n,s.v)),5);
+            float2 uv=in.clip.xy/w.eye.w+lean*float2(0.22,-0.22);
+            float3 m=mirror.sample(misted,uv,level(blur)).rgb*0.6+mirror.sample(misted,uv,level(blur+1.2)).rgb*0.4;
+            c-=m*in.skin.w*mix(f,1.0,0.25)*saturate(s.n.y);
+        }
     }
     if(in.crack.w>0) {
         // Light in the cracks, and on the inside of the shards.
@@ -524,7 +534,12 @@ fragment Painted floorSurface(Ground in [[stage_in]],constant World &w [[buffer(
     float3 m=mirror.sample(misted,uv,level(blur)).rgb*0.6+mirror.sample(misted,uv,level(blur+1.2)).rgb*0.4;
     float f=0.05+0.95*pow(1-saturate(dot(s.n,s.v)),5);
     c+=m*w.mirror.x*mix(f,1.0,0.25);
-    float edge=1-smoothstep(0.6,1.0,length(in.at.xz)/max(1.0,w.mirror.z));
+    float out=length(in.at.xz),edge=1-smoothstep(0.6,1.0,out/max(1.0,w.mirror.z));
+    if(w.bottom.w>0) {
+        // Beyond the rim there is nothing, not even something to hide behind.
+        edge=saturate((w.bottom.w-out)/max(1e-5,fwidth(out))+0.5);
+        if(edge<=0) discard_fragment();
+    }
     return finished(w,c,in.at,edge,soft);
 }
 

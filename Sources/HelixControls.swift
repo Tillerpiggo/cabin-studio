@@ -26,36 +26,4 @@ extension Editor {
             if option==0 {q.tracks[r].loomPlay=value}else if option==1 {q.tracks[r].loomInner=value}else{q.tracks[r].loomTurn=value}
         }
     }
-    func helixPads(_ rect:R,_ stage:R) {
-        effectPads.removeAll(keepingCapacity:true)
-        let margin=rect.minX-stage.minX
-        let padWidth=min(148,margin-32)
-        guard padWidth>68 else{return}
-        let step=min(40,(stage.height-94)/6)
-        let r=selected,tr=p.tracks[r]
-        let top=stage.midY-3*step+31
-        for i in 0..<12 {
-            let left=i<6,mid=left ? rect.minX-margin/2:rect.maxX+margin/2
-            let x=mid-padWidth/2
-            let key=tr.padKey(i),effect=tr.effect(key),tint=helixColors[effect]
-            let lit=held.contains{$0.lane==tr.midi?.id && $0.event.pitch==key}
-            if i%6==0 && padWidth>109 && (left || margin>180) {
-                text(left ? "PLAY   /   01–06":"PLAY   /   07–12",x+1,top-14,10,dim,.semibold,0,true)
-            }
-            let pad=R(x:x,y:top+Double(i%6)*step,width:padWidth,height:step-4)
-            effectPads[key]=pad
-            let hover=hot(pad)
-            box(pad,lit ? tint:0x202129,6)
-            if !lit {box(pad,tint,6,hover ? 0.16:0.045);outline(pad,tint,6,hover ? 0.86:0.18)}
-            let letter=typing?.label(for:key) ?? String(helixKeys[i]).uppercased()
-            let cap=R(x:x+4,y:pad.midY-9,width:18,height:18)
-            box(cap,ground,4,0.90)
-            text(letter,cap.midX,cap.midY,12,tint,.bold,0.5,true)
-            text(p.tracks[selected].effectNames[effect],x+27,pad.midY,padWidth<100 ? 10:11.5,lit ? ground:white,.semibold,0,false,padWidth-29)
-            if padWidth>119 {text(tr.drumPads ? rosetteDrums[i]:pitchName(key),pad.maxX-7,pad.midY,10,lit ? ground:tint,.medium,1,true)}
-            zone(pad,(tr.drumPads ? "Strike ":"Hold ")+letter+" · "+pitchName(key)+" · "+p.tracks[selected].effectNames[effect]+" · Shift for a softer hit · R to record"){_,first in
-                if first {self.press(r,key,self.shift ? 0.46:1,"helixPad");self.redraw()}
-            }
-        }
-    }
 }

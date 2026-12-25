@@ -186,21 +186,25 @@ extension Editor {
 }
 
 extension Editor {
-    func drawSeismic(_ rect:R,_ a:R,meterOnly:Bool=false){
-        let tr=p.tracks[selected],r=selected
+    // Room for the bass meter: beside the pictures, or a few digits in a caption.
+    var meterBand:(rect:R,compact:Bool) {
+        let a=stage,pair=stagePair,left=pair.solo ?? pair.final,margin=left.minX-a.minX
+        if margin<93 || a.height<260 {
+            return (R(x:pair.solo==nil ? left.minX+42:left.maxX-70,y:left.minY-21,width:70,height:16),true)
+        }
+        return (R(x:a.minX+floor(margin/2)-min(64,margin/2-3),y:a.midY-118,width:min(128,margin-6),height:228),false)
+    }
+    func drawSeismic(){
         var preview=scene
         preview.audition = !playing
-        let b=preview.bassAt(pos,liveParts(),flashes())
-        let margin=rect.minX-a.minX
-        if margin<93 || a.height<260 {
-            text(b.hz>0 ? String(format:"%.1f Hz",b.hz):"Seismic",a.midX,a.maxY-9,11,accentColor,.bold,0.5,true)
+        let b=preview.bassAt(pos,liveParts(),flashes()),band=meterBand,r=band.rect
+        if band.compact {
+            text(b.hz>0 ? String(format:"%.1f Hz",b.hz):"—",r.maxX,r.midY,10.5,accentColor,.semibold,1,true)
             return
         }
-        let x=a.minX+floor(margin/2),w=min(119,margin-22)
-        let label=b.hz>0 ? String(format:"%.1f",b.hz):"—"
-        let top=a.midY-108
+        let x=r.midX,w=r.width-10,top=r.minY+10
         title("Bass",x-15,top)
-        text(label,x,top+25,w>96 ? 24:19,white,.semibold,0.5,true)
+        text(b.hz>0 ? String(format:"%.1f",b.hz):"—",x,top+25,w>96 ? 24:19,white,.semibold,0.5,true)
         text("Hz",x,top+46,10,dim,.bold,0.5,true)
         let bands=b.uniforms
         for i in 0..<3 {
@@ -212,25 +216,6 @@ extension Editor {
             for j in 0..<count {
                 let step=w/Double(count)
                 box(R(x:x-w/2+Double(j)*step,y:y+11,width:step-1.5,height:11),c,1,Double(j)/Double(count)<level ? 1:0.13)
-            }
-        }
-        if meterOnly {return}
-        let rx=a.maxX-floor(margin/2)
-        if tr.bassSource==2 {
-            text(audio.clip==nil ? "Drop audio":"Audio in",rx,a.midY,12,violet,.medium,0.5)
-        } else if isPart {
-            title("Play",rx-15,top)
-            for i in 0..<3 {
-                let pitch=bassKeys[i],name=typing?.label(for:pitch) ?? ["Q","W","E"][i],c=[tones[0],tones[4],tones[2]][i]
-                let pad=R(x:rx-w/2,y:top+23+Double(i)*65,width:w,height:55)
-                let lit=held.contains{$0.lane==tr.midi?.id && $0.event.pitch==pitch},hover=hot(pad)
-                box(pad,c,7,lit ? 0.29:hover ? 0.18:0.08)
-                outline(pad,c,7,lit ? 1:0.3)
-                text(name,rx,pad.midY-9,15,c,.bold,0.5,true)
-                text(String(format:"%.1f Hz",hertz(pitch)),rx,pad.midY+10,11,soft,.medium,0.5,true)
-                zone(pad,"Hold to play "+pitchName(pitch)+" · "+name){_,first in
-                    if first {self.press(r,pitch,1,"bassPad")}
-                }
             }
         }
     }

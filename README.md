@@ -1,8 +1,9 @@
 # Cabin Studio
 
 A visual sequencer for the Mac. Play drums, pads and MIDI notes, and every hit
-drives an animated picture. Arrange a whole song, add effects, perform it
-fullscreen and export it as a 1080 × 1080 movie at 60 fps.
+drives an animated picture. Arrange a whole song, add effects, bring your own
+3D models from Blender, perform it fullscreen and export it as a 1080 × 1080
+movie at 60 fps.
 
 ![Cabin Studio with the Rift demo open](docs/screenshot.png)
 
@@ -27,9 +28,11 @@ Applications folder.
 
 1. Press Space to play the Lattice demo, and F for fullscreen.
 2. Hold C, then add V, or tap W, to play the picture from your keyboard.
-3. Open the File menu to load the other demos: Rift, Helix, Rosette, Loom,
-   Supernova, Eventide, Seismic and more.
+3. Open the File menu to load the other demos: Glade, Heliograph, Carapace,
+   Contraption, Exhibit, Passage, Murmur, Rift and more.
 4. Drop in an audio or MIDI file to start your own, and press ⌘E to export.
+5. Drop in a Blender, glTF, FBX or OBJ file to play a 3D model of your own.
+   This needs [Blender](https://www.blender.org), which is free.
 
 Press ⌘/ in the app for the full guide, or [read it here](Resources/Guide.txt).
 
@@ -55,7 +58,8 @@ per-pitch overrides. Concurrent lanes of one type feed the same field.
 Helix.swift evaluates the live or scheduled envelopes and shares a Metal
 renderer between the interactive stage and movie export. Helix.metal draws
 instanced plates. Lattice.metal folds coordinates and traces sphere grids.
-HelixControls.swift implements the pad UI and independent note assignments.
+HelixControls.swift implements the independent note assignments. Pads have no
+buttons of their own: the piano keys, the computer keyboard and MIDI play them.
 
 Rosette.swift turns General MIDI drum notes into hypotrochoid figures. The page
 is rebuilt from the notes behind the playhead on every frame, so there is no
@@ -134,7 +138,9 @@ off. Model.swift reads .prop files. The first time, Lighten.cpp folds the edges
 that matter least to make up to five lighter versions, and the graphics card
 bakes how open every point is to the sky. Both are kept in the file. After
 changing a model run --model-finish FILE.prop, and --model-look FILE.prop
-OUT.png to see it from all sides.
+OUT.png to see it from all sides. Shards.cpp finds where a model breaks and
+which of its parts are hairs, stems or blades. The shader never lets those get
+thinner than a pixel, so they do not flicker when they are far away.
 
 Diorama.swift draws a set of models: props with a place, a pose and a surface, a
 floor that reflects, lamps, soft boxes, light in the air, focus and glow. Props.metal
@@ -144,9 +150,16 @@ dials, looks and presets, and a function from a Cue to a Diorama. The Cue answer
 what the notes are doing, such as hold(pad) for something that opens and hit(pad)
 for a blow, always as a function of the beat, so playback, scrubbing and export
 agree. Add a row to `stagings` and the menus, library, device window, demos and
-checks have it. Exhibit.swift and Glade.swift are examples. Run --staged-check
-NAME for what every one of them has to do, --shot NAME at=1,2.5 to see moments,
-and --import-check to send one scene through every kind of file.
+checks have it. Run --staged-check NAME for what every one of them has to do,
+--shot NAME at=1,2.5 to see moments, and --import-check to send one scene
+through every kind of file.
+
+Five instruments are made this way. Exhibit.swift shows any model and lets the
+notes act on it. Glade.swift is a garden at night, where a note wakes a plant or
+a creature. Heliograph.swift is a dark hall in which light runs from mirror to
+mirror. Carapace.swift sends a chrome beetle down a road on which the notes
+come towards it. Contraption.swift is a machine of brass whose balls arrive
+exactly on the note, because a written note is known ahead of time.
 
 Press ⌘K to open Musical Typing. MusicalTyping.swift contains the floating
 panel, physical key mapping, sustain and pointer handling. It feeds the same
@@ -269,12 +282,22 @@ choose a row by name: `e.pick("Duplicate","Echo")`.
 
 ## Speed
 
-Version 2.15 draws the same picture with less work. Panes.swift caches each
-editor pane as a pixel-aligned plate, so a hover or knob drag repaints only the
-pane it touches. Film.cpp holds the multicore glow and spin kernels. Movie.swift
-renders a window of frames at once. Session.swift
-decodes long audio in overlapping sections and opens the audio device and MIDI
-away from the main thread, so the window never waits for them.
+The whole picture is made on the graphics processor. Gpu.swift has the one queue
+and the shelf of textures that everything shares. A `Take` is one picture in the
+making, and nothing waits until it is finished. Stage.swift draws the first six
+instruments, glow and spin, which used to be computed on the processor.
+Cast.swift works out once what the frames of a scene need, and a frame then only
+looks at the notes near its beat, so a long song costs no more to draw than the
+part of it that sounds. Reel.swift keeps pictures of the past for echoes and
+reverbs, which would otherwise draw the same moment many times over. When a song
+is too much for the Mac, Pace.swift draws the moving stage a little smaller
+before it lets it stutter. Exports always have the full size.
+
+Panes.swift caches each editor pane as a pixel-aligned plate, so a hover or knob
+drag repaints only the pane it touches. Movie.swift renders a window of frames at
+once. Session.swift decodes long audio in overlapping sections and opens the
+audio device and MIDI away from the main thread, so the window never waits for
+them.
 
 The editor stays quick on large projects, because an edit costs what it
 changes. EditIndex.swift follows the document and works out again only the
@@ -293,10 +316,7 @@ Movies are encoded on two hardware encoders where the Mac has them. Movie.swift
 cuts the song into runs of about two seconds that each begin on a key frame,
 deals them to the encoders in turn and writes the packets in order, without
 encoding twice. If the encoders disagree on the stream format, the export
-starts over on one. Projects with Sine Stack, Orrery, Clover, Starfall or
-Prism gain little. CoreGraphics draws those, and its color table is not safe
-with many contexts, so export workers must take turns. Two at once already
-gives wrong colors. Seismic is limited by its water, whose ray march in
+starts over on one. Seismic is limited by its water, whose ray march in
 Tide.metal skips steps that the steepest possible wave could not reach and
 lands on the same step as before.
 
@@ -318,6 +338,43 @@ a few tracks. `--edit-check [files]` compares the kept lanes, scenes, sound and
 files with ones made from scratch, over random edits. `--paint-check` compares
 painted panes with Core Graphics, pixel by pixel, and with `--pictures` it
 writes the painted windows to build/Painted-*.png instead.
+
+## Two pictures on the stage
+
+Duo.swift shows the selected track beside the finished picture. `Editor.subject`
+says which lanes the left one keeps: a track with its inserts, an effect's host
+up to that effect, or a stack. Rift and Masque show what they are given, without
+themselves. SoloSource is the only place that draws it. It builds a scene once
+for each change of the project or the selection, and empties all other lanes
+first, so a large project costs no more there than its selected track.
+
+The finished picture always goes first. The left one starts when that is done, on
+a queue of its own, at the largest size that fits before the next frame, and
+gives up size and then rate when time runs short. When the project has nothing
+else to show, the frame is drawn once and copied to the second Metal layer.
+
+## Clips on the keys
+
+KeyClips.swift draws what a key does before it is pressed: 28 moments over two
+beats, on one sheet. A clip is a tiny project with one key in it, played through
+the same live input as a finger on the key. `Project.keyLook` keeps only what the
+clip depends on, so names, mutes and notes do not make new ones. For an effect,
+that includes the look of its host and the notes the host plays most. Keys that do
+the same, by what `Track.effectLabel` calls them, share a clip.
+
+A new instrument or effect needs nothing here. KeyHunt compares a few moments with
+the key and without it, frames the place that changes and brightens clips that come
+out dark. Clips of an effect keep the whole picture, and so do those of one object
+that stands in front, which a Staging says with `front:true`. KeyFrame is the place
+to frame an instrument by hand, and thin lines need more light. `--clip-sheets
+[names]` writes a contact sheet of every pad, at the size of a key and larger, to
+build/clips-*.png. Look at it after a change.
+
+KeyStore.swift keeps finished sheets, up to 96 MB in memory and 64 MB in the
+Caches folder, named by a hash of the look and the build. KeyScreens.swift puts
+them on the keys. A layer steps through its sheet by itself, so clips cost the
+main thread nothing while they run. New ones are drawn when the finished picture
+leaves time for them, one moment now and then if it never does.
 
 ## Loop area and excerpts
 
@@ -350,6 +407,10 @@ For just the keyboard tests and screenshots use --screens --typing-ui.
 Use --screens --divider-ui for the Piano divider tests. They compare
 key and note geometry, pointer targets and lane height across three zoom
 settings, including fractional scroll positions and the MIDI limits.
+Use --screens --stage-ui for the two pictures on the stage and --screens
+--clips-ui for the clips on the keys, their cards and the marked rows. The second
+one goes through every instrument and effect there is, checks that each pad shows
+something and that no two pads look the same.
 
 To render both eight-bar demos to build/ and check silence, MIDI mapping,
 project round trips and mirror symmetry, run the following after building. The Rosette lines check that every drum changes
@@ -383,10 +444,11 @@ app="build/Cabin Studio 2.17.app/Contents/MacOS/CabinStudio"
   the original look-ahead.
 - Mixer.cpp synthesizes the kit, mixes stereo audio and advances a 48 kHz
   transport. AVAudioSourceNode and offline export use the same callback.
-- Rush.cpp adapts the supplied rush.cpp and folds both axes into the original
-  four-way mirror in BGRA. Canvas.swift layers the additional instruments,
-  glow and rotation. The live editor matches the stage at 480, 600, 720 or 960 pixels. Performance and export use
-  1080. The document stores notes and parameters, never animation frames.
+- Stage.metal draws the arches of Confluence Rush and folds both axes into the
+  original four-way mirror. Canvas.swift puts the instruments, inserts, masks,
+  Rift and the master effects together. The live editor matches the stage at 480,
+  600, 720 or 960 pixels. Performance and export use 1080. The document stores
+  notes and parameters, never animation frames.
 - Controls.swift and Timeline.swift draw the AppKit editor. Editor.swift and
   Arrange.swift contain actions, undo history and analysis. Movie.swift
   schedules H.264 video and AAC audio independently with AVAssetWriter.
@@ -516,6 +578,8 @@ NoteEdit.swift uses note UUIDs to keep a selection stable through edits.
 An Option-drag allocates one new ID per selected note on the first movement.
 Undo snapshots store the document, active lane, note IDs, selected regions
 and keyboard focus. The --screens tests use native mouse and key events.
+`Editor.pickedPitches` holds the rows to mark for the selection. It is worked out
+once for each change of the notes or the selection, however many there are.
 
 ## MIDI regions
 
@@ -559,6 +623,10 @@ renderer retains its 1080 square output and four water samples per pixel.
 From the source directory, run the built executable with --latency for a
 muted, windowed playback test. It exercises Seismic, Supernova and the
 mapped Rush score. The log includes the work to scroll and display a pane,
-the interval between input callbacks, and completed preview counts. Run
+the interval between input callbacks, and completed preview counts.
+--latency --photo photographs the window with its layers, which screenshots do
+not hold. --latency --live plays songs with the left picture on and off in turns
+and compares the frame rates, with --clips also while clips are being drawn, and
+with --giant or --file for large projects. Run
 --screens for the repeatable offscreen editor and export suite. Its captured
 still frames are rendered synchronously for pixel comparison.

@@ -5,7 +5,7 @@ import AppKit
 final class TypingPanel:NSPanel {
     override var canBecomeKey:Bool {false}
     override var canBecomeMain:Bool {false}
-    let keys=TypingKeys(frame:R(x:0,y:0,width:816,height:248))
+    let keys=TypingKeys(frame:R(x:0,y:0,width:816,height:340))
     init(_ editor:Editor) {
         super.init(contentRect:keys.bounds,styleMask:[.titled,.closable,.resizable,.nonactivatingPanel],backing:.buffered,defer:false)
         title="Musical Typing    ·    ⌘K"
@@ -19,7 +19,15 @@ final class TypingPanel:NSPanel {
         if let parent=editor.window {
             setFrameOrigin(P(x:parent.frame.midX-frame.width/2,y:parent.frame.minY+38))
         }else{center()}
-        if !CommandLine.arguments.contains("--screens") {setFrameAutosaveName("CabinStudio.musicalTyping")}
+        if !CommandLine.arguments.contains("--screens") {
+            let tall=frame.height,store=UserDefaults.standard
+            setFrameAutosaveName("CabinStudio.musicalTyping")
+            // A frame saved before the keys had clips is too low for them.
+            if !store.bool(forKey:"TypingClips") {
+                store.set(true,forKey:"TypingClips")
+                if frame.height<tall {setFrame(R(x:frame.minX,y:frame.minY,width:frame.width,height:tall),display:false)}
+            }
+        }
     }
     override func close(){
         keys.reset()
@@ -54,6 +62,8 @@ final class TypingKeys:NSView {
     private var octaves=[UUID:Int]()
     private var dragging=false
     private var mousePitch:Int?
+    // The key under the pointer, counted from the first.
+    private(set) var over:Int?
     private var controls=[(R,UInt16)]()
     private var lane:Track {editor!.p.tracks[editor!.selected]}
     var base:Int {
@@ -121,6 +131,18 @@ final class TypingKeys:NSView {
         guard editor?.held.contains(where:{$0.key==key})==true else{return false}
         end(key);return true
     }
+    override func updateTrackingAreas(){
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect:.zero,options:[.activeAlways,.mouseMoved,.mouseEnteredAndExited,.inVisibleRect],owner:self))
+    }
+    override func mouseMoved(with event:NSEvent){point(convert(event.locationInWindow,from:nil))}
+    override func mouseExited(with event:NSEvent){over=nil}
+    func point(_ pt:P){
+        over=hit(pt).map{$0-base}
+        // The pointer is no longer over the editor, even where this lies on top.
+        if let e=editor,e.pointer.x>=0 {let old=e.pointer;e.pointer=P(x:-1,y:-1);e.refreshHover(old)}
+    }
     private var bed:R {R(x:14,y:44,width:bounds.width-28,height:bounds.height-102)}
     func keyRect(_ offset:Int)->R {
         let b=bed,w=b.width/Double(Self.whites.count)
@@ -130,6 +152,14 @@ final class TypingKeys:NSView {
         let i=Self.whites.firstIndex(of:offset-1)!+1
         return R(x:b.minX+w*(Double(i)-0.328),y:b.minY,width:w*0.656,height:b.height*0.584)
     }
+    // Between the letter of a key and the edge, or the end of the black keys.
+    func screenRect(_ offset:Int,_ aspect:Double)->R? {
+        let r=keyRect(offset),black=Self.blacks.contains(offset)
+        let head=black ? r.minY+5:bed.minY+bed.height*0.584+6,foot=r.maxY-55
+        let tall=min(foot-head,(r.width-8)/aspect)
+        guard tall>=16 else{return nil}
+        return R(x:(r.midX*2-tall*aspect).rounded()/2,y:((head+foot-tall)).rounded()/2,width:(tall*aspect*2).rounded()/2,height:(tall*2).rounded()/2)
+    }
     func hit(_ point:P)->Int? {
         guard bed.contains(point) else{return nil}
         let offset=Self.blacks.first{keyRect($0).contains(point)} ??
@@ -138,6 +168,7 @@ final class TypingKeys:NSView {
     }
     private func glide(_ pt:P,_ soft:Bool){
         let next=hit(pt)
+        over=next.map{$0-base}
         guard mousePitch != next else{return}
         if let old=mousePitch {end("type:mouse"+String(old))}
         mousePitch=next
@@ -169,6 +200,8 @@ final class TypingKeys:NSView {
         let pitches=held.sorted().map(pitchName).joined(separator:"  ")
         text(held.isEmpty ? pitchName(base)+" – "+pitchName(min(base+17,127)):pitches,w-16,19,13,tint,.semibold,1,true,w*0.28)
         box(bed.insetBy(dx:-3,dy:-3),0x08090c,7)
+        let cast=e.castKeys()
+        var screens=[KeyScreens.Place]()
         for offset in Self.whites+Self.blacks {
             let black=Self.blacks.contains(offset),r=keyRect(offset)
             let pitch=base+offset
@@ -184,6 +217,11 @@ final class TypingKeys:NSView {
             box(top,face,5)
             if black && !down {outline(top,0x464a58,5)}
             if pitch>127 {box(r,ground,4,0.85);continue}
+            if let cast,let r=screenRect(offset,cast.aspect),let action=e.keyAction(pitch) {
+                box(r,0x0a0c11,4);box(r,tr.visualFX ? color:tint,4,0.16)
+                screens.append(.init(pitch:pitch,action:action,rect:r))
+                if e.printingFrame {e.printKey(action,r)}
+            }
             let capY=top.maxY-35
             let cap=R(x:r.midX-11,y:capY-10,width:22,height:21)
             box(cap,fg,5,down ? 0.90:0.105)
@@ -200,6 +238,7 @@ final class TypingKeys:NSView {
                 box(R(x:r.midX-10,y:top.maxY-5,width:20,height:2.5),down ? fg:color,1)
             }
         }
+        e.showKeys(screens,in:bed,self)
         controls.removeAll(keepingCapacity:true)
         let y=bounds.height-28
         func buttonKey(_ x:Double,_ width:Double,_ label:String,_ code:UInt16,_ on:Bool=false,_ c:Int=violet){

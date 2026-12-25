@@ -204,7 +204,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
             editor.audio.engine.mainMixerNode.outputVolume=0
             window.setContentSize(NSSize(width:1440,height:950))
             window.order(.below,relativeTo:0)
-            do {try benchmarkNavigation(editor)}catch{print(error);exit(1)}
+            do {if args.contains("--photo") {try livePhotos(editor)}else if args.contains("--live") {try liveTiming(editor)}else{try benchmarkNavigation(editor)}}catch{print(error);exit(1)}
             return
         }
         if test && !tracing {
@@ -274,6 +274,9 @@ if CommandLine.arguments.contains("--clone-check"){
 }
 if CommandLine.arguments.contains("--mute-check"){
     do {try muteChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
+}
+if CommandLine.arguments.contains("--clip-sheets"){
+    do {try clipSheets();exit(0)}catch{print(error);exit(1)}
 }
 if CommandLine.arguments.contains("--edit-check"){
     do {try editChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}

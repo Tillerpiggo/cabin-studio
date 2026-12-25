@@ -91,6 +91,8 @@ extension Editor {
             let bottom=pitches.first ?? center,top=pitches.last ?? center
             let middle=top-bottom<pitchCount ? (bottom+top+1)/2:center
             low=p.tracks[r].instrument==8 && arranging ? 24:clamp(middle-pitchCount/2,0,128-pitchCount)
+            // Show all twelve pads when they fit.
+            if p.tracks[r].visualFX,pitchCount>=12,bottom>=60,top<72 {low=clamp(low,72-pitchCount,60)}
         }
         if docked && pitchRows==0 {fitPitches()}
         ensureRow(r)

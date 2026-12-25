@@ -14,9 +14,10 @@ struct Prop {
     // The rows of a matrix, then color and opacity, light, and how the shape
     // moves: pose, sway, twist and melt.
     var x=V4(1,0,0,0),y=V4(0,1,0,0),z=V4(0,0,1,0),tint=V4(1,1,1,1),glow=V4(0,0,0,0),move=V4(0,0,0,0)
-    // How much it is gold, glass, wire and wet. How far light has come along its
-    // stems, how softly that ends, how bright the head of it is, and how much
-    // only the outline glows.
+    // How much it is gold, glass, wire and wet. Below 0 the last is how much it
+    // mirrors what stands on the floor. How far light has come along its stems,
+    // how softly that ends, how bright the head of it is, and how much only the
+    // outline glows.
     var skin=V4(0,0,0,0),run=V4(9,0.1,0,0)
     init() {}
     init(at p:V3,size:Float=1,turn q:simd_quatf=simd_quatf(ix:0,iy:0,iz:0,r:1),tint:V4=V4(1,1,1,1),glow:V4=V4(0,0,0,0),move:V4=V4(0,0,0,0)) {
@@ -81,9 +82,16 @@ struct Diorama {
     var key=simd_normalize(V3(0.5,0.8,0.4)),sun=V3(2.6,2.5,2.3),softness:Float=0.12,dark:Float=1
     // The part of the world that catches shadows.
     var middle=V3.zero,reach:Float=4
+    // How far around `middle` the key light shines, for a spotlight, and how
+    // softly it ends. 0 lets it shine everywhere.
+    var pool:Float=0,poolSoft:Float=0.3
     var top=V3(0.10,0.13,0.20),horizon=V3(0.05,0.06,0.09),bottom=V3(0.02,0.02,0.03)
     var haze=V3(0.05,0.06,0.09),thick:Float=0,clear:Float=0,settle:Float=0
+    // A floor whose edge is at 0 is not drawn. It is only the mirror for models
+    // that are polished, see `Prop.skin`.
     var floor:Float?=nil,ground=V3(0.02,0.02,0.025),groundRough:Float=0.35,mirror:Float=0.6,ripple:Float=0,edge:Float=1000,glare:Float=1
+    // Where a round floor ends sharply, for a stage. 0 lets it fade at its edge.
+    var rim:Float=0
     var focus:Float=5,aperture:Float=0,bloom:Float=1,vignette:Float=0.25,grain:Float=0.4,corners:Float=0.8
     var cards=[Card](),lamps=[Lamp](),sets=[Set](),sparks=[V4](),beams=[V4]()
     // The sky at night: how many stars and how they twinkle, clouds of dust,
@@ -196,7 +204,7 @@ final class Backlot {
     private func rows(_ s:Diorama,_ view:simd_float4x4,_ project:simd_float4x4,_ shade:simd_float4x4,_ eye:V3,_ n:Int,below:Bool)->[V4] {
         var out=[view,project,shade].flatMap{[$0.columns.0,$0.columns.1,$0.columns.2,$0.columns.3]}
         let cards=s.cards.prefix(8),lamps=s.lamps.sorted{simd_length_squared($0.color)*$0.reach>simd_length_squared($1.color)*$1.reach}.prefix(24)
-        out+=[V4(eye,Float(n)),V4(s.beat,s.seconds,s.exposure,s.world ? 1:0),V4(s.key,s.softness),V4(s.sun,s.dark),V4(s.top,0),V4(s.horizon,0),V4(s.bottom,0),
+        out+=[V4(eye,Float(n)),V4(s.beat,s.seconds,s.exposure,s.world ? 1:0),V4(s.key,s.softness),V4(s.sun,s.dark),V4(s.top,s.pool/max(0.01,s.reach)),V4(s.horizon,s.poolSoft),V4(s.bottom,s.rim),
               V4(s.haze,s.thick),V4(s.clear,s.settle,s.floor ?? -1000,below ? 1:0),V4(s.ground,s.groundRough),V4(s.mirror,s.ripple,s.edge,s.glare),
               V4(s.focus,s.aperture,s.bloom,s.vignette),V4(Float(cards.count),Float(lamps.count),s.grain,s.corners)]
         let rings=s.rings.sorted{$0.w>$1.w}.prefix(16)
@@ -257,7 +265,7 @@ final class Backlot {
             world.withUnsafeBytes{pass.setVertexBytes($0.baseAddress!,length:$0.count,index:2);pass.setFragmentBytes($0.baseAddress!,length:$0.count,index:2)}
             // Seen in a mirror, everything turns the other way.
             pass.setFrontFacing(below ? .clockwise:.counterClockwise);pass.setCullMode(.none)
-            pass.setFragmentTexture(map,index:0)
+            pass.setFragmentTexture(map,index:0);pass.setFragmentTexture(below ? take.blank:mirror ?? take.blank,index:5)
             if s.world {
                 pass.setRenderPipelineState(below ? skyBelow:sky);pass.setDepthStencilState(any);pass.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:3)
             }
@@ -295,7 +303,7 @@ final class Backlot {
             }
             models(false)
             pass.setCullMode(.none)
-            if !below,s.floor != nil {
+            if !below,s.floor != nil,s.edge>0 {
                 pass.setRenderPipelineState(floor);pass.setDepthStencilState(near);pass.setFragmentTexture(mirror ?? take.blank,index:1)
                 pass.drawPrimitives(type:.triangleStrip,vertexStart:0,vertexCount:4)
             }

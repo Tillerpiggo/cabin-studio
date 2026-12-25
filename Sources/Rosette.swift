@@ -462,11 +462,8 @@ func rosetteUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     precondition(e.selected==3 && e.scene.visualOnly && e.p.allRosette)
     e.window?.setContentSize(NSSize(width:1440,height:950))
     e.seek(9.4);try capture("RosetteStudio")
-    precondition(Set(e.effectPads.keys)==Set(rosetteKeys))
-    let pad=e.zones.first{$0.help.hasPrefix("Strike X ·")}!
-    pad.action(pad.rect.origin,true)
-    precondition(e.held.first?.event.pitch==38)
-    e.release("helixPad");e.seek(22.3)
+    let keys=try e.struck();precondition(keys==rosetteKeys)
+    e.seek(22.3)
     e.window?.setContentSize(NSSize(width:1024,height:704))
     try capture("RosetteSmall")
     e.window?.setContentSize(NSSize(width:1440,height:950))
@@ -494,7 +491,7 @@ func rosetteUI(_ e:Editor,_ capture:(String)throws->Void)throws {
         MIDIReceivedEventList(source,&list)
     }
     e.saved=e.p;e.replace(Project(name:"Untitled"));e.addHelix(rosetteID)
-    precondition(e.low==35 && e.keyArea.height/e.pitchExtent>=9)
+    precondition(e.low==36 && e.pitchStep>=16)
     pump(1.5){false}
     var serials=Set<Int>()
     for key in rosetteKeys {

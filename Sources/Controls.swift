@@ -218,30 +218,6 @@ extension Editor {
         box(R(x:width-147,y:height-16,width:6,height:6),midi.count>0 ? tones[2]:dim,3)
         text(midi.count>0 ? "MIDI · Connected":"MIDI · No input",width-134,height-13,11,dim)
     }
-    func drawStage(){
-        let a=stage
-        box(a,0x0c0d11)
-        let n=floor(min(a.width-32,a.height-36))
-        let rect=R(x:floor(a.midX-n/2),y:floor(a.midY-n/2),width:n,height:n)
-        if printingFrame,let image=display.captureImage {picture(image,rect)}
-        outline(rect,white,0,0.09)
-        for x in [rect.minX-4,rect.maxX+3] {for y in [rect.minY-4,rect.maxY+3] {
-            box(R(x:x<rect.midX ? x:x-9,y:y,width:10,height:1),dim,0,0.55)
-            box(R(x:x,y:y<rect.midY ? y:y-9,width:1,height:10),dim,0,0.55)
-        }}
-        if rect.minX-a.minX>56 {
-            icon("arrow.up.left.and.arrow.down.right",a.maxX-26,a.minY+26,"Fullscreen performance  ·  ⌘F",soft,button){self.togglePerformance()}
-            icon("macwindow.on.rectangle",a.maxX-26,a.minY+57,"Resizable stage window · ⇧⌘J",soft,button){self.togglePreview()}
-            if !p.tracks[selected].visualFX {text("1:1",a.minX+23,a.maxY-21,10,dim,.medium,0.5,true)}
-        }
-        if p.tracks[selected].visualFX {helixPads(rect,a)}
-        if p.tracks[selected].instrument==8 {
-            drawSeismic(rect,a)
-        }
-        zone(rect,"Double-click the stage for fullscreen  ·  ⌘F or Esc to return"){_,first in
-            if first {self.drag=nil;if self.clicks==2 {self.togglePerformance()}}
-        }
-    }
     func toolbar(){
         box(R(x:0,y:0,width:width,height:top),panelFill)
         box(R(x:0,y:top-1,width:width,height:1),border)
