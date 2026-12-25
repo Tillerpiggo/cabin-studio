@@ -288,6 +288,9 @@ extension Diorama {
                     s.beam(a,b,0.010*fade+0.003,0.010*fade+0.001,trace*k*fade*fade);a=b
                 }
             }
+            // On its way home it carries a little light, so that it can be followed.
+            let rolls=n.pad<10 ? smooth(path.drop-0.1,path.drop+0.2,t)*(1-smooth(3.3,3.8,t)):0
+            if rolls>0 {s.spark(at,0.13,blend(m.pads[n.pad],light(0xffe2b0),0.5)*0.9*n.v*shine*rolls)}
             // Its blow.
             if t>=0,t<1.2 {
                 let q=m.pads[n.pad]*n.v*shine
@@ -338,9 +341,9 @@ extension Diorama {
             let notes=c.of(4+i),age=Float(notes.last?.age ?? 9),blow=swing(notes,[2.0,2.8,4.0][i],[10,15,23][i]),glow=on[4+i]
             let q=spin(b.turn)*spin(0.4189,V3(1,0,0)),tilted=q*spin([0.165,0.125,0.09][i]*blow,V3(1,0,0)),hinge=V3(0,0.028,-0.292*b.size)
             let at=V3(1.27*sin(b.turn),deck+0.352,1.27*cos(b.turn))+q.act(hinge)-tilted.act(hinge)
-            var p=Prop(at:at,sizes:V3(1,1,b.size),turn:tilted,tint:m.metal*[V4(0.88,0.60,0.48,1),V4(0.80,0.80,0.80,1),V4(0.84,0.98,1.30,1)][i],glow:V4(m.pads[4+i]*[1.7,2.4,2.0][i]*glow,0))
+            var p=Prop(at:at,sizes:V3(1,1,b.size),turn:tilted,tint:m.metal*[V4(0.88,0.60,0.48,1),V4(0.80,0.80,0.80,1),V4(0.84,0.98,1.30,1)][i],glow:V4(m.pads[4+i]*[0.95,2.4,2.0][i]*glow,0))
             p.run=V4(0.12+age*3.2,0.14,0.8*exp(-age*3),0)
-            lamp(at+V3(0,0.30,0.10),2.0,m.pads[4+i]*0.8*glow)
+            lamp(at+V3(0,0.30,0.10),2.0,m.pads[4+i]*[0.45,0.8,0.8][i]*glow)
             return p
         })
         // The bell swings.
