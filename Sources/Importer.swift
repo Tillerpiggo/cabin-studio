@@ -109,9 +109,9 @@ extension Models {
     }
     // The studio's own models that stand well by themselves.
     static let shelf:[(name:String,icon:String,ids:[(id:String,title:String,note:String)])]=[
-        ("Creatures","fish",[("jelly","Jellyfish","Swims with the beat"),("ray","Manta Ray","Flies in place")]),
+        ("Creatures","fish",[("jelly","Jellyfish","Swims with the beat"),("ray","Manta Ray","Flies in place"),("moth","Moth","Its veins light up")]),
         ("Plants","leaf",[("lotus","Lotus","Opens and closes"),("lantern","Lantern Plant","A lamp on a stem"),("fern","Fern","Light runs along it"),("caps","Mushrooms","Glow from below"),("reeds","Reeds","Tall and thin")]),
-        ("Things","shippingbox",[("speaker","Speaker","Its cones move"),("mirrorball","Mirror Ball","Hangs on a chain"),("planet","Ringed Planet","Bands and a ring"),("bubble","Bubble","Thin colored skin")]),
+        ("Things","shippingbox",[("speaker","Speaker","Its cones move"),("mirrorball","Mirror Ball","Hangs on a chain"),("armillary","Armillary","Rings turn round a sun"),("planet","Ringed Planet","Bands and a ring"),("bubble","Bubble","Thin colored skin")]),
         ("Stones","mountain.2",[("crystal","Crystal","Smoky points on rock"),("moon","Dark Moon","Full of craters"),("stone","Mossy Stone","Heavy and quiet")])]
     static func title(_ id:String)->String {
         if let own=shelf.lazy.flatMap(\.ids).first(where:{$0.id==id}) {return own.title}
