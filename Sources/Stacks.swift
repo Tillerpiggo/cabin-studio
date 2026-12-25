@@ -240,7 +240,7 @@ extension Editor {
         let rect=R(x:10,y:y,width:side-18,height:h-4)
         let color=strip.track.map{tones[p.tracks[$0].color]} ?? violet
         let picked=strip.parameter==nil && isPicked(n),on=picked || strip.track==selected
-        let x=nestX(strip.depth)+9,art=nestX(nesting)+21,label=art+26
+        let art=nestX(nesting)+21,label=art+26,x=min(nestX(strip.depth)+9,art-5.5)
         headerPanel(index,y,h,on ? color:nil,picked)
         box(R(x:rect.minX,y:y,width:4,height:rect.height),color,1.5,strip.parameter==nil ? 1:0.45)
         if let param=strip.parameter,let r=strip.track {
