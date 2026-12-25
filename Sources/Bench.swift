@@ -273,13 +273,14 @@ func bench()throws {
                 for beat in [1,p.length/2] {_=s.render(beat,size:n)}
                 // Another program on the graphics processor makes any one
                 // frame look slow, so each beat counts its best of three.
-                var cost=[(cpu:Double,gpu:Double,beat:Double)]()
+                var cost=[(cpu:Double,gpu:Double,all:Double,beat:Double)]()
                 let end=benchClock()+20
                 for i in 0..<count where benchClock()<end {
                     let beat=p.length*(Double((i*61)%count)+0.5)/Double(count)
-                    var best=(cpu:1e9,gpu:1e9,beat:beat)
+                    var best=(cpu:1e9,gpu:1e9,all:1e9,beat:beat)
                     for _ in 0..<3 {
-                        _=Gpu.shared?.spent();_=s.render(beat,size:n)
+                        let t=benchClock();_=Gpu.shared?.spent();_=s.render(beat,size:n)
+                        best.all=min(best.all,1000*(benchClock()-t))
                         guard let now=Gpu.shared?.spent() else{continue}
                         best.cpu=min(best.cpu,now.cpu*1000);best.gpu=min(best.gpu,now.gpu*1000)
                     }
@@ -289,7 +290,7 @@ func bench()throws {
                     let v=of.sorted()
                     return String(format:"%@ median %6.2f  p95 %6.2f  max %6.2f",name,v[v.count/2],v[v.count*95/100],v.last!)
                 }
-                print(p.name,"\(cost.count) beats:",line("prepare",cost.map(\.cpu))," |",line("draw",cost.map(\.gpu)),"ms")
+                print(p.name,"\(cost.count) beats:",line("prepare",cost.map(\.cpu))," |",line("draw",cost.map(\.gpu)),"|",line("in all",cost.map(\.all)),"ms")
                 print("    slowest:",cost.sorted{$0.cpu+$0.gpu>$1.cpu+$1.gpu}.prefix(5).map{String(format:"%.1f+%.1f at beat %.1f",$0.cpu,$0.gpu,$0.beat)}.joined(separator:", "));fflush(stdout)
             }
         }
