@@ -267,9 +267,13 @@ extension Scene {
             guard let sky=murmurSky(t,parts,pads),let engine=Murmur.engine,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
             return engine.draw(sky,nil,output:dst.texture) ? dst:nil
         }
+        for id in [solidsID,popID] where visualOnly && project.only(id) {
+            guard let stage=shapeStage(id,t,parts,pads),let engine=Solids.engine,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
+            return engine.draw(stage,nil,pop:id==popID,output:dst.texture) ? dst:nil
+        }
         if visualOnly,let engine=Helix.engine {
             let a=visualData(helixID,t,parts,pads),b=visualData(latticeID,t,parts,pads)
-            guard a==nil || b==nil,!project.usesRosette,!project.usesLoom,!project.usesMurmur,let data=a ?? b,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
+            guard a==nil || b==nil,!project.usesRosette,!project.usesLoom,!project.usesMurmur,!project.uses(solidsID),!project.uses(popID),let data=a ?? b,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
             return engine.draw(data,nil,symmetry:b != nil,output:dst.texture) ? dst:nil
         }
         if let data=water(t,ages,parts,pads),let engine=Tide.engine {

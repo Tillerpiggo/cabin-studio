@@ -270,7 +270,7 @@ extension Editor {
             pill(R(x:15+part+wide*0.32,y:top+10,width:wide*0.27,height:25),all ? "All tracks":"1 track",all ? "Instruments load on every track · Click for the selected track only":"Instruments load on the selected track · Click to change every track",all,tones[1]){self.all.toggle();self.redraw()}
         }
         let count=shelf==0 ? instruments.count:fxKinds.count
-        let row=min(shelf==0 ? 82:64,floor((h-54)/Double(count))),size=min(row-12,shelf==0 ? 60:44)
+        let row=min(shelf==0 ? 82:64,floor((h-54)/Double(count))),size=min(row<24 ? row-3:row-12,shelf==0 ? 60:44)
         let r0=stripTrack
         for i in 0..<count {
             let r=R(x:9,y:top+46+Double(i)*row,width:side-18,height:row-(row<20 ? 0:3))

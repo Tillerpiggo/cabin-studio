@@ -164,6 +164,35 @@ Silk how far particles stray and how long their wakes are. Intensity sets
 brightness. Crashes are bright and sudden.
 The full million is drawn at 1080 × 1080. Smaller previews draw fewer.
 
+PLAY OBJECTS AND SHAPES    /    SOLIDS AND POP
+
+Choose File → Add Solids Visual Track or Add Pop Visual Track, or load either
+demo from the File menu. Both are silent. Every note is one object, in any
+octave, from C up to B:
+
+Pad   Note   Solids      Pop
+ Z    C      Bubbles     Polka
+ X    C♯     Torus       Targets
+ C    D      Cubes       Hexagon
+ V    D♯     Knot        Star
+ B    E      Helix       Flower
+ N    F      Gyroid      Stripes
+ M    F♯     Sponge      Rings
+ ,    G      Bulb        Zigzag
+ .    G♯     Drops       Eye
+ /    A      City        Triangle
+ Q    A♯     Hilbert     Checker
+ W    B      Stars       Sunburst
+
+An object pops open on its note, moves while you hold it and leaves when you let
+go. Objects of a chord make room for each other. Harder notes are larger.
+Solids are lit in 3D: Pearl is a mirror under a film of color, Neon runs light
+along black glass, and Clay is matt with soft shadows. Pop is flat paper that
+steps on the beat, in Candy, Night or Mono inks.
+Size sets the objects, Detail or Count how fine their parts are, Motion how
+fast they move, and Spread how far a chord opens. Bulb takes the most graphics
+power. Both make good material for the Light, Motion and Tunnel effects.
+
 DRESS WHATEVER IS PLAYING    /    MASQUE
 
 Choose File → Load Masque · Dancing Masks, or File → Add Masque Visual Track in
@@ -434,6 +463,20 @@ Invert     Flips the colors
 Reverb     A glowing space around the picture
 Distort    Drives and breaks up the picture
 Symmetry   Mirrors the picture like a kaleidoscope
+Light      Lights the picture as if it had depth: relief, chrome, foil, rims,
+           moving lamps, water light, haze, streaks and glints
+Motion     Turns the picture into a crowd of copies that moves in formation:
+           waves, rings, spirals, a helix, a carousel, dominoes, a flock
+Tunnel     Bends the picture into itself: endless zooms, pipes, a torus,
+           a hall of mirrors, snowflakes, bubbles and a hyperbolic disk
+Texture    Covers it in a pattern that follows its shapes: Hilbert's curve,
+           circuits, contours, stripes, dots, scales, cells, hexes and smoke
+
+Every effect has twelve actions, one for each note from C to B. Hold two notes
+to combine two actions. Light is the subtle one: try its Barely there preset.
+In Motion, Stagger makes each copy follow the one before it, and Tint shares
+out the colors. Drone in an effect's window keeps one action on without notes.
+Load Hyperspace to hear and see all four on the Solids instrument.
 
 Each effect gets its own MIDI lane under its track. Notes in that lane play
 the effect, so draw, record or move them as on any other lane. The power
@@ -755,6 +798,8 @@ FX  Loom               String art that retracts and turns on the beat
 FX  Rift               Sucks in, blows up, twists and shatters the stage
 FX  Murmur             A million particles that fly from shape to shape
 FX  Masque             Dancing masks that restyle the stage under them
+FX  Solids             Ray-traced objects, one for each note
+FX  Pop                Flat, loud shapes that step on the beat
 
 All tracks swaps the whole instrument. Choose Selected and click a lane name
 to change just one voice. For a layered scene, keep Rush on Kick, put Clover on

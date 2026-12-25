@@ -74,6 +74,14 @@ kernel void lift(texture2d<float,access::write> out [[texture(0)]],texture2d<flo
     }
     out.write(float4(c,u.z),tid);
 }
+// Half or a quarter of the size, without losing thin lines.
+kernel void shrinkLayer(texture2d<float,access::write> out [[texture(0)]],texture2d<float> in [[texture(1)]],
+                        uint2 tid [[thread_position_in_grid]]) {
+    float2 step_=1/float2(out.get_width()),at=(float2(tid)+0.5)*step_;
+    float4 c=0;
+    for(int y=0;y<2;y++) for(int x=0;x<2;x++) c+=in.sample(soft,at+(float2(x,y)-0.5)*0.5*step_);
+    out.write(c/4,tid);
+}
 // Lay one finished layer over the picture so far.
 kernel void lay(texture2d<float,access::write> out [[texture(0)]],texture2d<float,access::read> under [[texture(1)]],
                 texture2d<float,access::read> layer [[texture(2)]],uint2 tid [[thread_position_in_grid]]) {
