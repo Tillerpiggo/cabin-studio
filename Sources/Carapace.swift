@@ -8,7 +8,7 @@ extension Staging {
     static let carapace=Staging(id:carapaceID,name:"Carapace",family:"Metal · Night road",note:"A beetle racing on light",
         pads:["Thump","Barrier","Left","Right","Jump","Hoop","Spikes","Pillars","Arms","Flare","Shift","Mask","Off"],
         looks:["Abyss","Furnace","Ice Dawn"],
-        lookHints:["Violet darkness and rails of light","Black iron over molten orange","Pale haze, where the beetle is the darkest thing"],
+        lookHints:["Violet darkness and rails of light","Black iron before an orange sun","A pale morning on ice, with a black beetle"],
         dials:["Impact","Glow","Speed","Distance"],
         hints:["How hard the beetle lands, leaps and leans","How much light everything gives off","How fast the road comes","How far behind the beetle you fly","Brightness"],
         color:0,tail:4,ahead:7,
@@ -169,11 +169,11 @@ extension Diorama {
         let wake=c.any(0.35)*shine
 
         // MARK: Camera
-        let far=0.42+0.58*c.spread
-        let tall:Float=(0.90+0.05*sin(c.turn(20)))*far+0.10+high*0.68-0.07*kick,aside:Float=0.10*sin(c.turn(28,0.2))-lean*0.22
+        let far=0.50+0.50*c.spread
+        let tall:Float=(0.90+0.05*sin(c.turn(20)))*far+0.10+high*0.68-0.11*kick,aside:Float=0.10*sin(c.turn(28,0.2))-lean*0.22
         s.eye=blend(road[-2.75*far].at,ahead*(-2.75*far),0.62)+way(aside,tall,-0.10*kick)
-        s.aim=blend(ahead*10,road[10].at,0.34)+Y*(-0.42+high*0.42-0.16*kick)
-        s.angle=61+4*min(1,open)-2.2*kick;s.lean=lean*0.16+0.012*sin(c.turn(24,0.4))
+        s.aim=blend(ahead*10,road[10].at,0.34)+Y*(-0.42+high*0.42-0.22*kick)
+        s.angle=61+4*min(1,open)-3*kick;s.lean=lean*0.16+0.012*sin(c.turn(24,0.4))
         s.focus=2.9;s.aperture=0
         s.beat=Float(c.beat);s.seconds=Float(c.beat*60/c.tempo)
 
@@ -217,7 +217,7 @@ extension Diorama {
                 var o=Prop(at:p+Y*(ya+y),sizes:V3(wide,simd_dot(v,fa)/(2-0.48*abs(m)),1),turn:q);o.move.y=m
                 return o
             }
-            let whole=(wa+wb)*0.5,calm=1-0.85*smooth(10,34,d)
+            let whole=(wa+wb)*0.5,calm=1-0.9*smooth(5,24,d)
             if !holes.contains(where:{d+1>$0.0 && d+1<$0.1}) {
                 var p=laid(0,1);p.tint=V4(w[.glass],1);p.glow=V4(w[.rail]*((0.30*calm+1.5*lane+3.2*whole)*shine),0);p.skin.w=0.75;plates.append(p)
                 for k:Float in [-1,1] {var p=laid(k*0.52,k);p.tint=V4(w[.glass]*0.8,1);p.glow=V4(w[.rail]*((0.22*calm+2.4*whole)*shine),0);p.skin.w=0.62;sides.append(p)}
@@ -239,7 +239,7 @@ extension Diorama {
 
         // MARK: The beetle
         do {
-            var p=Prop(at:body,sizes:V3(1+0.10*slam,1-0.26*max(-0.4,slam),1+0.07*slam),turn:pose)
+            var p=Prop(at:body,sizes:V3(1+0.13*slam,1-0.32*max(-0.4,slam),1+0.08*slam),turn:pose)
             p.tint=V4(here[.shell],1);p.move.x=0.4167*open+(open>0.98 ? 0.0833*(1+flap):0)
             p.glow=V4(here[.rail]*((0.42+0.12*breath+1.9*wake+1.6*open)*shine),0)
             if let n=last,n.age<0.8 {let a=ago(n);p.run=V4(a*4.5-0.05,0.16,2.2*exp(-a*3.2),0);if a>0.28 {p.run=V4(9,0.1,0,0)}}
@@ -453,6 +453,12 @@ extension Diorama {
             s.spark(sun,11.2,glow*([0.30,0.95,0.85][c.look]*(1-0.6*burn)),.disc)
             s.halo(sun,side,Y,11.2,0.09+0.12*burn,glow*((7+2*breath+8*burn)*shine),72)
             s.halo(sun,side,Y,12.6+0.5*breath,0.035,glow*(3.4*shine),72)
+            // Flames stand around it, small ones at rest.
+            for i in 0..<54 {
+                let l=(0..<3).map{Played.luck(Double(i)*1.9,$0+5)},w=(Float(i)+0.7*l[0])/54*Float.pi*2,way=side*cos(w)+Y*sin(w)
+                let lick=0.55+0.45*sin(c.turn(2)*(1+(l[1]*3).rounded(.down))+l[2]*6.3),tall=(0.6+1.6*l[1]*lick)*(1+3.4*burn*(0.4+l[2]))
+                s.beam(sun+way*11.2,sun+way*(11.2+tall),0.20,0.02,glow*((1.1+3.2*burn)*lick*shine),fade:2.2)
+            }
             if burn>0.01 {
                 s.spark(at+Y*0.1*size,size*0.9,fire*(1.1*burn*shine))
                 s.lamps.append(Lamp(at:at-line*size*1.3-Y*0.6*size,reach:60,color:fire*(7*burn*shine),size:4))
