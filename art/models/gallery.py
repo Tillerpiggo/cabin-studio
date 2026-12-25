@@ -426,17 +426,22 @@ def growth():
 
 
 def grain(n, cells, octaves=4, seed=0, gain=0.55):
-    """Noise from -1 to 1 on a square that repeats without a seam."""
-    rng, out, amp = np.random.default_rng(seed), np.zeros((n, n)), 1.0
-    for _ in range(octaves):
-        g = rng.uniform(-1, 1, (cells, cells))
+    """Noise from -1 to 1 on a picture that repeats without a seam. Both sizes may be
+    (rows, columns)."""
+    (h, w), (a, b) = (k if isinstance(k, tuple) else (k, k) for k in (n, cells))
+    rng, out, amp = np.random.default_rng(seed), np.zeros((h, w)), 1.0
+
+    def steps(n, cells):
         t = np.arange(n) / n * cells
         i, f = t.astype(int), t % 1
-        f = f * f * f * (f * (f * 6 - 15) + 10)
-        j = (i + 1) % cells
+        return i, (i + 1) % cells, f * f * f * (f * (f * 6 - 15) + 10)
+    for _ in range(octaves):
+        g = rng.uniform(-1, 1, (a, b))
+        i, j, f = steps(w, b)
         x = g[:, i] * (1 - f) + g[:, j] * f
+        i, j, f = steps(h, a)
         out += amp * (x[i] * (1 - f)[:, None] + x[j] * f[:, None])
-        cells, amp = cells * 2, amp * gain
+        a, b, amp = a * 2, b * 2, amp * gain
     return out
 
 
@@ -588,4 +593,309 @@ def crystal():
     return {"title": "Crystal"}
 
 
-models = {f.__name__: f for f in (mirrorball, crystal)}
+# --------------------------------------------------------------------- speaker
+
+def filleted(points, radii, steps=4, gap=9.0):
+    """A line with round corners. Returns its points, which way it faces (to the right
+    of where it goes) and how far along each point is."""
+    p = np.asarray(points, float)
+    radii = np.broadcast_to(np.asarray(radii, float), (len(p),))
+    right = lambda t: np.array([t[1], -t[0]])
+    way = [unit(b - a) for a, b in zip(p, p[1:])]
+    out, nor = [p[0]], [right(way[0])]
+    for i in range(1, len(p) - 1):
+        a, b, r = way[i - 1], way[i], radii[i]
+        turn = math.atan2(a[0] * b[1] - a[1] * b[0], a @ b)
+        cut = min(r * math.tan(abs(turn) / 2), 0.49 * np.linalg.norm(p[i] - p[i - 1]), 0.49 * np.linalg.norm(p[i + 1] - p[i]))
+        r = cut / max(1e-9, math.tan(abs(turn) / 2)) * (1 if turn > 0 else -1)
+        heart = p[i] - a * cut - right(a) * r
+        for k in range(steps + 1):
+            c, s_ = math.cos(turn * k / steps), math.sin(turn * k / steps)
+            m = right(np.array([a[0] * c - a[1] * s_, a[0] * s_ + a[1] * c]))
+            out.append(heart + m * r)
+            nor.append(m)
+    out.append(p[-1])
+    nor.append(right(way[-1]))
+    # Long straight parts get points in between, so that they can bend.
+    line, face = [out[0]], [nor[0]]
+    for k in range(1, len(out)):
+        n = max(1, math.ceil(np.linalg.norm(out[k] - out[k - 1]) / gap - 1e-6))
+        for j in range(1, n + 1):
+            line.append(out[k - 1] + (out[k] - out[k - 1]) * j / n)
+            face.append(unit(nor[k - 1] + (nor[k] - nor[k - 1]) * j / n))
+    line = np.array(line)
+    return line, np.array(face), np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+
+
+def outward(clay):
+    """Turns every face to the side its normals are on."""
+    p, n = clay.points, clay.nor
+    for i, f in enumerate(clay.faces):
+        q = p[list(f)]
+        m = np.cross(q[2] - q[0], q[3 % len(f)] - q[1]) if len(f) == 4 else np.cross(q[1] - q[0], q[2] - q[0])
+        if m @ n[list(f)].sum(0) < 0:
+            clay.faces[i] = f[::-1]
+    return clay
+
+
+def spun(line, around=48, material=0, held=True, wave=None, **carry):
+    """Turns a line from `filleted` around z. `held` parts have one normal, z, so that
+    they stay in one piece on whatever they sit on; the picture `turned` tilts it."""
+    (p, n, far), m = line, len(line[0])
+    w = np.arange(around) / around * TAU
+    r = np.repeat(p[:, 0:1], around, 1)
+    if wave is not None:
+        r = wave(r, np.repeat(w[None], m, 0), np.repeat(np.arange(m)[:, None], around, 1))
+    points = np.stack([r * np.cos(w), r * np.sin(w), np.repeat(p[:, 1:2], around, 1)], -1).reshape(-1, 3)
+    c = Clay(points, grid(m, around, wrap_v=True), material, **{k: np.repeat(np.asarray(v, float), around, 0) if np.ndim(v) and len(v) == m else v for k, v in carry.items()})
+    c.nor = np.stack([n[:, 0:1] * np.cos(w), n[:, 0:1] * np.sin(w), np.repeat(n[:, 1:2], around, 1)], -1).reshape(-1, 3)
+    outward(c)
+    if held:
+        tilt = np.arctan2(n[:, 0], n[:, 1]) / math.pi + 0.5
+        dress(c, np.stack([np.repeat(far * 64, around), np.repeat(tilt, around)], 1), (0, 0, 1))
+        c.along = np.repeat(tilt * 0.35, around)
+    else:
+        c.uv = np.stack([np.repeat(far, around), np.tile(w / TAU, m)], 1)
+    return c
+
+
+def kept(clay, rows):
+    """Marks points in turns, or the lighter versions would drop those of flat parts,
+    and these could no longer twist."""
+    k = np.arange(len(clay.points))
+    clay.along = 1.0 * ((k // rows + k % rows) % 2)
+    return clay
+
+
+def turned():
+    """The tilt of a turned part from its inside (lowest row) to its outside, with the
+    fine lines a lathe leaves."""
+    h, w = 128, 16
+    lean = np.linspace(-1, 1, h)[:, None] * math.pi / 2
+    lean = lean * 127 / 128 + np.random.default_rng(3).normal(0, 0.022, w)[None] * np.cos(lean)
+    return picture("Turned", np.stack([0.5 + 0.5 * np.sin(lean), np.full((h, w), 0.5), 0.5 + 0.5 * np.cos(lean)], -1), False)
+
+
+def rounded(w, h, r, gap=0.045, corner=8, extra=()):
+    """A rectangle with round corners from the middle of its lower side, counterclockwise:
+    points, which way they face, how far along they are."""
+    p, n = [], []
+    x, y = w / 2 - r, h / 2 - r
+
+    def line(a, b, m, add=()):
+        k = max(1, math.ceil(math.dist(a, b) / gap))
+        t = np.linspace(0, 1, k + 1)
+        for e in add:
+            t[np.argmin(np.abs(t[1:-1] - e)) + 1] = e
+        for q in t[:-1]:
+            p.append((a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q))
+            n.append(m)
+
+    def bow(cx, cy, start):
+        for k in range(corner):
+            a = start + math.pi / 2 * k / corner
+            p.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+            n.append((math.cos(a), math.sin(a)))
+    line((0, -h / 2), (x, -h / 2), (0, -1))
+    bow(x, -y, -math.pi / 2)
+    line((w / 2, -y), (w / 2, y), (1, 0), [(e + y) / (2 * y) for e in extra])
+    bow(x, y, 0)
+    line((x, h / 2), (-x, h / 2), (0, 1))
+    bow(-x, y, math.pi / 2)
+    line((-w / 2, y), (-w / 2, -y), (-1, 0), [(y - e) / (2 * y) for e in extra])
+    bow(-x, -y, math.pi)
+    line((-x, -h / 2), (0, -h / 2), (0, -1))
+    p, n = np.array(p), np.array(n, float)
+    far = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(np.concatenate([p, p[:1]]), axis=0), axis=1))])
+    return p, n, far[:-1] / far[-1]
+
+
+def framed(loop, line, material=0, held=False, wide=1.0, laps=2.0, **carry):
+    """Runs a line (outward, up) around a loop in the xy plane."""
+    (p, n, far), (q, m, s) = loop, line
+    a, b = len(p), len(q)
+    points = np.concatenate([(p[:, None] + n[:, None] * q[None, :, 0:1]), np.broadcast_to(q[None, :, 1:2], (a, b, 1))], -1).reshape(-1, 3)
+    c = Clay(points, grid(a, b, wrap_u=True), material, **carry)
+    c.nor = np.concatenate([n[:, None] * m[None, :, 0:1], np.broadcast_to(m[None, :, 1:2], (a, b, 1))], -1).reshape(-1, 3)
+    outward(c)
+    if held:
+        tilt = np.arctan2(m[:, 0], m[:, 1]) / math.pi + 0.5
+        c.along = np.tile(tilt * 0.35, a)
+        return dress(c, np.stack([np.tile(s * 64, a), np.tile(tilt, a)], 1), (0, 0, 1))
+    c.uv = np.stack([np.repeat(far * laps, b), np.tile(s / wide, a)], 1)
+    return kept(c, b)
+
+
+def pierced(edge, heart, hole, size, rings=6, material=0, **carry):
+    """A plate in the xy plane with a round hole. A picture of `size` lies over it."""
+    heart, edge = np.array(heart, float), np.asarray(edge, float)
+    d = edge - heart
+    far, w = np.hypot(d[:, 0], d[:, 1]), np.arctan2(d[:, 1], d[:, 0])
+    # What covers the edge of the hole darkens it, but not farther out.
+    skirt = hole + min(0.02, hole * 0.2)
+    r = np.concatenate([np.full((1, len(far)), hole), skirt + (far - skirt)[None] * np.linspace(0, 1, rings - 1)[:, None]])
+    points = np.stack([heart[0] + r * np.cos(w), heart[1] + r * np.sin(w), 0 * r], -1).reshape(-1, 3)
+    c = dress(Clay(points, grid(rings, len(edge), wrap_v=True), material, **carry), points[:, :2] / np.array(size) + 0.5, (0, 0, 1))
+    return kept(outward(c), len(edge))
+
+
+def raked(size, hearts, margin, corner, n=(800, 288), wide=0.0172):
+    """Lacquer raked like sand: rings around some places (x, y, radius) that meet where
+    they are as far out, and a smooth margin."""
+    y, x = ((np.arange(k) + 0.5) / k * s - s / 2 for k, s in zip(n, size[::-1]))
+    x, y = np.meshgrid(x, y)
+    far = np.stack([np.hypot(x - a, y - b) for a, b, _ in hearts])
+    out = far - np.array([c for _, _, c in hearts])[:, None, None]
+    who = out.argmin(0)[None]
+    pick = lambda k: np.take_along_axis(k, who, 0)[0]
+    way = np.stack([pick(np.stack([p - h[k] for h in hearts]) / far) for k, p in enumerate((x, y))], -1)
+    t = pick(out) / wide % 1
+    q = np.maximum(np.abs(np.stack([x, y], -1)) - np.array(size) / 2 + margin + corner, 0)
+    inside = smooth(0.0, -0.004, np.hypot(q[..., 0], q[..., 1]) - corner) * (pick(out) > 0)
+    slope = -0.60 * np.cos(math.pi * t) * smooth(0, 0.10, np.minimum(t, 1 - t)) * inside
+    m = unit(np.concatenate([way * slope[..., None], np.ones(n + (1,))], -1)) * 0.5 + 0.5
+    m[..., :2] = np.round(m[..., :2] * 25) / 25
+    m[..., 2] = 1
+    return picture("Raked", m, False)
+
+
+def walnut(h=256, w=1024):
+    """Oiled walnut. The grain runs along the rows, and both ends fit together."""
+    u, v = np.meshgrid(np.arange(w) / w, (np.arange(h) + 0.5) / h)
+    bend = grain((h, w), (2, 3), 3, 5, 0.4)
+    across = v - 0.46 + 0.10 * bend
+    rings = np.sqrt(across ** 2 + (0.13 + 0.10 * np.cos(TAU * u) + 0.05 * np.cos(2 * TAU * u + 1.3)) ** 2) * 21 + 0.5 * grain((h, w), (5, 4), 3, 9)
+    late = rings % 1
+    late = smooth(0.35, 0.93, late) * smooth(1.0, 0.93, late)
+    fiber, pores = grain((h, w), (52, 5), 3, 2, 0.7), grain((h, w), (110, 40), 2, 4, 0.6)
+    tone = 0.56 + 0.20 * grain((h, w), (3, 2), 2, 8) - 0.27 * late + 0.15 * fiber - 0.30 * smooth(0.45, 0.8, pores)
+    tone = np.round(np.clip(tone, 0, 1) * 23) / 23
+    c = np.where(tone[..., None] < 0.5, mix(W(0x2e1b11), W(0x75492d), tone[..., None] * 2), mix(W(0x75492d), W(0xb58359), tone[..., None] * 2 - 1))
+    return picture("Walnut", printed(c))
+
+
+def speaker():
+    wide, high, deep = 0.62, 1.58, 0.46
+    low, small = -0.215, 0.405   # where the two cones sit, from the middle
+    front, back = facing((0, -1, 0)), facing((0, 1, 0))
+    WOOD, LACQUER, COPPER, RUBBER, CONE, DARK, BRIGHT = range(7)
+    still, moving = [], []
+
+    def on_front(c, x=0.0, y=0.0, z=0.0):
+        return put(put(c, None, (x, y, z)), front, (0, -deep / 2, 0))
+
+    def on_back(c, x=0.0, y=0.0, z=0.0):
+        return put(put(c, None, (x, y, z)), back, (0, deep / 2, 0))
+    # The body: one board of walnut bent all the way round.
+    shell = framed(rounded(wide, high, 0.105), filleted([(-0.060, -0.030), (-0.030, -0.030), (-0.030, 0), (0, 0), (0, -deep), (-0.030, -deep), (-0.030, -deep + 0.030), (-0.060, -deep + 0.030)], [0, 0.001, 0.005, 0.018, 0.018, 0.005, 0.001, 0], 5, 0.055), WOOD, wide=0.62)
+    still.append(on_front(shell))
+    # The front: lacquer raked around both cones, so that the lines meet between them.
+    w, h = wide - 0.072, high - 0.072
+    big, tiny, margin = 0.236, 0.122, 0.013
+    hearts = [(0, low, big + 0.014), (0, small, tiny + 0.014)]
+    a, c_ = (hearts[0][2] - hearts[1][2]) / 2, (small - low) / 2
+    curve = lambda x: (low + small) / 2 + a * np.sqrt(1 + x * x / (c_ * c_ - a * a))
+    meet = float(curve(w / 2 - margin))
+    loop = rounded(w, h, 0.105 - 0.036, extra=[meet])
+    rim = framed(loop, filleted([(-margin, 0), (0, 0), (0, -0.04)], [0, 0.009, 0], 5), LACQUER)
+    rim.uv = np.full((len(rim.points), 2), 0.002)
+    p = loop[0] - loop[1] * margin
+    x = np.linspace(-w / 2 + margin, w / 2 - margin, 13)
+    line = np.stack([x, curve(x)], 1)
+    top = p[:, 1] > meet - 1e-6
+    k = np.nonzero(top & ~np.roll(top, 1))[0][0]
+    upper, lower = np.roll(p, -k, 0)[:top.sum()], np.roll(p, -k - top.sum() + 1, 0)[:len(p) - top.sum() + 2]
+    face = [rim, pierced(np.concatenate([lower, line[::-1][1:-1]]), (0, low), big - 0.008, (w, h), 7, LACQUER),
+            pierced(np.concatenate([upper, line[1:-1]]), (0, small), tiny - 0.008, (w, h), 6, LACQUER)]
+    plain = [fuse([c]) for c in face]
+    still += [on_front(c, z=0.004) for c in face]
+
+    def trim(R, width, around):
+        t = np.linspace(-1, 1, 11)
+        t = 0.5 * (t + np.sign(t) * np.abs(t) ** 2.2)
+        line = np.stack([R - width * (1 - t) / 2, 0.003 + 0.0115 * (1 - np.abs(t) ** 2.6)], 1)
+        line = np.concatenate([[[R - width, -0.012]], line, [[R, -0.001]]])
+        slope = np.gradient(line, axis=0)
+        slope[0], slope[-1] = (0, 1), (0, -1)
+        return spun((line, unit(np.stack([-slope[:, 1], slope[:, 0]], 1)), np.arange(13) / 640), around, COPPER)
+
+    def screws(R, width, bolts, size):
+        head = filleted([(size, -0.002), (size, 0.0038), (size * 0.62, 0.0038), (size * 0.56, 0.0006), (0.0002, 0.0006)][::-1], [0, 0, 0, 0.0016, 0], 2)
+        hexed = lambda r, w, i: np.where(i < 3, r * math.cos(math.pi / 6) / np.cos((w % (TAU / 6)) - math.pi / 6), r)
+        ways = [TAU * (k + 0.5) / bolts for k in range(bolts)]
+        return [put(spun(head, 12, DARK, wave=hexed), about((0, 0, 1), k * 0.7), ((R - width * 0.5) * math.cos(w), (R - width * 0.5) * math.sin(w), 0.0138)) for k, w in enumerate(ways)]
+
+    def driver(R, at, width, depth, neck, cap, dome, rows, around, bolts, out):
+        """One loudspeaker, with its cone moved by `out`. Returns what stands and what moves."""
+        inner = R - width
+        fixed = [trim(R, width, around)] + screws(R, width, bolts, 0.0078 if R > 0.2 else 0.0055)
+        fixed.append(spun(filleted([(R - 0.001, 0.0), (R + 0.001, 0.0032), (R + 0.0045, 0.0032), (R + 0.0055, -0.001)], [0, 0.001, 0.001, 0], 2), around, BRIGHT, glow=1))
+        # The roll of rubber follows the cone.
+        roll = width * 1.1
+        rc = inner - roll
+        t = np.linspace(0, 1, 11)
+        lean = t + 0.10 * np.sin(TAU * t) * np.sign(out) * min(1, abs(out) * 14)
+        line = np.stack([rc + roll * lean - 0.002 + 0.004 * t, out * smooth(1, 0, t) + (roll * 0.50 - abs(out) * 0.10) * np.sin(math.pi * t) ** 0.72], 1)
+        slope = np.gradient(line, axis=0)
+        roll_ = spun((line, unit(np.stack([-slope[:, 1], slope[:, 0]], 1)), np.arange(11) / 640), around, RUBBER)
+        r = np.linspace(0, 1, rows)
+        z = -depth * (1 - r) ** 1.30
+        for rib in (0.58, 0.72, 0.86):
+            z = z + depth * 0.05 * np.exp(-((r - rib) / 0.026) ** 2)
+        line = np.stack([neck + (rc + 0.002 - neck) * r, z + out], 1)
+        slope = np.gradient(line, axis=0)
+        cone = spun((line, unit(np.stack([-slope[:, 1], slope[:, 0]], 1)), np.arange(rows) / 640), around, CONE)
+        z0 = float(np.interp(cap, line[:, 0], line[:, 1]))
+        t = np.linspace(0, math.pi / 2, 9)
+        line = np.stack([np.maximum(cap * np.sin(t), 0.0004), z0 + dome * np.cos(t)], 1)
+        line = np.concatenate([line, [[cap + 0.003, z0 - 0.001]]])
+        slope = np.gradient(line, axis=0)
+        ball_ = spun((line, unit(np.stack([-slope[:, 1], slope[:, 0]], 1)), np.arange(10) / 640), around, COPPER)
+        return fuse(fixed), [on_front(c, 0, at, 0.004) for c in (roll_, cone, ball_)]
+    kick = lambda t: float(np.interp(t % 1, np.arange(13) / 12, [0, 0.86, 1, 0.62, 0.16, -0.20, -0.34, -0.30, -0.18, -0.08, -0.03, -0.01, 0]))
+    big_ = lambda t: driver(big, low, 0.036, 0.088, 0.050, 0.060, 0.030, 30, 64, 8, 0.048 * kick(t))
+    tiny_ = lambda t: driver(tiny, small, 0.022, 0.040, 0.020, 0.029, 0.034, 24, 48, 6, 0.018 * kick(t + 0.5))
+    still += [on_front(big_(0)[0], 0, low, 0.004), on_front(tiny_(0)[0], 0, small, 0.004)]
+    # A plate with a small wave on it, and a lamp.
+    plate = framed(rounded(0.118, 0.026, 0.0129, 0.02, 6), filleted([(-0.0125, 0.0045), (0, 0.0045), (0, -0.002)], [0, 0.0025, 0], 3), DARK, held=True)
+    x = np.linspace(-0.040, 0.026, 46)
+    wave = tube(np.stack([x, 0.0052 * np.sin((x + 0.007) / 0.066 * TAU * 2.5) * np.exp(-((x + 0.007) / 0.024) ** 2), 0 * x + 0.0045], 1), 0.0011, 5, True, BRIGHT, glow=1)
+    lamp = spun(filleted([(0.0002, 0.0072), (0.0030, 0.0070), (0.0042, 0.0042)], [0, 0.001, 0], 2), 14, BRIGHT, glow=1)
+    y = -h / 2 + 0.075
+    still += [on_front(c, 0, y, 0.004) for c in (plate, dress(wave, (0.5, 0.5), (0, 0, 1)), put(lamp, None, (0.044, 0, 0)))]
+    # The back is raked in the same way, around the port and a dish for the cable.
+    still += [on_back(fuse([c]), z=-0.010) for c in plain]
+    port = filleted([(0.062, -0.20), (0.062, -0.07), (tiny - 0.020, 0.004)], [0, 0.09, 0], 9, 0.05)
+    dish = filleted([(0.0004, -0.020), (0.100, -0.020), (0.102, -0.014), (0.134, -0.014), (0.136, -0.008), (0.168, -0.008), (0.170, -0.002), (big - 0.034, -0.002)], [0, 0.002, 0.002, 0.002, 0.002, 0.002, 0.002, 0], 1, 0.06)
+    still += [on_back(c, 0, small, -0.006) for c in [trim(tiny, 0.022, 48), spun(port, 48, DARK), put(spun(filleted([(0.0004, 0), (0.0625, 0)], 0), 48, RUBBER), None, (0, 0, -0.19))]]
+    still += [on_back(c, 0, low, -0.006) for c in [trim(big, 0.036, 64), spun(dish, 64, DARK)] + screws(big, 0.036, 8, 0.0078)]
+    for side in (-1, 1):
+        knurl = lambda r, w, i: r * (1 + np.where((i > 2) & (i < 9), 0.035 * np.sign(np.sin(w * 12)), 0))
+        post = spun(filleted([(0.034, 0.0), (0.034, 0.006), (0.024, 0.009), (0.024, 0.044), (0.013, 0.050), (0.0004, 0.050)][::-1], [0, 0.002, 0.004, 0.003, 0.002, 0], 2), 48, COPPER, wave=knurl)
+        still.append(on_back(post, side * 0.052, low, -0.026))
+    # Four cones to stand on, each on a small disc.
+    for x in (-0.205, 0.205):
+        for y in (-0.145, 0.145):
+            foot = spun(filleted([(0.0004, -0.078), (0.025, -0.078), (0.025, -0.067), (0.009, -0.067), (0.026, -0.016), (0.036, -0.012), (0.036, 0.004)], [0, 0.002, 0.002, 0.001, 0.004, 0.003, 0], 2), 24, COPPER, held=False)
+            still.append(put(dress(foot, (0.5, 0.5), foot.nor), None, (x, y, -high / 2)))
+    still = fuse(still)
+    move_ = lambda t: fuse(big_(t)[1] + tiny_(t)[1])
+    first = move_(0)
+    all_ = fuse([still, first])
+    up = np.array([0, 0, high / 2 + 0.078])
+    all_.points = all_.points + up
+    poses = [np.concatenate([still.points, move_(k / 12).points]) + up for k in range(12)]
+    lathed = turned()
+    mats = [clad(paint("Walnut", rough=0.38, coat=0.55, corners=False), walnut()),
+            clad(paint("Lacquer", 0xeee2ca, rough=0.30, coat=0.8, corners=False), bump=raked((w, h), hearts, margin, 0.056)),
+            clad(paint("Copper", 0xf0a06c, metal=1, rough=0.34, corners=False), bump=lathed),
+            clad(paint("Rubber", 0x141418, rough=0.50, corners=False), bump=lathed),
+            clad(paint("Cone", 0xe8915a, metal=1, rough=0.40, corners=False), bump=lathed),
+            clad(paint("Dark metal", 0x33353c, metal=0.7, rough=0.40, corners=False), bump=lathed),
+            paint("Ring of light", 0x30180a, rough=0.4, glow=0xffa24a, strength=1.1, played=1, corners=False)]
+    ob = stand("Speaker", all_, mats)
+    move(ob, poses, 0.5)
+    return {"title": "Speaker", "poses": 12}
+
+
+models = {f.__name__: f for f in (mirrorball, crystal, speaker)}
