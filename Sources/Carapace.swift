@@ -401,32 +401,30 @@ extension Diorama {
         s.add("roadspikes",spikes)
 
         // MARK: Pillars
-        // Announced ones hang over slabs beside the road. They come down in a row and leave with the note.
+        // On the note the nearest pair shoots up, and behind it one more on every quarter
+        // of a beat, as long as it is held. Before that only their feet can be seen.
         var columns=[Prop](),ledges=[Prop]()
         for n in c.strikes where n.pad==7 {
-            let a=ago(n),z=Float(n.after)
-            for i in 0..<min(30,7+Int(Float(n.long)*pace/5.6)) {
-                let o=4.6+5.6*Float(i),d=o-a*pace,late=max(0.075*Float(i),(o-36)/pace),t=a-late
-                if d<(-4) || d>Road.front-4 {continue}
-                let fall=t<0 ? 7.5*sq(min(1,-t/0.13)):0,leave=9*sq(max(0,z-0.03*Float(i))/0.35)
-                if leave>14 {continue}
+            let a=ago(n),long=max(0.5,Float(n.long)),z=max(0,a-long),lo=max(0,Int((a*pace-8.6)/5.6)),hi=min(Int(long*4+0.01),Int(max(-1,(a*pace+Road.front-8.6)/5.6)))
+            if lo>hi {continue}
+            for i in lo...hi {
+                let d=4.6+5.6*Float(i)-a*pace,t=a-0.25*Float(i),sink=z-0.010*max(0,d),leave=9*sq(max(0,sink-0.22)/0.35)
+                if d<(-4) || leave>14 {continue}
+                let tall=t<0 ? 0:(0.30+0.70*(1-sq(1-min(1,t/0.14)))+0.02*exp(-t*6)*sin(t*40))*(1-smooth(0,0.26,sink)),hit:Float=t<0 ? 0:exp(-t*4.5)
                 for side:Float in [-1,1] {
-                    let f=road[d],p0=road.place(d,side*2.45,fall+leave),sunk:Float=t<0 ? 0:0.10*exp(-t*7)*cos(t*24)*hard
-                    // The slab gives way under the blow. Its near edge is a line of light.
-                    if a > -6.4 {
-                        let on=V3(sin(f.turn),0,-cos(f.turn)),over=V3(cos(f.turn),0,sin(f.turn)),lit=world(d)[.pillar]*((0.22+1.8*(t<0 ? 0:exp(-t*4)))*n.v*shine)
-                        let near=road.place(d,side*2.36,-0.01-sunk-1.3*leave)-on*0.95,tip=near+on*0.24
-                        var q=Prop(at:near,sizes:V3(1.75,0.90,1),turn:spin(-f.turn)*spin(-Float.pi/2,X))
-                        q.tint=V4(world(d)[.glass]*0.8,1);q.skin.w = -0.62;q.glow=V4(lit,0);ledges.append(q)
-                        for k:Float in [-1,1] {s.beam(near+over*(k*0.88),tip,0.010,0.010,lit)}
-                    }
-                    var p=Prop(at:p0,size:1.0*smooth(-7,-6.2,a),turn:spin(-f.turn))
-                    let hit:Float=t<0 ? 0:4*exp(-t*4.5)
-                    p.glow=V4(world(d)[.pillar]*((0.55+hit)*n.v*shine),0);columns.append(p)
+                    let f=road[d],p0=road.place(d,side*2.45,-leave),sunk:Float=t<0 ? 0:0.12*exp(-t*7)*cos(t*24)*hard
+                    // The slab gives way under the push. Its near edge is a line of light.
+                    let on=V3(sin(f.turn),0,-cos(f.turn)),over=V3(cos(f.turn),0,sin(f.turn)),lit=world(d)[.pillar]*((0.22+1.8*hit)*n.v*shine)
+                    let near=road.place(d,side*2.36,-0.01-sunk-leave)-on*0.95,tip=near+on*0.24
+                    var q=Prop(at:near,sizes:V3(1.75,0.90,1),turn:spin(-f.turn)*spin(-Float.pi/2,X))
+                    q.tint=V4(world(d)[.glass]*0.8,1);q.skin.w = -0.62;q.glow=V4(lit,0);ledges.append(q)
+                    for k:Float in [-1,1] {s.beam(near+over*(k*0.88),tip,0.010,0.010,lit)}
+                    var p=Prop(at:p0-Y*sunk,size:1,turn:spin(-f.turn));p.move.x=0.8*clamp(tall,0,1)
+                    p.glow=V4(world(d)[.pillar]*((0.55+4*hit)*n.v*shine),0);columns.append(p)
                     if t>=0,t<0.55,leave<0.5 {
                         let at=V3(p0.x,0.02,p0.z),k=n.v*shine*sq(1-t/0.55)
                         s.halo(at,right,ahead,0.65+5*t,0.035,here[.pillar]*(3.4*k),26)
-                        if i<4 {s.lamps.append(Lamp(at:at+Y*0.35-right*side*0.6,reach:4.5,color:here[.pillar]*(3.2*n.v*shine*exp(-t*6)),size:0.4))}
+                        s.lamps.append(Lamp(at:at+Y*(0.35+3*tall)-right*side*0.6,reach:4.5,color:here[.pillar]*(3.2*n.v*shine*exp(-t*6)),size:0.4))
                     }
                 }
             }

@@ -674,32 +674,39 @@ def roadspikes():
 
 
 def roadpillar():
-    """A ribbed column on a heavy foot, six units tall."""
+    """A column on a heavy foot that telescopes up to six units, the thinnest part first."""
     STEEL = np.array([0.34, 0.35, 0.42])
-    parts = []
     def octagon(profile, material, n=8, turn=0.5, **k):
         return lathe(np.asarray(profile, float), n, material, **k).turn(turn * TAU / n)
-    parts.append(octagon([(0.001, 0.0), (0.50, 0.0), (0.62, 0.10), (0.62, 0.36), (0.585, 0.42), (0.50, 0.46), (0.42, 0.46)], 0, color=STEEL * 0.24))
-    parts.append(octagon([(0.44, -0.004), (0.10, -0.004)], 1, color=1, glow=1.0))
-    parts[-1].along[:] = 0
-    flutes = lambda r, z, w, u: (r * (1 - 0.13 * np.abs(np.cos(w * 8)) ** 3), z)
-    parts.append(lathe(np.array([(0.37, z) for z in np.linspace(0.40, 5.70, 12)]), 96, 0, wave=flutes, color=STEEL * 0.8))
-    for k in range(11):
-        z = 0.72 + k * 0.45
-        big = k % 3 == 0
-        r = 0.47 if big else 0.425
-        h = 0.105 if big else 0.055
-        parts.append(octagon([(0.34, z), (r - 0.03, z), (r, z + 0.03), (r, z + h), (r - 0.03, z + h + 0.03), (0.34, z + h + 0.03)], 0, color=STEEL * (1.4 if big else 1.0)))
-        if big:
-            parts.append(octagon([(r + 0.004, z + 0.045), (r + 0.004, z + 0.090)], 1, color=1, glow=1.0))
-            parts[-1].along[:] = z / 6
-    # Four tall slits of light.
-    for k in range(4):
-        parts.append(block(0.030, 0.020, 4.6, 0.004, 1, 1.0, glow=0.55).move(0, -0.372, 0.75).turn(k * TAU / 4 + TAU / 8))
-        parts[-1].along = parts[-1].points[:, 2] / 6
-    parts.append(octagon([(0.36, 5.66), (0.60, 5.84), (0.60, 6.0), (0.001, 6.0)], 0, color=STEEL * 1.2))
-    place("Pillar", join(parts), [paint("Iron", metal=1, rough=0.42), paint("Light", rough=0.6, base=0x050505, corners=False, glow=0x8a9cff, strength=1.0, played=1)], sharp=30)
-    return {"title": "Pillar"}
+    foot = [octagon([(0.30, 0.02), (0.50, 0.0), (0.62, 0.10), (0.62, 0.34), (0.585, 0.40), (0.52, 0.42), (0.50, 0.30), (0.30, 0.30)], 0, color=STEEL * 0.24),
+            octagon([(0.555, 0.423), (0.530, 0.423)], 1, color=1, glow=1.0)]
+    foot[1].along[:] = 0
+    foot = join(foot)
+    # Each part is as long as the others and fits into the one below it.
+    long, sections = 1.42, []
+    for k, r in enumerate((0.46, 0.41, 0.36, 0.31)):
+        parts = [lathe(np.array([(r * 0.86, z) for z in np.linspace(0.0, long, 5)]), 64, 0, wave=lambda q, z, w, u: (q * (1 - 0.12 * np.abs(np.cos(w * 8)) ** 3), z), color=STEEL * 0.8)]
+        for z, big in ((0.42, 0), (0.86, 0), (long - 0.12, 1)):
+            w, h = (r + 0.030 if k == 3 else r, 0.120) if big else (r - 0.015, 0.055)
+            parts.append(octagon([(r * 0.8, z), (w - 0.03, z), (w, z + 0.03), (w, z + h - 0.03), (w - 0.03, z + h), (0.001 if big else r * 0.8, z + h)], 0, color=STEEL * (1.4 if big else 0.25)))
+            if big:
+                parts.append(octagon([(w + 0.004, z + 0.035), (w + 0.004, z + 0.085)], 1, color=1, glow=1.0))
+        for q in range(4):
+            parts.append(block(0.030, 0.020, long - 0.30, 0.004, 1, 1.0, glow=0.55).move(0, -r * 0.875, 0.10).turn(q * TAU / 4 + TAU / 8))
+        part = join(parts)
+        part.along[:] = (0.3 + 1.36 * k + part.points[:, 2]) / 6
+        sections.append(part)
+
+    def build(o):
+        # The top one goes first. Each pulls the next one up when it is out.
+        rows = [foot]
+        for k, part in enumerate(sections):
+            up = np.clip(o * 4 - (3 - k), 0, k + 1)
+            rows.append(part.copy().move(0, 0, 0.30 - long + 0.012 * k + 1.36 * up))
+        return join(rows)
+    ob = place("Pillar", build(0), [paint("Iron", metal=1, rough=0.42), paint("Light", rough=0.6, base=0x050505, corners=False, glow=0x8a9cff, strength=1.0, played=1)], sharp=30)
+    move(ob, [build(i / 4).points for i in range(5)], 1)
+    return {"title": "Pillar", "poses": 5}
 
 
 def fin(outline, thick, material=(0, 1), color=1.0, edge=0.035, lit=None):
