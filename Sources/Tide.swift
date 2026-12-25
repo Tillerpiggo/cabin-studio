@@ -51,7 +51,8 @@ final class Tide {
         let (lake,dust)=nova.isEmpty ? (take.light(n),take.light(n/2)):take.enter("water sparks \(n)"){metal.cloud(take,nova,n)}
         take.enter("water sky \(n)"){take.compute(stages[0],[sky,noise,far,lake,dust],uniforms);take.mips(sky)}
         take.enter("water lake \(n)"){
-            let rolling=data[2].x+data[3].x+data[4].x>0,waves=take.light(rolling ? max(16,n/2):1,.plain,.r16Float,high:rolling ? max(16,n*3/4):1)
+            // About one point of the waves for each pixel they can cover.
+            let rolling=data[2].x+data[3].x+data[4].x>0,waves=take.light(rolling ? max(360,n):1,high:rolling ? max(480,n*9/10):1)
             if rolling {take.compute(stages[5],[waves],uniforms)}
             take.compute(stages[1],[lake,sky,noise,waves],uniforms);take.done(waves)
         }

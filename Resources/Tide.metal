@@ -198,41 +198,59 @@ float3 swell(float2 loc,float t,float footprint){
     }
     return float3(slope,h);
 }
+// A number together with how fast it changes across and away over the water.
+struct Slope {float v;float2 d;};
+Slope operator+(Slope a,Slope b){return {a.v+b.v,a.d+b.d};}
+Slope operator+(Slope a,float b){return {a.v+b,a.d};}
+Slope operator-(Slope a,float b){return {a.v-b,a.d};}
+Slope operator-(Slope a,Slope b){return {a.v-b.v,a.d-b.d};}
+Slope operator*(Slope a,Slope b){return {a.v*b.v,a.d*b.v+b.d*a.v};}
+Slope operator*(Slope a,float b){return {a.v*b,a.d*b};}
+Slope sine(Slope a){float c,s=sincos(a.v,c);return {s,a.d*c};}
+Slope cosine(Slope a){float c,s=sincos(a.v,c);return {c,-a.d*s};}
+Slope far(Slope a,Slope b){float r=length(float2(a.v,b.v));return {r,(a.d*a.v+b.d*b.v)/max(r,1e-5f)};}
+Slope peak(Slope a){float c=saturate(a.v),c3=c*c*c;return {c3*c,a.v>c ? float2(0):a.d*4*c3};}
+Slope fall(Slope a,float from,float to){float t=saturate((a.v-from)/(to-from));return {1-t*t*(3-2*t),-a.d*6*t*(1-t)/(to-from)};}
+float plain(Slope a){return a.v;}
+float sine(float a){return sin(a);}
+float cosine(float a){return cos(a);}
+float far(float a,float b){return length(float2(a,b));}
+float peak(float a){float c=saturate(a);return c*c*c*c;}
+float fall(float a,float from,float to){return 1-smoothstep(from,to,a);}
+float plain(float a){return a;}
 // Seismic amplitude, frequency and phase per band. The frequency of the
 // forcing is scaled down to avoid temporal aliasing at display frame rates.
-float forceField(float2 p,float3 amp,float3 k,float3 phase){
-    // Uniform band tests eliminate the unused oscillators throughout the
-    // intersection search. A bass note frequently excites only one band.
-    if(p.y>=13.)return 0;
-    float2 q=p;
-    float r=0;
-    if(amp.x>0 || amp.y>0 || (amp.z>0 && p.y<7.)){
-        q+=.06*sin(3.4*p.yx+sin(4.22*p)+amp.x*sin(phase.x));
-        if(amp.x>0 || amp.y>0)r=length(q-float2(0,2.87));
+template<typename T> T forceField(T x,T z,float3 amp,float3 k,float3 phase){
+    // Uniform band tests eliminate the unused oscillators. A bass note
+    // frequently excites only one band.
+    T sum=x*0.f;
+    if(plain(z)>=13.f)return sum;
+    T qx=x,qz=z,r=sum;
+    bool fine=amp.z>0 && plain(z)<7.f;
+    if(amp.x>0 || amp.y>0 || fine){
+        float swing=amp.x*sin(phase.x);
+        qx=x+sine(z*3.4f+sine(x*4.22f)+swing)*.06f;
+        qz=z+sine(x*3.4f+sine(z*4.22f)+swing)*.06f;
+        if(amp.x>0 || amp.y>0)r=far(qx,qz-2.87f);
     }
-    float surge=0,cross=0,spray=0;
     if(amp.x>0){
-        float z=k.x*(p.y+.16*sin(p.x*2.7+phase.x));
-        float wall=sin(z+phase.x)+.39*sin(r*k.x*1.45-phase.x)+.18*cos(p.x*k.x*1.82-phase.x);
-        surge=(.094*wall+.082*pow(saturate(wall*.79),4.f))*(.79+.26*cos(phase.x*2));
-        surge+=.039*cos(phase.x)*sin(.91*p.x+1.34*p.y);
-        q.y+=.064*wall*amp.x;
+        T wall=sine((z+sine(x*2.7f+phase.x)*.16f)*k.x+phase.x)+sine(r*(k.x*1.45f)-phase.x)*.39f+cosine(x*(k.x*1.82f)-phase.x)*.18f;
+        sum=sum+((wall*.094f+peak(wall*.79f)*.082f)*(.79f+.26f*cos(phase.x*2))+sine(x*.91f+z*1.34f)*(.039f*cos(phase.x)))*amp.x;
+        qz=qz+wall*(.064f*amp.x);
     }
     if(amp.y>0){
-        float2 xy=spin(q,.48)*k.y+.44*sin(q.yx*3.7+phase.y);
-        xy.y+=sin(r*4.3+phase.y);
-        float a=sin(xy.x+phase.y),b=cos(xy.y-phase.y);
-        cross=.039*(a+b+1.29*a*b)*(.68+.33*sin(phase.y*2))+.032*cos(k.y*r-phase.y);
+        T a=sine((qx*cos(.48f)-qz*sin(.48f))*k.y+sine(qz*3.7f+phase.y)*.44f+phase.y);
+        T b=cosine((qx*sin(.48f)+qz*cos(.48f))*k.y+sine(qx*3.7f+phase.y)*.44f+sine(r*4.3f+phase.y)-phase.y);
+        sum=sum+((a+b+a*b*1.29f)*(.039f*(.68f+.33f*sin(phase.y*2)))+cosine(r*k.y-phase.y)*.032f)*amp.y;
     }
-    if(amp.z>0 && p.y<7.){
-        float2 s=q*k.z+sin(q*5.8+phase.z);
-        float peaks=sin(s.x+phase.z)*sin(s.y*.88-phase.z)+.44*sin(.75*(s.x+s.y)+phase.z);
-        spray=.015*peaks+.063*pow(saturate(peaks*.72),4.f)*(.65+.40*cos(phase.z+4*p.x));
+    if(fine){
+        T sx=qx*k.z+sine(qx*5.8f+phase.z),sz=qz*k.z+sine(qz*5.8f+phase.z);
+        T peaks=sine(sx+phase.z)*sine(sz*.88f-phase.z)+sine((sx+sz)*.75f+phase.z)*.44f;
+        sum=sum+(peaks*.015f+peak(peaks*.72f)*(cosine(x*4.f+phase.z)*.40f+.65f)*.063f)*fall(z,3.5f,7.f)*amp.z;
     }
-    float fade=1-smoothstep(4.,13.,p.y);
-    float fine=1-smoothstep(3.5,7.,p.y);
-    return dot(amp,float3(surge,cross,spray*fine))*fade;
+    return sum*fall(z,4.f,13.f);
 }
+float forceField(float2 p,float3 amp,float3 k,float3 phase){return forceField<float>(p.x,p.y,amp,k,phase);}
 float3 waveNumbers(constant float4* u){
     return clamp(float3(u[2].y,u[3].y,u[4].y),float3(18,33,80),float3(54,109,210))*float3(.154,.21,.265);
 }
@@ -241,14 +259,18 @@ float3 amplitudes(constant float4* u){
     return a/max(1.f,dot(a,float3(.50,.49,.46)));
 }
 // The bass waves as the camera sees them: across by column of the picture, down
-// by how close the water is. A viewing ray runs straight down this picture, so
-// it finds its way here and asks the waves themselves only where it lands.
+// by how close the water is, with more rows for the water far away. A viewing
+// ray runs straight down this picture, so the waves are worked out once for each
+// of its points and never by the rays. Height first, then the slopes.
 float nearest(float3 amp){return 1.045/(1-dot(amp,float3(.32,.18,.115)));}
+constant float WIDE=1.004;
 kernel void rise(texture2d<float,access::write> out [[texture(0)]],constant float4* u [[buffer(0)]],uint2 id [[thread_position_in_grid]]){
     float3 amp=amplitudes(u);
     float2 at=(float2(id)+.5)/float2(out.get_width(),out.get_height());
-    float close=at.y*nearest(amp);
-    out.write(forceField(float2((at.x*2-1)*1.004,1.42)/close,amp,waveNumbers(u),float3(u[2].z,u[3].z,u[4].z)),id);
+    float close=sq(at.y)*nearest(amp);
+    Slope x={(at.x*2-1)*WIDE/close,float2(1,0)},z={1.42f/close,float2(0,1)};
+    Slope h=forceField<Slope>(x,z,amp,waveNumbers(u),float3(u[2].z,u[3].z,u[4].z));
+    out.write(float4(h.v,h.d,1),id);
 }
 // Find the closest water intersection along the viewing ray instead of
 // stretching a flat reflection. Steep waves can occlude their own troughs.
@@ -275,37 +297,26 @@ float3 waterHit(float2 ray,float3 amp,float3 k,float3 phase,texture2d<float> map
     float3 tall=calm*float3(.25*now.x+.042,.133*now.y+.034,.095)*fade;
     float crest=tall.x+tall.y+tall.z;
     float stride=1/max(1e-6f,fall*(1+length(ray)*climb));
-    // Where the ray runs in the picture of the waves, and how far off a value
-    // between two of its rows can be.
-    float close=1.42/ray.y,scale=1/nearest(amp),across=ray.x*close*.5/1.004+.5;
-    float3 bend=tall*sq(1.42*nearest(amp)/map.get_height())*float3(sq(k.x*2),sq(k.y*1.7),sq(k.z*1.5))*.125;
+    // Where the ray runs in the picture of the waves.
+    float down=1.42/(ray.y*nearest(amp)),across=ray.x*.71/(ray.y*WIDE)+.5;
     float hi=-range,lo=-range,under=0;
     for(int i=max(1,int((range-crest)/fall));i<=int(steps);){
-        float h=range*(1-2*float(i)/steps),v=close/(1-h),w=1/sq(v*v);
-        float clear=h-map.sample(linearEdge,float2(across,v*scale),level(0)).x-dot(min(bend*w,2*tall),float3(1))-.0006;
-        if(clear<=0){
-            clear=h-forceField(ray*(1-h),amp,k,phase);
-            if(clear<0){lo=h;under=clear;hi=range*(1-2*float(i-1)/steps);break;}
-        }
+        float h=range*(1-2*float(i)/steps),clear=h-map.sample(linearEdge,float2(across,sqrt(down/(1-h))),level(0)).x;
+        if(clear<0){lo=h;under=clear;hi=range*(1-2*float(i-1)/steps);break;}
         i+=max(1,int(clear*stride));
     }
     if(under<0){
         // Between two steps the water is nearly straight.
-        float over=hi-forceField(ray*(1-hi),amp,k,phase);
+        float over=hi-map.sample(linearEdge,float2(across,sqrt(down/(1-hi))),level(0)).x;
         if(over>0){
             for(int j=0;j<3;j++){
-                float h=(lo*over-hi*under)/(over-under),clear=h-forceField(ray*(1-h),amp,k,phase);
+                float h=(lo*over-hi*under)/(over-under),clear=h-map.sample(linearEdge,float2(across,sqrt(down/(1-h))),level(0)).x;
                 if(clear<0){lo=h;under=clear;over*=.5;}else{hi=h;over=clear;under*=.5;}
             }
             hi=(lo*over-hi*under)/(over-under);
         }
     }
-    float2 p=ray*(1-hi);
-    float e=.0045;
-    float2 dx=float2(e,0),dy=dx.yx;
-    float sx=forceField(p+dx,amp,k,phase)-forceField(p-dx,amp,k,phase);
-    float sy=forceField(p+dy,amp,k,phase)-forceField(p-dy,amp,k,phase);
-    return float3(float2(sx,sy)/(2*e),hi);
+    return float3(map.sample(linearEdge,float2(across,sqrt(down/(1-hi))),level(0)).yz,hi);
 }
 float3 lakeRay(float2 p,float size,Sky sky,Field f,texture2d<float> map,constant float4* u){
     float t=u[0].x,wind=u[0].y,beat=u[0].z;
