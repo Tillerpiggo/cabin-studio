@@ -1122,4 +1122,330 @@ def armillary():
     return {"title": "Armillary", "poses": count}
 
 
-models = {f.__name__: f for f in (mirrorball, crystal, speaker, armillary)}
+# ------------------------------------------------------------------------ moth
+
+def through(points, t):
+    """A smooth curve through points at places from 0 (the first) to 1 (the last)."""
+    p = np.asarray(points, float)
+    p = np.concatenate([2 * p[:1] - p[1:2], p, 2 * p[-1:] - p[-2:-1]])
+    x = np.clip(np.asarray(t, float), 0, 1) * (len(p) - 3)
+    i = np.minimum(x.astype(int), len(p) - 4)
+    f = (x - i)[..., None]
+    a, b, c, d = p[i], p[i + 1], p[i + 2], p[i + 3]
+    return 0.5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f ** 2 + (3 * b - a - 3 * c + d) * f ** 3)
+
+
+def patch(first, last, start, end):
+    """A flat sheet between four curves: two along u, at v = 0 and 1, and two along v."""
+    a, b, c, d = first[0], first[-1], last[0], last[-1]
+
+    def f(u, v):
+        u, v = np.asarray(u, float), np.asarray(v, float)
+        k, m = u[..., None], v[..., None]
+        flat = (1 - k) * (1 - m) * a + k * (1 - m) * b + (1 - k) * m * c + k * m * d
+        return (1 - m) * through(first, u) + m * through(last, u) + (1 - k) * through(start, v) + k * through(end, v) - flat
+    return f
+
+
+def near(shape, line, reach, wide=None):
+    """How far each pixel is from a line, up to `reach` pixels and below zero on its left,
+    and how far along it. With `wide`, a width for each point, how dark it is under such
+    a stroke instead."""
+    line = np.asarray(line, float)
+    away, at = np.full(shape, float(reach)), np.zeros(shape)
+    ink = np.zeros(shape)
+    long = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+    wide = None if wide is None else np.broadcast_to(np.asarray(wide, float), (len(line),))
+    for i, (a, b) in enumerate(zip(line, line[1:])):
+        x0, y0 = np.maximum(np.floor(np.minimum(a, b) - reach).astype(int), 0)
+        x1, y1 = np.minimum(np.ceil(np.maximum(a, b) + reach).astype(int), [shape[1], shape[0]])
+        if x1 <= x0 or y1 <= y0:
+            continue
+        cut_ = np.s_[y0:y1, x0:x1]
+        y, x = np.mgrid[y0:y1, x0:x1] + 0.5
+        d = b - a
+        t = np.clip(((x - a[0]) * d[0] + (y - a[1]) * d[1]) / max(1e-9, d @ d), 0, 1)
+        r = np.hypot(x - a[0] - t * d[0], y - a[1] - t * d[1])
+        less = r < np.abs(away[cut_])
+        left = np.where((x - a[0]) * d[1] - (y - a[1]) * d[0] < 0, -1, 1)
+        away[cut_], at[cut_] = np.where(less, r * left, away[cut_]), np.where(less, long[i] + t * (long[i + 1] - long[i]), at[cut_])
+        if wide is not None:
+            ink[cut_] = np.maximum(ink[cut_], np.clip((wide[i] + t * (wide[i + 1] - wide[i])) / 2 + 0.5 - r, 0, 1))
+    return (away, at) if wide is None else ink
+
+
+def filled(shape, line):
+    """Which pixels lie inside a closed line."""
+    inside = np.zeros(shape, bool)
+    x = np.arange(shape[1]) + 0.5
+    for a, b in zip(line, np.roll(line, -1, 0)):
+        lo, hi = sorted((a[1], b[1]))
+        for row in range(max(0, math.ceil(lo - 0.5)), min(shape[0], math.ceil(hi - 0.5))):
+            inside[row] ^= x > a[0] + (row + 0.5 - a[1]) / (b[1] - a[1]) * (b[0] - a[0])
+    return inside
+
+
+# A wing of each kind on the right side, laid out flat: x away from the body, y to the head.
+COSTA = np.array([(0.030, 0.052), (0.17, 0.168), (0.33, 0.268), (0.50, 0.338), (0.66, 0.374), (0.79, 0.374), (0.864, 0.352), (0.897, 0.310)])
+OUTER = np.array([(0.897, 0.310), (0.884, 0.264), (0.838, 0.196), (0.783, 0.112), (0.738, 0.010), (0.690, -0.090), (0.628, -0.166), (0.545, -0.200)])
+REAR = np.array([(0.030, -0.062), (0.14, -0.092), (0.27, -0.128), (0.41, -0.168), (0.545, -0.200)])
+INNER = np.array([(0.028, -0.075), (0.040, -0.16), (0.060, -0.25), (0.095, -0.34), (0.150, -0.42), (0.207, -0.488), (0.250, -0.560), (0.268, -0.645), (0.274, -0.76), (0.290, -0.88), (0.306, -0.985), (0.326, -1.065), (0.366, -1.108)])
+RIGHT = np.array([(0.034, -0.030), (0.22, -0.035), (0.40, -0.075), (0.497, -0.17), (0.504, -0.30), (0.448, -0.415), (0.372, -0.510), (0.334, -0.615), (0.334, -0.74), (0.364, -0.865), (0.404, -0.975), (0.412, -1.060), (0.378, -1.108)])
+EYES = {"fore": ((0.452, 0.172), 0.043, 0.72, -0.30), "hind": ((0.262, -0.222), 0.057, 0.90, 0.5)}
+VEINS = {"fore": [[(0.03, 0.03), (0.20, 0.152), (0.42, 0.272), (0.62, 0.338), (0.70, 0.366)], [(0.03, 0.02), (0.20, 0.118), (0.38, 0.206), (0.52, 0.262), (0.70, 0.316), (0.893, 0.315)],
+                  [(0.52, 0.262), (0.68, 0.334), (0.80, 0.366)], [(0.62, 0.293), (0.76, 0.343), (0.86, 0.350)], [(0.44, 0.228), (0.62, 0.246), (0.862, 0.245)], [(0.468, 0.170), (0.62, 0.163), (0.812, 0.163)],
+                  [(0.45, 0.122), (0.60, 0.082), (0.765, 0.073)], [(0.40, 0.086), (0.56, 0.010), (0.725, -0.020)], [(0.30, 0.046), (0.47, -0.052), (0.672, -0.116)], [(0.03, -0.02), (0.20, -0.046), (0.38, -0.108), (0.585, -0.188)],
+                  [(0.03, 0.01), (0.16, 0.030), (0.30, 0.046), (0.40, 0.086), (0.45, 0.122)], [(0.44, 0.228), (0.470, 0.170), (0.45, 0.122)]],
+         "hind": [[(0.032, -0.045), (0.15, -0.055), (0.30, -0.066), (0.44, -0.108)], [(0.032, -0.05), (0.13, -0.084), (0.27, -0.108), (0.40, -0.143), (0.500, -0.195)],
+                  [(0.21, -0.134), (0.36, -0.188), (0.507, -0.270)], [(0.31, -0.215), (0.40, -0.275), (0.484, -0.345)],
+                  [(0.285, -0.265), (0.352, -0.36), (0.386, -0.455), (0.348, -0.55), (0.318, -0.65), (0.320, -0.75), (0.346, -0.87), (0.382, -0.98), (0.392, -1.06)],
+                  [(0.235, -0.275), (0.285, -0.39), (0.316, -0.49), (0.306, -0.58), (0.300, -0.68), (0.304, -0.77), (0.328, -0.88), (0.356, -0.98), (0.370, -1.085)],
+                  [(0.150, -0.215), (0.190, -0.335), (0.245, -0.46), (0.276, -0.56), (0.284, -0.66), (0.288, -0.76), (0.308, -0.88), (0.330, -0.98), (0.350, -1.07)],
+                  [(0.032, -0.07), (0.070, -0.18), (0.110, -0.30), (0.165, -0.42)], [(0.032, -0.055), (0.12, -0.105), (0.21, -0.134), (0.30, -0.170), (0.318, -0.215), (0.285, -0.265)],
+                  [(0.032, -0.065), (0.09, -0.142), (0.150, -0.215), (0.235, -0.275), (0.285, -0.265)]]}
+# A wavy line across each wing, inside its edge.
+ACROSS = {"fore": np.array([(0.835, 0.40), (0.812, 0.31), (0.762, 0.195), (0.708, 0.085), (0.662, -0.012), (0.610, -0.098), (0.540, -0.160), (0.44, -0.20)]),
+          "hind": np.array([(0.40, -0.05), (0.440, -0.115), (0.447, -0.20), (0.440, -0.295), (0.392, -0.388), (0.335, -0.468), (0.292, -0.55), (0.255, -0.62)])}
+SIZE, SCALE = (768, 1024), 800
+# The hind wing lies on its side below the other in the picture.
+PLACE = {"fore": lambda p: np.stack([p[..., 0], p[..., 1]], -1) * SCALE + np.array([4, 462]), "hind": lambda p: np.stack([p[..., 1], p[..., 0]], -1) * SCALE + np.array([1020, 6])}
+
+
+def winged():
+    """The wings of the moth, both on one picture: color, relief and light."""
+    row, col = np.mgrid[0:SIZE[0], 0:SIZE[1]] + 0.5
+    split = row < np.interp(col, [0, 134, 448, 500, 640, 1023], [370, 357, 287, 330, 470, 640])
+    # Nothing outside the wings, which keeps the pictures small.
+    tone, glow, high = np.zeros(SIZE + (3,)) + W(0x9fae9a), np.zeros(SIZE + (3,)), np.zeros(SIZE)
+    mint, gold = W(0xa8ffd8), W(0xffc46a)
+    for kind in ("fore", "hind"):
+        put_ = PLACE[kind]
+        p = np.stack([(col - 4) / SCALE, (row - 462) / SCALE], -1) if kind == "fore" else np.stack([(row - 6) / SCALE, (col - 1020) / SCALE], -1)
+        heart = np.array([0.0, 0.02 if kind == "fore" else -0.03])
+        r, a = np.hypot(*(p - heart).transpose(2, 0, 1)), np.arctan2(p[..., 1] - heart[1], p[..., 0])
+        far = smooth(0.12, 0.80, r) if kind == "fore" else smooth(0.10, 0.62, r)
+        fine = lambda k: through(k, np.linspace(0, 1, 90))
+        rim, back = (fine(OUTER), fine(REAR)) if kind == "fore" else (fine(RIGHT), fine(INNER))
+        lead = fine(COSTA) if kind == "fore" else fine(RIGHT)[:30]
+        out = np.abs(near(SIZE, put_(rim), 90)[0]) / SCALE
+        front, ahead = (np.abs(k) / SCALE for k in near(SIZE, put_(lead), 60))
+        behind = np.abs(near(SIZE, put_(back), 60)[0]) / SCALE
+        whole = np.concatenate([fine(COSTA), rim, back[::-1]] if kind == "fore" else [rim, back[::-1]])
+        here = (split == (kind == "hind")) & (filled(SIZE, put_(whole)) | (np.minimum(np.minimum(out, front), behind) * SCALE < 9))
+        # Color: pale at the body, deeper outside, a little darker between the veins.
+        streak = fbm(np.stack([a * 46, r * 5, 0 * r + (kind == "hind") * 7], -1), 2)
+        c = mix(mix(W(0xe2efc0), W(0x8ed6a4), smooth(0.05, 0.30, r)[..., None]), W(0x3f9f94), (far ** 1.2)[..., None])
+        c = c * (1 + 0.12 * streak)[..., None]
+        vein, dark = np.zeros(SIZE), np.full(SIZE, 60.0)
+        for line in VEINS[kind]:
+            q = put_(through(np.array(line), np.linspace(0, 1, 60)))
+            start = 0 if np.hypot(line[0][0], line[0][1]) < 0.08 else 0.35
+            vein = np.maximum(vein, near(SIZE, q, 6, np.linspace(5.0 - 4 * start, 1.3, 60)))
+            dark = np.minimum(dark, np.abs(near(SIZE, q, 60)[0]))
+        c = mix(c, c * W(0x4a8f9c) * 1.8, (0.75 * smooth(3, 24, dark) * smooth(0.15, 0.8, far))[..., None])
+        c = mix(c, W(0xc9e59a), (0.35 * smooth(11, 3, dark) * (1 - far))[..., None])
+        # A wavy line along the edge, with a drop of gold in each wave.
+        many, across = (7, 0.013) if kind == "fore" else (6, 0.011)
+        wave, edge = (k / SCALE for k in near(SIZE, put_(fine(ACROSS[kind])), 90))
+        wave = -wave if kind == "fore" else wave
+        step = np.linalg.norm(np.diff(fine(ACROSS[kind]), axis=0), axis=1).sum() / (many + 1)
+        phase = edge / step - 0.5
+        bow = wave - across * (0.5 - 0.5 * np.cos(TAU * phase))
+        line = lambda at, wide: np.clip(wide / 2 + 0.6 - np.abs(bow + at) * SCALE, 0, 1)
+        c = mix(c, W(0x1f6468), (0.8 * line(-0.004, 3.4))[..., None])
+        c = mix(c, W(0xeef3cb), (0.9 * line(0.001, 2.0))[..., None])
+        beyond = smooth(0, 0.012, bow)
+        c = mix(c, c * W(0x7ab0c4) * 1.5, (0.8 * beyond)[..., None])
+        drop = np.hypot((np.mod(phase, 1) - 0.5) * step / 0.0115, (wave - 0.030) / 0.0068)
+        moon = np.clip((1 - drop) * 5, 0, 1) * (phase > 0) * (phase < many)
+        c = mix(c, W(0x6e2a4e), (np.clip((1.5 - drop) * 4, 0, 1) * (phase > 0) * (phase < many))[..., None])
+        c = mix(c, W(0xf6c667), moon[..., None])
+        # The border: a dark hem, cream, rose.
+        c = mix(c, W(0x2c6f78), (0.7 * smooth(0.034, 0.012, out))[..., None])
+        c = mix(c, W(0xf4e7b4), smooth(0.0125, 0.0105, out)[..., None])
+        c = mix(c, W(0xd06a86), smooth(0.0065, 0.0045, out)[..., None])
+        if kind == "hind":
+            c = mix(c, W(0xefe9cf), (smooth(0.045, 0.004, behind) * smooth(-0.55, -0.30, p[..., 1]) * 0.8)[..., None])
+            c = mix(c, W(0xd06a86), (smooth(0.0065, 0.0045, behind) * smooth(-0.45, -0.60, p[..., 1]))[..., None])
+            # The tails turn to lilac.
+            c = mix(c, c * 0.35 + W(0xb58fd6) * 0.65, (0.85 * smooth(-0.55, -0.98, p[..., 1]))[..., None])
+        else:
+            wide = np.interp(ahead, [0, 0.35, 0.95], [0.030, 0.022, 0.012])
+            c = mix(c, W(0xf4e7b4), smooth(0, -0.002, front - wide - 0.005)[..., None])
+            c = mix(c, mix(W(0xb8486c), W(0x5d1f3c), smooth(0, 1, front / wide)[..., None]), smooth(0, -0.002, front - wide)[..., None])
+        c = mix(c, W(0xeef3cb), (vein * (0.85 - 0.25 * far))[..., None])
+        # An eye that looks at you.
+        mid, big, flat, lean = EYES[kind]
+        d = p - np.array(mid)
+        x, y = d[..., 0] * math.cos(lean) + d[..., 1] * math.sin(lean), -d[..., 0] * math.sin(lean) + d[..., 1] * math.cos(lean)
+        e, way = np.hypot(x / flat, y) / big, np.arctan2(d[..., 1], d[..., 0])
+        inner = smooth(-0.1, 0.8, -np.cos(way - (0.33 if kind == "fore" else -0.70)))
+        soft = lambda at: np.clip((at - e) * big * SCALE + 0.5, 0, 1)[..., None]
+        ray = 0.5 + 0.5 * np.sin(way * 30 + 3 * np.sin(way * 7))
+        c = mix(c, W(0x6e2a4e), (0.75 * smooth(1.45, 1.0, e))[..., None])
+        c = mix(c, W(0x4a1a34), soft(1.07))
+        c = mix(c, W(0xf6e2a8), soft(1.0))
+        c = mix(c, mix(W(0xe9a23e), W(0x140a1c), inner[..., None]), soft(0.90))
+        c = mix(c, mix(W(0x9c3558), W(0x9cc8ff), inner[..., None]), soft(0.70))
+        c = mix(c, W(0x190d2a), soft(0.63))
+        c = mix(c, mix(W(0x26307c), W(0x58b9cc), (ray * smooth(0.22, 0.5, e))[..., None]), soft(0.56))
+        c = mix(c, W(0x0b0612), soft(0.27 + 0.02 * ray))
+        c = mix(c, W(0xe8f4ff), (0.8 * np.clip((0.085 - np.hypot(d[..., 0] + 0.12 * big, d[..., 1] - 0.15 * big) / big) * big * SCALE + 0.5, 0, 1))[..., None])
+        pit = np.clip((1.12 - e) * 6, 0, 1)
+        # Light runs in the veins, the drops and the iris.
+        even = lambda k: np.round(k * 6)[..., None] / 6
+        g = even(np.maximum(vein * (0.35 + 0.65 * smooth(0.0, 0.5, r)), 0.6 * line(0.001, 2.0)) * (1 - pit)) * mint * (1 - even(moon)) + even(moon) * gold
+        g = g + even(np.clip((e - 0.70) * 12, 0, 1) * np.clip((1.0 - e) * 12, 0, 1) * (1 - inner)) * gold + even(np.clip((0.56 - e) * 10, 0, 1) * np.clip((e - 0.27) * 10, 0, 1) * (0.4 + 0.6 * ray)) * W(0x58d8ff)
+        h = 2.0 * np.clip(1 - dark / 3.4, 0, 1) ** 0.7 * (1 - pit) + 6.5 * np.sqrt(np.clip(dark / 44, 0, 1)) + 1.1 * np.clip((1.05 - e) * 8, 0, 1) - 0.8 * np.clip((0.60 - e) * 8, 0, 1) + 1.6 * smooth(0.0125, 0.006, out) + 0.5 * streak
+        tone[here], glow[here], high[here] = c[here], g[here], h[here]
+    small = lambda k: (k[::2, ::2] + k[1::2, ::2] + k[::2, 1::2] + k[1::2, 1::2]) / 4
+    return (picture("Wings", np.round(printed(tone) * 25) / 25), picture("Wing relief", cut(small(high), 31), False),
+            picture("Wing light", np.round(printed(small(glow)) * 15) / 15))
+
+
+def scattered(skin, many, rng, dense=None):
+    """Random places on a shape, with its normal there. `dense` says for each point of it
+    how many lie around it."""
+    f = np.array([t for q in skin.faces for t in ([q] if len(q) == 3 else [(q[0], q[1], q[2]), (q[0], q[2], q[3])])])
+    a, b, c = (skin.points[f[:, k]] for k in range(3))
+    area = np.linalg.norm(np.cross(b - a, c - a), axis=1)
+    if dense is not None:
+        area = area * dense[f].mean(1)
+    pick = rng.choice(len(f), many, p=area / area.sum())
+    r, s = np.sqrt(rng.random((many, 1))), rng.random((many, 1))
+    w = np.concatenate([1 - r, r * (1 - s), r * s], 1)[..., None]
+    return (skin.points[f[pick]] * w).sum(1), unit((skin.normals()[f[pick]] * w).sum(1))
+
+
+def hairs(root, nor, way, long, wide, color, rng, sag=None, dark=0.55, material=0, **carry):
+    """Thin blades from `root` along `way`, dark at the skin and light at the tip. With
+    `sag` they bend, which takes more points."""
+    many = len(root)
+    long, wide = np.broadcast_to(long, (many,))[:, None], np.broadcast_to(wide, (many,))[:, None]
+    side = unit(np.cross(way, nor) + rng.normal(0, 0.3, (many, 3))) * wide / 2
+    tip = np.minimum(color * 1.1, 1)
+    if sag is None:
+        points, tone, thin = [root - side, root + side, root + way * long], [color * dark, color * dark, tip], [0.1, 0.1, 1]
+        faces = (np.arange(many)[:, None] * 3 + np.arange(3)).tolist()
+    else:
+        half = root + way * long * 0.55
+        points = [root - side, root + side, half - side * 0.85, half + side * 0.85, half + unit(way - nor * sag) * long * 0.45]
+        tone, thin = [color * dark, color * dark, color * 0.92, color * 0.92, tip], [0.1, 0.1, 0.7, 0.7, 1]
+        k = np.arange(many)[:, None] * 5
+        faces = (k + np.array([0, 1, 3, 2])).tolist() + (k + np.array([2, 3, 4])).tolist()
+    out = Clay(np.stack(points, 1).reshape(-1, 3), faces, material, color=np.stack(tone, 1).reshape(-1, 3), thin=np.tile(thin, many), **carry)
+    return dress(out, nor=np.repeat(unit(nor + way * 0.25), len(points), 0))
+
+
+def moth():
+    rng = np.random.default_rng(8)
+    WING, FUR, DARK = range(3)
+    poses, hinge = 12, 0.030
+    fore = patch(COSTA, REAR, np.array([COSTA[0], REAR[0]]), OUTER)
+
+    def flap(p, t):
+        """Bends flat wings: the beat starts at the body and at the front edge, and the rest follows."""
+        x, y, z = p.T
+        r, side = np.maximum(np.abs(x) - hinge, 0), np.where(x < 0, -1.0, 1.0)
+        k = r[:, None] * (np.arange(24) + 0.5) / 24
+        late = 0.13 * (k / 0.9) ** 1.4 + (0.10 * smooth(0.10, -0.40, y) + 0.16 * smooth(-0.45, -1.10, y))[:, None]
+        a = 0.26 + 0.18 * k + (0.66 + 0.10 * k) * np.sin(TAU * (t - late))
+        a = a * smooth(-0.01, 0.10, k) + 0.12 * (1 - smooth(-0.01, 0.10, k))
+        end = a[:, -1]
+        return np.stack([side * (np.minimum(np.abs(x), hinge) + r * np.cos(a).mean(1) - z * np.sin(end)), y, r * np.sin(a).mean(1) + z * np.cos(end)], 1)
+
+    def wings(t):
+        parts = []
+        for side in (1, -1):
+            u, v = np.meshgrid(np.linspace(0, 1, 30), np.linspace(0, 1, 18), indexing="ij")
+            p = fore(u, v)
+            z = 0.016 * np.sin(math.pi * v) * (1 - 0.5 * u) + 0.007 * smooth(0.7, 1, u) * np.sin(v * 15) + 0.004
+            a = Clay(np.concatenate([p, z[..., None]], -1).reshape(-1, 3), grid(30, 18), WING, along=(np.hypot(p[..., 0], p[..., 1]) / 1.15).reshape(-1), thin=(smooth(0.02, 0.2, u) * smooth(0, 0.06, v)).reshape(-1))
+            dress(a, (PLACE["fore"](p) / np.array([1024, 768])).reshape(-1, 2))
+            u, v = np.meshgrid(np.linspace(0, 1, 46), np.linspace(0, 1, 10), indexing="ij")
+            l, r = through(INNER, u), through(RIGHT, u)
+            m, half, s = (l + r) / 2, (r - l) / 2, smooth(0.42, 1, u)
+            p = l + (r - l) * v[..., None]
+            turn = s * (0.75 + 0.55 * np.sin(TAU * (t - 0.25 - 0.35 * s)))
+            q = m + half * ((v * 2 - 1) * np.cos(turn))[..., None]
+            q[..., 0] += 0.030 * s ** 1.5 * np.sin(TAU * (t - 0.10 - 0.5 * s))
+            z = np.linalg.norm(half, axis=-1) * (v * 2 - 1) * np.sin(turn) + 0.012 * np.sin(math.pi * v) * (1 - s) - 0.012 + 0.055 * s ** 1.5 * np.sin(TAU * (t - 0.30 - 0.6 * s))
+            b = Clay(np.concatenate([q, z[..., None]], -1).reshape(-1, 3), grid(46, 10), WING, along=(np.hypot(p[..., 0], p[..., 1]) / 1.15).reshape(-1), thin=smooth(0.02, 0.16, u).reshape(-1))
+            dress(b, (PLACE["hind"](p) / np.array([1024, 768])).reshape(-1, 2))
+            path = np.concatenate([through(COSTA, np.linspace(0, 0.98, 30)), np.full((30, 1), 0.002)], 1)
+            s = np.linspace(0, 1, 30)
+            c = dress(tube(path, 0.0085 * (1 - s) ** 0.7 + 0.0032, 5, True, FUR, 0.75, color=mix(W(0xb8486c), W(0x5d1f3c), s[:, None]) * (1 + 0.35 * np.sin(np.arange(30) * 2.4))[:, None], thin=0.1))
+            for k in (a, b, c):
+                k.points[:, 0] *= side
+                k.points = flap(k.points, t)
+                parts.append(k)
+        return parts
+    # The body, from the tip of the abdomen to the head: place, half width, half height, height.
+    line = np.array([(-0.425, 0.004, 0.004, -0.112), (-0.414, 0.022, 0.022, -0.107), (-0.37, 0.041, 0.041, -0.090), (-0.29, 0.054, 0.055, -0.064), (-0.20, 0.060, 0.062, -0.043), (-0.12, 0.057, 0.060, -0.030), (-0.07, 0.068, 0.070, -0.024),
+                     (0.00, 0.086, 0.082, -0.022), (0.07, 0.080, 0.076, -0.022), (0.118, 0.055, 0.056, -0.026), (0.145, 0.043, 0.044, -0.030), (0.175, 0.046, 0.043, -0.032), (0.205, 0.034, 0.032, -0.034), (0.220, 0.004, 0.004, -0.035)])
+    s = through(line, np.linspace(0, 1, 60))
+    w = np.arange(24) / 24 * TAU
+    skin = Clay(np.stack([s[:, 1:2] * np.cos(w), np.repeat(s[:, :1], 24, 1), s[:, 3:4] + s[:, 2:3] * np.sin(w)], -1).reshape(-1, 3), grid(60, 24, wrap_v=True), FUR, color=W(0x8f7f6a), thin=0.1)
+    if (skin.normals()[24 * 30] * [1, 0, 0]).sum() < 0:
+        skin.faces = [tuple(reversed(f)) for f in skin.faces]
+    still = [dress(skin)]
+    cream, rose, pale = W(0xfff0cf), W(0xc4507a), W(0xe3efc4)
+    dense = 1 + 2.5 * smooth(0.11, 0.14, skin.points[:, 1])
+    for many, wide, dark in ((1300, 0.012, 0.45), (4300, 0.0052, 0.62)):
+        # Short and broad below, long and fine above.
+        p, n = scattered(skin, many, rng, dense)
+        y, under = p[:, 1], wide > 0.01
+        ring_ = 0.5 + 0.5 * np.cos((y + 0.43) / 0.047 * TAU)
+        chest, head = smooth(-0.10, -0.05, y) * smooth(0.135, 0.11, y), smooth(0.13, 0.15, y)
+        long = mix(mix(0.044, 0.088, chest), 0.050, head) * rng.uniform(0.7, 1.25, many) * (0.75 if under else 1)
+        lift = mix(mix(0.34, 0.62, chest), 0.34, head) * (0.7 if under else 1)
+        comb = np.array([0, -1.0, 0])
+        way = unit(n * lift[:, None] + unit(comb - n * (n @ comb)[:, None]) + rng.normal(0, 0.13, p.shape))
+        tone = mix(np.broadcast_to(cream, p.shape), pale, (0.5 * ring_ * (1 - chest) * (1 - head))[:, None])
+        tone = mix(tone, W(0xe0a59c), (0.8 * ring_ ** 4 * smooth(-0.10, -0.13, y))[:, None])
+        tone = mix(tone, rose, (smooth(0.070, 0.088, y) * smooth(0.146, 0.132, y))[:, None])
+        still.append(hairs(p - n * 0.004, n, way, long, wide * rng.uniform(0.7, 1.3, many), tone * rng.uniform(0.82, 1.06, (many, 1)), rng, dark=dark, material=FUR))
+    for side in (1, -1):
+        still.append(dress(ball(0.0235, 2, DARK, color=W(0x2a0f1c)).move(side * 0.043, 0.186, -0.030)))
+        # Longer hair where the wings begin.
+        many = 260
+        q = rng.random(many)
+        p = np.stack([side * rng.uniform(0.030, 0.070, many), mix(0.095, -0.115, q), 0.026 - 0.018 * np.abs(q - 0.4) + rng.uniform(-0.012, 0.010, many)], 1)
+        n = unit(np.array([side * 0.35, 0, 1.0]) + rng.normal(0, 0.1, p.shape))
+        way = unit(np.stack([side * np.ones(many), mix(0.25, -1.1, q), 0.10 + rng.normal(0, 0.12, many)], 1) + rng.normal(0, 0.10, p.shape))
+        tone = mix(np.broadcast_to(cream, p.shape), rose, smooth(0.16, 0.04, q)[:, None]) * rng.uniform(0.85, 1.06, (many, 1))
+        still.append(hairs(p, n, way, rng.uniform(0.045, 0.085, many), 0.0052, tone, rng, dark=0.7, material=FUR))
+        # A feather on each side of the head: a stalk with four rows of barbs.
+        path = np.stack([through(np.array([(0.016, 0.203, -0.012), (0.050, 0.262, 0.020), (0.105, 0.318, 0.036), (0.170, 0.352, 0.030), (0.235, 0.362, 0.006)]), np.linspace(0, 1, 40))], 0)[0] * np.array([side, 1, 1])
+        t = np.linspace(0, 1, 40)
+        still.append(dress(tube(path, 0.0052 * (1 - t) + 0.0016, 6, True, FUR, color=W(0xc99a4e), thin=0.2)))
+        ahead = unit(np.gradient(path, axis=0))
+        flat = unit(np.cross(ahead, [0, 0, 1.0]))
+        up = np.cross(flat, ahead)
+        at = np.linspace(0.07, 0.995, 38)
+        spot, ahead, flat, up = (np.stack([np.interp(at, t, k[:, i]) for i in range(3)], 1) for k in (path, ahead, flat, up))
+        size = 0.062 * np.sin(math.pi * np.clip(at, 0, 1) ** 0.72) ** 0.7 + 0.006
+        for turn, much in ((0.30, 1.0), (math.pi - 0.30, 1.0), (1.05, 0.62), (math.pi - 1.05, 0.62)):
+            out = flat * math.cos(turn) + up * math.sin(turn)
+            still.append(hairs(spot, unit(np.cross(ahead, out)), unit(out + ahead * 0.55), size * much, 0.0050, np.broadcast_to(W(0xe0b061), spot.shape), rng, -0.2, 0.42, FUR, glow=np.tile([0, 0, 0.3, 0.3, 1], len(spot))))
+        # Legs, half folded in flight.
+        for a, b, c, d in (((0.030, 0.070, -0.085), (0.085, 0.120, -0.125), (0.100, 0.185, -0.110), (0.118, 0.235, -0.128)), ((0.036, 0.020, -0.094), (0.115, 0.030, -0.150), (0.150, -0.045, -0.160), (0.172, -0.100, -0.180)), ((0.032, -0.035, -0.088), (0.085, -0.085, -0.140), (0.090, -0.170, -0.150), (0.100, -0.235, -0.172))):
+            path = through(np.array([a, b, c, d]) * [side, 1, 1], np.linspace(0, 1, 22))
+            thick = np.interp(np.linspace(0, 1, 22), [0, 0.3, 0.36, 0.66, 0.72, 1], [0.0105, 0.0085, 0.0060, 0.0055, 0.0036, 0.0022])
+            still.append(dress(tube(path, thick, 6, True, FUR, color=W(0x9c3f5e), thin=0.1)))
+    # It climbs, and shows us its back.
+    lean = math.radians(24)
+    way = np.array([(1, 0, 0), (0, math.sin(lean), math.cos(lean)), (0, -math.cos(lean), math.sin(lean))])
+    base = put(fuse(still), way)
+
+    def at(t):
+        return fuse([put(k, way) for k in wings(t)] + [base])
+    color, bump, shine = winged()
+    mats = [clad(paint("Wings", rough=0.52, glow=0xffffff, strength=1.6, played=1.3, skin=0x9fd884, thin=0.62, film=90, corners=False), color, bump, None, shine),
+            paint("Fur", rough=0.85, glow=0xffb64a, strength=0.7, played=1, skin=0xffd9a8, thin=0.6), paint("Eyes", rough=0.12, coat=1)]
+    ob = stand("Moth", at(0), mats)
+    move(ob, [at(k / poses).points for k in range(poses)], 3)
+    return {"title": "Moth", "poses": poses}
+
+
+models = {f.__name__: f for f in (mirrorball, crystal, speaker, armillary, moth)}
