@@ -73,7 +73,8 @@ final class Helix {
     static let engine:Helix? = {
         do{return try Helix()}catch{print("Helix shader error",error);return nil}
     }()
-    let wind:MTLRenderPipelineState,optics:MTLComputePipelineState
+    let wind:MTLRenderPipelineState,hub:MTLRenderPipelineState,optics:MTLComputePipelineState
+    let nearest:MTLDepthStencilState,visible:MTLDepthStencilState
     let lattice:MTLRenderPipelineState,spread:MTLComputePipelineState,radiance:MTLComputePipelineState
     init() throws {
         guard let shared=Gpu.shared else{throw Problem("Missing Metal support")}
@@ -92,11 +93,19 @@ final class Helix {
         let color=d.colorAttachments[0]!
         color.pixelFormat = .rgba16Float;color.isBlendingEnabled=true
         color.sourceRGBBlendFactor = .sourceAlpha;color.destinationRGBBlendFactor = .oneMinusSourceAlpha
+        d.depthAttachmentPixelFormat = .depth32Float
         wind=try gpu.makeRenderPipelineState(descriptor:d)
+        d.vertexFunction=lib.makeFunction(name:"hub");color.isBlendingEnabled=false
+        hub=try gpu.makeRenderPipelineState(descriptor:d)
+        func depth(_ write:Bool)->MTLDepthStencilState {
+            let d=MTLDepthStencilDescriptor();d.depthCompareFunction = .greater;d.isDepthWriteEnabled=write
+            return gpu.makeDepthStencilState(descriptor:d)!
+        }
+        nearest=depth(true);visible=depth(false)
+        d.depthAttachmentPixelFormat = .invalid
         optics=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"optics")!)
         d.vertexFunction=second.makeFunction(name:"screenQuad")
         d.fragmentFunction=second.makeFunction(name:"lattice")
-        color.isBlendingEnabled=false
         lattice=try gpu.makeRenderPipelineState(descriptor:d)
         spread=try gpu.makeComputePipelineState(function:second.makeFunction(name:"spread")!)
         radiance=try gpu.makeComputePipelineState(function:second.makeFunction(name:"radiance")!)
@@ -105,16 +114,24 @@ final class Helix {
         // A quarter of the lattice is enough to know all of it.
         let n=out.width,wide=symmetry ? (n*3/2+1)/2:n*3/2,fine=take.light(wide,.ink),low=take.light(n/3),soft=take.light(n/3)
         var values=data;values[4].z=base==nil ? 0:1
-        if symmetry {values[4].w=Float(2*wide)}
-        take.render([fine],clear:MTLClearColorMake(0,0,0,1)) {raster in
-            raster.setRenderPipelineState(symmetry ? lattice:wind)
+        values[4].w=Float(symmetry ? 2*wide:wide)
+        let depth=symmetry ? nil:take.light(wide,.passing,.depth32Float)
+        take.render([fine],clear:MTLClearColorMake(0,0,0,1),depth:depth) {raster in
             values.withUnsafeBytes{
                 if symmetry {raster.setFragmentBytes($0.baseAddress!,length:$0.count,index:0)}
                 else{raster.setVertexBytes($0.baseAddress!,length:$0.count,index:0)}
             }
-            if symmetry {raster.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:3)}
-            else{raster.drawPrimitives(type:.triangleStrip,vertexStart:0,vertexCount:4,instanceCount:513*8)}
+            if symmetry {
+                raster.setRenderPipelineState(lattice)
+                raster.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:3)
+                return
+            }
+            raster.setRenderPipelineState(hub);raster.setDepthStencilState(nearest)
+            raster.drawPrimitives(type:.triangleStrip,vertexStart:0,vertexCount:12,instanceCount:513*8)
+            raster.setRenderPipelineState(wind);raster.setDepthStencilState(visible)
+            raster.drawPrimitives(type:.triangleStrip,vertexStart:0,vertexCount:4,instanceCount:513*8)
         }
+        if let depth {take.done(depth)}
         if symmetry {take.compute(spread,[low,fine])}else{take.shrink(fine,low)}
         take.blur(4,low,soft)
         take.compute(symmetry ? radiance:optics,[out,fine,soft,base ?? fine],values)

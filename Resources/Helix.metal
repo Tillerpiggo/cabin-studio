@@ -2,7 +2,9 @@
 using namespace metal;
 
 // One plate per instance. Back-to-front ordering gives the contours real
-// occlusion, including the negative spaces between the helical columns.
+// occlusion, including the negative spaces between the helical columns. Up to
+// forty plates lie over each other, so their solid middles are drawn first and
+// only leave the front one. Then come the whole plates, where they still show.
 struct Plate {
     float4 position [[position]];
     float2 uv;
@@ -17,7 +19,8 @@ float2 rot(float2 p, float a) {
 float3 wheel(float t) {
     return 0.52+0.48*cos(6.2831853*(t+float3(0,-0.333333,0.333333)));
 }
-vertex Plate wind(uint v [[vertex_id]],uint id [[instance_id]],constant float4 *u [[buffer(0)]]) {
+// `core` is how far out the plate is solid for certain.
+static Plate plate(uint id,float2 uv,bool middle,constant float4 *u) {
     const float pi=3.14159265;
     float t=u[0].x, punch=u[1].x, twist=u[1].y, petals=u[1].z;
     float fold=u[2].x, wave=u[2].y, hex=u[2].w;
@@ -40,7 +43,12 @@ vertex Plate wind(uint v [[vertex_id]],uint id [[instance_id]],constant float4 *
     float2 radius=float2(lobe,0.28-0.21*petals)*(0.85+0.15*cos(d*4.0+phase+t*pi*0.25));
     radius*=max(0.18,u[0].z)*thick;
     radius.y*=mix(1.0,0.28+0.84*abs(sin(5.0*d+phase+t*pi*0.5)),petals);
-    float2 uv=float2((v&1)*2.0-1.0,(v>>1)*2.0-1.0)*1.05;
+    float fade=clamp(r*45.0,0.0,1.0)*smoothstep(0.0,0.25,thick);
+    if(middle) {
+        // An edge is as soft as a pixel is wide.
+        float core=0.999-2.32/(abs(r)*min(radius.x,radius.y)*u[4].w);
+        uv*=fade<1 || core<0.35 ? 0.0:core/mix(1.0,max(abs(uv.y),dot(abs(uv),float2(0.8660254,0.5)))/0.868,hex);
+    }
     float2 center=rot(float2(r*spacing,0),a);
     float2 p=center+rot(uv*r*radius,a+tilt);
     float sweep=0.5+0.5*sin(d*4.3+phase*3.0+t*pi*0.5);
@@ -54,12 +62,20 @@ vertex Plate wind(uint v [[vertex_id]],uint id [[instance_id]],constant float4 *
     lit*=0.83+0.17*sin(2.0*a-0.785398*t);
     float3 base=mix(paint*paint,paint,0.42)+float3(0.006,0.001,0.014);
     Plate o;
-    o.position=float4(p/1.42,0.5,1);
+    o.position=float4(p/1.42,(float(id)+1)/4200.0,1);
     o.uv=uv;
     o.pigment=base*lit;
     o.light=float4(sweep,shine,0.4+0.6*roll,rim);
-    o.shape=float3(hex,petals,clamp(r*45.0,0.0,1.0)*smoothstep(0.0,0.25,thick));
+    o.shape=float3(hex,petals,fade);
     return o;
+}
+vertex Plate wind(uint v [[vertex_id]],uint id [[instance_id]],constant float4 *u [[buffer(0)]]) {
+    return plate(id,float2((v&1)*2.0-1.0,(v>>1)*2.0-1.0)*1.05,false,u);
+}
+// Twelve corners, with every corner of a hexagon among them.
+vertex Plate hub(uint v [[vertex_id]],uint id [[instance_id]],constant float4 *u [[buffer(0)]]) {
+    float a=0.5235987756*float(v&1 ? 12-(v+1)/2:v/2);
+    return plate(id,float2(cos(a),sin(a)),true,u);
 }
 fragment half4 enamel(Plate p [[stage_in]]) {
     float2 q=abs(p.uv);
