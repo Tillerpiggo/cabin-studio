@@ -7,10 +7,17 @@ import QuartzCore
 
 struct KeyPace:Equatable {var seconds=1.4,still=false}
 extension KeySheet {
-    // Moment `i` as the part of a layer's contents. `down` says that the layer
-    // counts from the top. The edge keeps neighbors out when it is made small.
-    func part(_ i:Int,_ down:Bool)->R {
-        let e=Double(Self.edge),r=place(i).insetBy(dx:e,dy:e),w=Double(wide*Self.across),h=Double(tall*Self.down)
+    // The pixels of moment `i` that a screen of this shape shows: the middle, where
+    // there is no room for the whole width. The edge keeps neighbors out when it is
+    // made small.
+    func view(_ i:Int,_ aspect:Double)->R {
+        let e=Double(Self.edge),r=place(i).insetBy(dx:e,dy:e)
+        return r.insetBy(dx:max(0,(r.width-r.height*aspect)/2),dy:0)
+    }
+    // The same as the part of a layer's contents. `down` says that the layer counts
+    // from the top.
+    func part(_ i:Int,_ down:Bool,_ aspect:Double)->R {
+        let r=view(i,aspect),w=Double(wide*Self.across),h=Double(tall*Self.down)
         return R(x:r.minX/w,y:(down ? r.minY:h-r.maxY)/h,width:r.width/w,height:r.height/h)
     }
 }
@@ -18,7 +25,7 @@ final class KeyFilm {
     let layer=CALayer()
     var action = -1
     private(set) var sheet:KeySheet?
-    private var pace:KeyPace?
+    private var pace:KeyPace?,aspect=1.0
     // All clips run from here, so every key is pressed at the same moment.
     private static let start=CACurrentMediaTime()
     init(_ radius:Double=2) {
@@ -26,16 +33,18 @@ final class KeyFilm {
         layer.minificationFilter = .trilinear
     }
     func show(_ s:KeySheet,_ p:KeyPace,fade:Bool) {
-        guard s !== sheet || p != pace else{return}
+        // Sizes are whole pixels, so the shape is never quite the same twice.
+        let shape=layer.bounds.width/max(1,layer.bounds.height),fits=abs(shape-aspect)<0.08
+        guard s !== sheet || p != pace || !fits else{return}
         let new=s !== sheet
-        sheet=s;pace=p
+        sheet=s;pace=p;aspect=shape
         if new {layer.contents=s.surface}
         let down=layer.contentsAreFlipped()
-        layer.contentsRect=s.part(s.still,down)
+        layer.contentsRect=s.part(s.still,down,shape)
         layer.removeAnimation(forKey:"film")
         if !p.still {
             let a=CAKeyframeAnimation(keyPath:"contentsRect")
-            a.calculationMode = .discrete;a.values=(0..<KeySheet.count).map{NSValue(rect:s.part($0,down))}
+            a.calculationMode = .discrete;a.values=(0..<KeySheet.count).map{NSValue(rect:s.part($0,down,shape))}
             a.duration=p.seconds;a.repeatCount = .infinity;a.beginTime=Self.start;a.isRemovedOnCompletion=false
             a.preferredFrameRateRange=CAFrameRateRange(minimum:15,maximum:30,preferred:30)
             layer.add(a,forKey:"film")
@@ -227,11 +236,12 @@ extension Editor {
         return d.cast
     }
     // Where the clip of a key goes, or nil when the key is too low for one. White
-    // and black keys have it in the same place.
+    // and black keys have it in the same place. A narrow key gets a square of it.
     func keyScreen(_ key:R,_ room:Double,_ aspect:Double)->R? {
-        let tall=min(key.height-2,(room-3)/aspect)
+        let full=min(key.height-2,(room-3)/aspect),square=full<12 && aspect>1
+        let tall=square ? min(key.height-2,room-3):full
         guard key.height>=15.99,tall>=12 else{return nil}
-        return R(x:key.minX+3,y:(key.midY*2-tall).rounded()/2,width:(tall*aspect*2).rounded()/2,height:(tall*2).rounded()/2)
+        return R(x:key.minX+3,y:(key.midY*2-tall).rounded()/2,width:(tall*(square ? 1:aspect)*2).rounded()/2,height:(tall*2).rounded()/2)
     }
     func showKeys(_ list:[KeyScreens.Place],in area:R,_ keys:TypingKeys?=nil) {
         guard watched,!printingFrame else{return}
@@ -240,8 +250,7 @@ extension Editor {
     // One moment, painted. Screenshots do not see layers.
     func printKey(_ action:Int,_ r:R) {
         guard let cast=deck.cast,let s=deck.store.sheet(cast.name(action)),let image=s.image else{return}
-        let e=Double(KeySheet.edge)
-        picture(image.cropping(to:s.place(s.still).insetBy(dx:e,dy:e))!,r,2)
+        picture(image.cropping(to:s.view(s.still,r.width/r.height))!,r,2)
     }
     func wantKeys() {
         let d=deck

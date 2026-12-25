@@ -60,7 +60,7 @@ func livePhotos(_ e:Editor)throws {
         var worst=0.0
         for p in keys.places {
             guard let s=keys.films[p.pitch]?.sheet,let all=s.image else{throw Problem("Live window: \(what), no clip on \(pitchName(p.pitch))")}
-            func tile(_ i:Int)->[Double] {coarse(all.cropping(to:s.place(i).insetBy(dx:2,dy:2))!)}
+            func tile(_ i:Int)->[Double] {coarse(all.cropping(to:s.view(i,p.rect.width/p.rect.height))!)}
             let r=R(x:p.rect.minX*scale,y:p.rect.minY*scale,width:p.rect.width*scale,height:p.rect.height*scale)
             let seen=coarse(photo.cropping(to:r)!),own=apart(seen,tile(s.still)),mirrored=apart(seen,tile((KeySheet.down-1-s.still/KeySheet.across)*KeySheet.across+s.still%KeySheet.across))
             worst=max(worst,own)
@@ -105,6 +105,10 @@ func livePhotos(_ e:Editor)throws {
         KeyDeck.still=true
     },Step(wait:0.8){
         try compare(e.deck.roll,photograph(e,"PhotoBarStill"),scale,"One bar of Rosette")
+        // Its keys are narrow. A wide clip shows its middle there.
+        open(.helixDemo(),0);e.showDetail(3)
+    },Step(wait:0.8,when:{drawn() && e.deck.roll.films.values.allSatisfy{$0.sheet != nil}}){
+        try compare(e.deck.roll,photograph(e,"PhotoBarWide"),scale,"One bar of Helix")
         KeyDeck.still=false
         // Nothing is left running where nobody can see it.
         e.showPerformance(true)
