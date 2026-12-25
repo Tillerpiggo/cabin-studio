@@ -3,14 +3,16 @@ import Foundation
 extension Project {
     // Far larger than any demo: many tracks, a long song, dense notes, stacks,
     // automation and effects. Work that does not scale shows up here first.
-    static func giant(tracks count:Int=48,bars:Int=160,notes:Int=1000,effects:Int=16)->Project {
+    // The benchmark keeps to the first `kinds` instruments, so that its numbers
+    // stay comparable when the program gets new ones.
+    static func giant(tracks count:Int=48,bars:Int=160,notes:Int=1000,effects:Int=16,kinds:Int=instruments.count)->Project {
         var p=Project.beat().forEditing(),state=UInt64(7)
         func roll(_ n:Int)->Int {
             state=state &* 6364136223846793005 &+ 1442695040888963407
             return Int(state>>33)%n
         }
         p.name="Giant";p.tempo=128;p.bars=bars;p.version=5;p.looping=false
-        let sections=max(1,bars/8),kinds=instruments.indices.filter{$0 != riftID && $0 != masqueID}
+        let sections=max(1,bars/8),kinds=(0..<kinds).filter{$0 != riftID && $0 != masqueID}
         for k in 0..<count {
             let i=kinds[k%kinds.count],pads=i>=helixID
             // Each track plays in about half of the eight-bar sections.

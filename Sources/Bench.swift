@@ -37,9 +37,9 @@ func bench()throws {
     }
     var projects=try benchProjects()
     if let i=args.firstIndex(of:"--project") {projects=projects.filter{args[i+1].contains($0.name)}}
-    if args.contains("--giant") {projects=[.giant()]}
-    if args.contains("--huge") {projects=[.giant(tracks:128,notes:1563)]}
-    if args.contains("--dense") {projects=[.giant(tracks:4,notes:50000,effects:2)]}
+    if args.contains("--giant") {projects=[.giant(kinds:args.contains("--models") ? instruments.count:exhibitID)]}
+    if args.contains("--huge") {projects=[.giant(tracks:128,notes:1563,kinds:exhibitID)]}
+    if args.contains("--dense") {projects=[.giant(tracks:4,notes:50000,effects:2,kinds:exhibitID)]}
     // Saved projects stress things the demos never do. Pass any number of files.
     if let i=args.firstIndex(of:"--file") {
         projects=try args[(i+1)...].prefix{!$0.hasPrefix("-")}.map{path in

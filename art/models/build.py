@@ -18,6 +18,12 @@ every = {n: f for m in modules for n, f in getattr(m, "models", {}).items()}
 for name in names or every:
     kit.fresh()
     options = every[name]() or {}
+    # The file browser in Blender's window layout remembers the last folder.
+    # Written over in full, because a shorter name leaves the rest of it behind.
+    for screen in bpy.data.screens:
+        for space in (x for area in screen.areas for x in area.spaces if x.type == "FILE_BROWSER" and x.params):
+            space.params.directory = b"/" + b"-" * 1000
+            space.params.directory = b"/"
     blend = os.path.join(here, name + ".blend")
     bpy.ops.wm.save_as_mainfile(filepath=blend, compress=True)
     backup = blend + "1"
