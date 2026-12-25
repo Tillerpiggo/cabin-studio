@@ -257,11 +257,13 @@ final class Take {
         for (i,t) in images.enumerated() {pass.setTexture(t,index:i)}
         pass.rows(rows,0,self)
         more?(pass)
-        pass.dispatchThreads(MTLSize(width:w,height:h,depth:1),threadsPerThreadgroup:MTLSize(width:16,height:8,depth:1))
+        // Threads run 32 at a time. In groups this wide those are 8 by 4 pixels,
+        // whose rays have more in common than those of a longer strip.
+        pass.dispatchThreads(MTLSize(width:w,height:h,depth:1),threadsPerThreadgroup:MTLSize(width:8,height:16,depth:1))
     }
     // For shaders whose threads share out a tile among themselves: each of these
     // groups looks after 32 by 32 pixels.
-    static func tiles(_ t:MTLTexture)->(Int,Int) {((t.width+31)/32*16,(t.height+31)/32*8)}
+    static func tiles(_ t:MTLTexture)->(Int,Int) {((t.width+31)/32*8,(t.height+31)/32*16)}
     // Draws into one or more targets, over what is there or from `clear`.
     // Targets that never leave the tile always start empty.
     func render(_ targets:[MTLTexture],clear:MTLClearColor?=MTLClearColorMake(0,0,0,0),depth:MTLTexture?=nil,_ body:(MTLRenderCommandEncoder)->Void) {

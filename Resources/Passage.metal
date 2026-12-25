@@ -329,7 +329,7 @@ kernel void edges(texture2d<float,access::read> raw [[texture(0)]],texture2d<flo
     threadgroup_barrier(mem_flags::mem_threadgroup);
     uint n=raw.get_width();
     for(uint k=0;k<8;++k) {
-        uint2 own=at*uint2(2,4)+uint2(k&1,k>>1),id=tile*32+own;
+        uint2 own=at*uint2(4,2)+uint2(k&3,k>>2),id=tile*32+own;
         if(any(id>=n)) continue;
         Spot s=spot(raw,shine,id);
         if(s.edge) list[atomic_fetch_add_explicit(&listed,1,memory_order_relaxed)]=ushort(own.x|own.y<<5);
