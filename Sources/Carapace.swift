@@ -6,7 +6,7 @@ import simd
 // builds there comes closer and meets the beetle exactly on the note.
 extension Staging {
     static let carapace=Staging(id:carapaceID,name:"Carapace",family:"Metal · Night road",note:"A beetle racing on light",
-        pads:["Thump","Barrier","Left","Right","Jump","Hoop","Spikes","Pillars","Arms","Flare","Shift","Mask","Off"],
+        pads:["Thump","Barrier","Left","Right","Jump","Hoop","Spikes","Pillars","Arms","Flare","Shift","Blossom","Off"],
         looks:["Abyss","Furnace","Ice Dawn"],
         lookHints:["Violet darkness and rails of light","Black iron before an orange sun","A pale morning on ice, with a black beetle"],
         dials:["Impact","Glow","Speed","Distance"],
@@ -16,7 +16,7 @@ extension Staging {
         still:28.7,set:Diorama.carapace,demo:Project.carapaceDemo)
 }
 
-// The colors of one world. Only the mask has the color `fire`. `sun` stands
+// The colors of one world. Only the blossom has the color `fire`. `sun` stands
 // behind it, `deep` lies far below the road, `glass` and `shell` tint the road
 // and the beetle.
 private struct Night {
@@ -461,33 +461,51 @@ extension Diorama {
             let a=ago(n),d = -a*pace,f=road[d]
             var p=Prop(at:f.at,size:1.05*smooth(-7,-6.2,a),turn:spin(-f.turn));p.glow=V4(other[.rail]*((1.1+(a<0 ? 0:5*exp(-a*5)))*n.v*shine),0);return p},shadow:false)
 
-        // MARK: The mask at the end of the road
+        // MARK: The blossom at the end of the road
+        // Four rings of petals around a well of fire. Closed, each leaves a gap where the next
+        // one can be seen, and the last has none. On the note the outermost ring opens, and
+        // one more on every half beat that it lasts. The innermost closes first.
         do {
-            var burn:Float=0,bite:Float=0
-            for n in c.of(11) {burn=max(burn,n.v*smooth(-0.03,0.05,ago(n))*on(n,0.7)*(0.86+0.14*sin(ago(n)*23)*sin(ago(n)*9.7)));bite=max(bite,n.v*smooth(-0.04,0.07,ago(n))*on(n,0.55))}
+            let rings:[(petals:Int,long:Float,gap:Float,shut:Float,wide:Float)]=[(8,11.2,2.9,0.30,1),(8,10.6,1.9,0.22,0.85),(8,10,1,0.12,0.69),(6,9.4,0,0,0.52)]
+            let opened=rings.indices.map{k in c.of(11).reduce(Float(0)){
+                let late=0.5*Float(k),t=ago($1)-late,z=Float($1.after)-0.09*Float(3-k)
+                return t<0 || Float($1.long)<late ? $0:max($0,(0.8+0.2*$1.v)*(1-exp(-t/0.045)*cos(t*14))*(1-smooth(0,0.5,z)))
+            }}
+            var burn:Float=0
+            for n in c.of(11) {burn=max(burn,n.v*smooth(-0.03,0.05,ago(n))*on(n,0.7)*(0.86+0.08*sin(ago(n)*23)*sin(ago(n)*9.7)+0.30*exp(-4*(ago(n)-ago(n).rounded(.down)))))}
+            burn*=0.55+0.15*opened.reduce(0,+)
             let end=road[Road.front-4].at,to=atan2(simd_dot(end,right),simd_dot(end,ahead)),held=0.34*tanh(to/0.34)
-            let line=ahead*cos(held)+right*sin(held),size=5.4+2.2*bite,at=line*(Road.front-3)+Y*(1.05*size),fire=here[.fire]
-            var p=Prop(at:at,size:size,turn:spin(-head-held))
-            p.move.x=0.02+0.23*bite;p.glow=V4(fire*(0.14+0.05*breath+5*burn*shine),0);p.tint=V4(0.5,0.5,0.5,1)
-            s.add("roadmask",[p],shadow:false)
-            let sun=at+line*7+Y*0.12*5.4,side=V3(-line.z,0,line.x),glow=blend(here[.sun],fire*0.8,burn*0.75)
-            // It hides the stars, and then has a light of its own.
-            s.moon=Moon(way:sun-s.eye,size:11.2/simd_length(sun-s.eye),color:.zero,halo:0)
-            s.spark(sun,[15,17,24][c.look],glow*(0.9+0.2*breath+0.7*burn))
-            s.spark(sun,11.2,glow*([0.30,0.95,0.85][c.look]*(1-0.6*burn)),.disc)
-            s.halo(sun,side,Y,11.2,0.09+0.12*burn,glow*((7+2*breath+8*burn)*shine),72)
-            s.halo(sun,side,Y,12.6+0.5*breath,0.035,glow*(3.4*shine),72)
-            // Flames stand around it, small ones at rest.
-            for i in 0..<54 {
-                let l=(0..<3).map{Played.luck(Double(i)*1.9,$0+5)},w=(Float(i)+0.7*l[0])/54*Float.pi*2,way=side*cos(w)+Y*sin(w)
-                let lick=0.55+0.45*sin(c.turn(2)*(1+(l[1]*3).rounded(.down))+l[2]*6.3),tall=(0.6+1.6*l[1]*lick)*(1+3.4*burn*(0.4+l[2]))
-                s.beam(sun+way*11.2,sun+way*(11.2+tall),0.20,0.02,glow*((1.1+3.2*burn)*lick*shine),fade:2.2)
+            let line=ahead*cos(held)+right*sin(held),at=line*(Road.front-3)+Y*6.6,fire=here[.fire],face=spin(-head-held)*spin(0.08,X)
+            var petals=[Prop]()
+            for (k,r) in rings.enumerated() {
+                let o=clamp(opened[k],0,1)*r.wide+0.012*breath,fresh=c.of(11).last.map{exp(-max(0,ago($0)-0.5*Float(k))/0.16)*(ago($0)<0.5*Float(k) ? 0:1)*on($0,0.3)} ?? 0
+                for i in 0..<r.petals {
+                    let around=face*spin((Float(i)+0.5*Float(k%2))/Float(r.petals)*Float.pi*2+0.05*sin(c.turn(28)+Float(k)),V3(0,0,1))
+                    var p=Prop(at:at+around.act(V3(0,0.4*r.long+r.gap,Float(k)*(0.85*smooth(0.1,0.5,o)-0.1))),size:r.long,turn:around*spin(r.shut*(1-smooth(0,0.5,o)),V3(0,0,1)))
+                    p.move.x=min(1,o)*11/12;p.tint=V4(0.85,0.85,0.85,1)
+                    p.glow=V4(fire*((0.22+0.07*breath+(0.62+0.22*Float(k))*burn+3.2*fresh)*(0.4+0.6*shine)),0);petals.append(p)
+                }
             }
+            s.add("roadpetal",petals,shadow:false)
+            // Light from both sides shows the shape of the closed petals.
+            for (x,y,k) in [(Float(-16),Float(13),V3(1,1,1)),(17,-3,V3(0.7,0.9,1.2))] {s.lamps.append(Lamp(at:at+face.act(V3(x,y,17)),reach:40,color:here[.key]*k*(9*(1-0.6*burn)),size:4))}
+            let sun=at+line*12,side=V3(-line.z,0,line.x),glow=blend(here[.sun],fire*0.8,burn*0.75)
+            // The sun behind it hides the stars, and then has a light of its own.
+            s.moon=Moon(way:sun-s.eye,size:11.8/simd_length(sun-s.eye),color:.zero,halo:0)
+            s.spark(sun,[15,17,24][c.look],glow*(0.9+0.2*breath+0.7*burn))
+            s.spark(sun,11.8,glow*([0.30,0.95,0.85][c.look]*(1-0.6*burn)),.disc)
+            s.halo(sun,side,Y,11.8,0.09+0.12*burn,glow*((7+2*breath+8*burn)*shine),72)
+            s.halo(sun,side,Y,13.3+0.5*breath,0.035,glow*(3.4*shine),72)
+            var well=Prop(at:at,size:1,turn:face);well.glow=V4(fire*(2.2*burn*shine),0);well.tint=V4(0.6,0.6,0.6,1)
+            s.add("roadheart",[well],shadow:false)
             if burn>0.01 {
-                s.spark(at+Y*0.1*size,size*0.9,fire*(1.1*burn*shine))
-                s.lamps.append(Lamp(at:at-line*size*1.3-Y*0.6*size,reach:60,color:fire*(7*burn*shine),size:4))
-                s.lamps.append(Lamp(at:body+line*5+Y*1.4,reach:10,color:fire*(1.5*burn*shine),size:1.5))
-                s.cards.append(Card(way:line+Y*0.10,half:SIMD2(0.07,0.15),color:fire*(6*burn*shine),soft:0.07))
+                let hot=blend(fire,V3(1,1,1),0.35),out=face.act(V3(0,0,1))
+                s.spark(at-out*8.6,2.2,hot*(7*burn*shine));s.spark(at-out*2,7,fire*(0.9*burn*shine));s.spark(at+out*4,13,fire*(0.34*burn*shine))
+                s.lamps.append(Lamp(at:at+out*5,reach:26,color:fire*(9*burn*shine),size:2))
+                s.lamps.append(Lamp(at:at+line*(-7)-Y*4,reach:60,color:fire*(4*burn*shine),size:4))
+                s.lamps.append(Lamp(at:body+line*5+Y*2.4,reach:10,color:fire*(0.7*burn*shine),size:1.5))
+                s.cards.append(Card(way:line+Y*0.12,half:SIMD2(0.018,0.17),color:hot*(5.5*burn*shine),soft:0.045))
+                // Pollen comes down the road.
                 for i in 0..<70 {
                     let l=(0..<4).map{Played.luck(Double(i)*2.3,$0)},u=(l[0]+c.turn(1.6)/Float(tau)).truncatingRemainder(dividingBy:1),x=(l[1]-0.5)*(3+13*(1-u)),y=0.3+(l[2]*7)*(0.4+0.6*(1-u))+2*u
                     let d=(1-u)*(Road.front-6)-1
@@ -534,7 +552,7 @@ extension Diorama {
 }
 extension Project {
     // Bare thumps at first, one new thing in every bar, and at last the beetle
-    // flies at the open mask with everything around it.
+    // flies at the open blossom with everything around it.
     static func carapaceDemo()->Project {
         var n=[(Int,Double,Double,Double)]()
         func at(_ bar:Double,_ list:[(Int,Double,Double,Double)]) {for x in list {n.append((x.0,bar*4+x.1,x.2,x.3))}}
