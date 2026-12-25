@@ -22,13 +22,15 @@ final class SoloSource {
     private let project:Project,clip:Clip?
     private var built:Scene?
     init(_ p:Project,_ s:Subject,_ c:Clip?) {project=p;subject=s;clip=c}
-    // The only place that turns a project into the left picture. `state` is the
-    // finished picture's scene, for the hands on the keys and the paused clock.
-    func picture(_ t:Double,_ n:Int,_ state:Scene,_ ages:[Double],_ parts:[UUID:[Pitch]],_ pads:[Int:[Pitch]])->CGImage {
+    // The only place that turns a project into the left picture, straight into
+    // `plane` or as an image. `state` is the finished picture's scene, for the
+    // hands on the keys and the paused clock.
+    func picture(_ t:Double,_ n:Int,_ state:Scene,_ ages:[Double],_ parts:[UUID:[Pitch]],_ pads:[Int:[Pitch]],into plane:CAMetalLayer?=nil)->(direct:CAMetalDrawable?,image:CGImage?) {
         if built==nil {built=Scene(project.featuring(subject),clip)}
         var s=built!
         s.helixClock=state.helixClock;s.audition=state.audition;s.placed=state.placed;s.touches=state.touches;s.coast=state.coast
-        return s.render(t,size:n,live:ages,midi:parts,pads:pads)
+        if let plane {return (s.renderDirect(plane,t,n,ages,parts,pads),nil)}
+        return (nil,s.render(t,size:n,live:ages,midi:parts,pads:pads))
     }
 }
 extension Project {
@@ -45,8 +47,8 @@ extension Project {
 
 final class Duo {
     let screen=CALayer(),metal=CAMetalLayer()
-    // Key clips are drawn here too. CoreGraphics mixes up line colors when more
-    // than four pictures are drawn at once.
+    // Key clips are drawn here too, so at most one picture that can wait is on
+    // its way when the finished one wants the graphics processor.
     static let queue=DispatchQueue(label:"studio.cabin.solo",qos:.utility,autoreleaseFrequency:.workItem)
     static var store=UserDefaults.standard
     // Tests keep their window behind the others, where nobody can see it.
@@ -56,6 +58,7 @@ final class Duo {
     var stack:UUID?
     var serial=0,key=SoloKey(serial:-1),source:SoloSource?
     var busy=false,pending=false,showMetal=false
+    var shown:MTLTexture?           // on the Metal layer
     var frames=0,size=0,last=0.0
     private var costs=[Int:Double]()
     func attach(_ parent:CALayer,_ like:CAMetalLayer) {
@@ -63,6 +66,11 @@ final class Duo {
         metal.framebufferOnly=false;metal.maximumDrawableCount=3;metal.allowsNextDrawableTimeout=true
         screen.minificationFilter = .trilinear;screen.backgroundColor=rgb(0x090c13)
         for plane:CALayer in [screen,metal] {plane.isHidden=true;parent.addSublayer(plane)}
+    }
+    // The layer for frames that never leave the graphics processor.
+    func plane(_ n:Int)->CAMetalLayer {
+        if size != n {metal.drawableSize=CGSize(width:n,height:n);size=n}
+        return metal
     }
     // The largest size that is done before the next finished frame is due, or nil
     // when it is too soon for another one.
@@ -79,15 +87,17 @@ final class Duo {
         for k in costs.keys where k>n {costs[k]!*=0.996}
     }
     func forget() {costs=[:]}
+    // What the layer shows right now, for the tests.
+    var photo:CGImage? {showMetal ? shown?.photo:screen.contents.map{$0 as! CGImage}}
+}
+extension MTLTexture {
+    var photo:CGImage? {Take.still(width){$0.copy(self,$1)}?.makeImage()}
 }
 extension CAMetalLayer {
-    private static let copies=MTLCreateSystemDefaultDevice()?.makeCommandQueue()
     // The same finished picture for a second layer, without drawing it again.
-    func twin(of d:CAMetalDrawable)->CAMetalDrawable? {
-        guard let dst=nextDrawable(),dst.texture.width==d.texture.width,dst.texture.height==d.texture.height,
-              let cmd=Self.copies?.makeCommandBuffer(),let pass=cmd.makeBlitCommandEncoder() else{return nil}
-        pass.copy(from:d.texture,to:dst.texture);pass.endEncoding()
-        cmd.commit();cmd.waitUntilScheduled()
+    func twin(of picture:MTLTexture,_ take:Take)->CAMetalDrawable? {
+        guard let dst=nextDrawable(),dst.texture.width==picture.width,dst.texture.height==picture.height else{return nil}
+        take.copy(picture,dst.texture)
         return dst
     }
 }
@@ -207,23 +217,22 @@ extension Editor {
     func soloPicture(_ n:Int)->CGImage {
         let s=solo,card=s.subject.card
         let state=liveScene(scene),ages=live.map{(now-$0)*p.tempo/60},parts=card ? [:]:liveParts(),pads=card ? [:]:flashes()
-        return Duo.queue.sync{s.picture(pos,n,state,ages,parts,pads)}
+        return Duo.queue.sync{s.picture(pos,n,state,ages,parts,pads).image!}
     }
     // The second Metal layer, when the next finished frame is also the left one.
     func twinLayer(_ n:Int)->CAMetalLayer? {
-        guard soloVisible,solo.subject.same else{return nil}
-        if duo.size != n {duo.metal.drawableSize=CGSize(width:n,height:n);duo.size=n}
-        return duo.metal
+        soloVisible && solo.subject.same ? duo.plane(n):nil
     }
     // Every finished frame ends here, inside its transaction.
     func followFinal(_ copy:CAMetalDrawable?,_ image:CGImage?) {
         guard soloVisible,solo.subject.same else{duo.pending=true;requestSolo();return}
         duo.pending=false
-        if let copy {copy.present();showSolo(metal:true)}
-        else if let image {duo.screen.contents=image;showSolo(metal:false)}
+        if copy != nil || image != nil {showSolo(copy,image)}
     }
-    private func showSolo(metal:Bool) {
+    private func showSolo(_ direct:CAMetalDrawable?,_ image:CGImage?) {
         duo.frames+=1
+        if let direct {direct.present();duo.shown=direct.texture}else{duo.screen.contents=image}
+        let metal=direct != nil
         if duo.showMetal != metal {duo.showMetal=metal;layoutSolo()}
     }
     // A new selection changes the left picture while the finished one stays.
@@ -249,19 +258,19 @@ extension Editor {
         }
         u.pending=false;u.busy=true;u.last=clock
         let state=liveScene(scene),time=pos,ages=live.map{(clock-$0)*p.tempo/60},parts=card ? [:]:liveParts(),pads=card ? [:]:flashes()
+        let plane=display.metalAvailable && window?.isVisible==true ? u.plane(size):nil
         Duo.queue.async { [weak self] in
             let begin=CACurrentMediaTime()
-            let image=source.picture(time,size,state,ages,parts,pads)
+            let (direct,image)=source.picture(time,size,state,ages,parts,pads,into:plane)
             let cost=CACurrentMediaTime()-begin
             DispatchQueue.main.async {
                 guard let self else{return}
                 u.busy=false
                 // A picture of another track is worse than an old one.
-                guard u.key.lane==key.lane,u.key.stack==key.stack else{u.pending=true;return}
+                guard u.key.lane==key.lane,u.key.stack==key.stack,direct != nil || image != nil else{u.pending=true;return}
                 u.learn(size,cost)
                 CATransaction.begin();CATransaction.setDisableActions(true)
-                u.screen.contents=image
-                self.showSolo(metal:false)
+                self.showSolo(direct,image)
                 CATransaction.commit()
             }
         }

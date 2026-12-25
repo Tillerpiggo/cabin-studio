@@ -112,20 +112,19 @@ private func livePair(_ e:Editor,_ open:(Project,Double,Int?)->Void,_ need:(Bool
         repeat {run(0.02)}while (e.display.pending || e.display.busy || e.duo.pending || e.duo.busy) && e.now<patience
         try need(!e.duo.pending && !e.duo.busy,"the left picture never came: "+what)
     }
-    func left()throws->Data {
-        guard let shown=e.duo.screen.contents else{throw Problem("Stage: no left picture")}
-        return pixels(shown as! CGImage)
+    func left()throws->CGImage {
+        guard let shown=e.duo.photo else{throw Problem("Stage: no left picture")}
+        return shown
     }
     open(.glassGarden(),5.3,4);try settle("paused")
-    let size=(e.duo.screen.contents as! CGImage).width
-    try need(try left()==pixels(e.soloPicture(size)),"the paused picture must be the track alone")
-    let before=try left();e.seek(6.6);try settle("moving the playhead")
-    try need(try left() != before,"the left picture must follow the playhead")
-    let third=try left();e.selectLane(3);try settle("another track")
-    try need(try left() != third,"the left picture must follow the selection")
-    let quiet=try left(),patience=e.now+8;e.press(3,70,1,"hand")
-    while try left()==quiet,e.now<patience {run(0.02)}
-    try need(try left() != quiet,"the left picture must follow the hands")
+    try need(pixels(try left())==pixels(e.soloPicture(try left().width)),"the paused picture must be the track alone")
+    let before=pixels(try left());e.seek(6.6);try settle("moving the playhead")
+    try need(pixels(try left()) != before,"the left picture must follow the playhead")
+    let third=pixels(try left());e.selectLane(3);try settle("another track")
+    try need(pixels(try left()) != third,"the left picture must follow the selection")
+    let quiet=pixels(try left()),patience=e.now+8;e.press(3,70,1,"hand")
+    while pixels(try left())==quiet,e.now<patience {run(0.02)}
+    try need(pixels(try left()) != quiet,"the left picture must follow the hands")
     e.release("hand");e.seek(6.6)
     // Playing moves both. The left one never gets ahead of the finished one.
     e.play();run(0.4)
@@ -157,13 +156,8 @@ private func livePair(_ e:Editor,_ open:(Project,Double,Int?)->Void,_ need:(Bool
     for l in planes {l.device=e.display.metal.device;l.pixelFormat = .bgra8Unorm;l.framebufferOnly=false;l.drawableSize=CGSize(width:480,height:480)}
     var shown=[Data]()
     DispatchQueue.global().async {
-        if let d=scene.renderDirect(planes[0],8.7,480,[10,10,10],[:],[:]),let copy=planes[1].twin(of:d) {
-            Thread.sleep(forTimeInterval:0.1)
-            for t in [d.texture,copy.texture] {
-                var bytes=[UInt8](repeating:0,count:480*480*4)
-                t.getBytes(&bytes,bytesPerRow:480*4,from:MTLRegionMake2D(0,0,480,480),mipmapLevel:0);shown.append(Data(bytes))
-            }
-        }
+        var copy:CAMetalDrawable?
+        if let d=scene.renderDirect(planes[0],8.7,480,[10,10,10],[:],[:],then:{copy=planes[1].twin(of:$1,$0)}),let copy {shown=[d.texture,copy.texture].map{pixels($0.photo!)}}
         done.signal()
     }
     done.wait()

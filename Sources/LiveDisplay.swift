@@ -206,9 +206,9 @@ extension Editor {
         let worker=navigating ? d.lowPriority:d.renderer,twin=direct ? twinLayer(size):nil
         worker.async { [weak self] in
             let begin=CACurrentMediaTime()
-            let drawable=plane.flatMap{snapshot.renderDirect($0,time,size,ages,parts,bursts)}
+            var copy:CAMetalDrawable?
+            let drawable=plane.flatMap{snapshot.renderDirect($0,time,size,ages,parts,bursts){copy=twin?.twin(of:$1,$0)}}
             let image=drawable==nil ? snapshot.render(time,size:size,live:ages,midi:parts,pads:bursts):nil
-            let copy=drawable.flatMap{twin?.twin(of:$0)}
             let elapsed=CACurrentMediaTime()-begin
             DispatchQueue.main.async { [weak self] in
                 guard let self else{return}
@@ -239,12 +239,14 @@ extension Editor {
 }
 
 extension Scene {
-    // Draws straight into the memory the screen shows.
-    func renderDirect(_ layer:CAMetalLayer,_ t:Double,_ n:Int,_ ages:[Double],_ parts:[UUID:[Pitch]],_ pads:[Int:[Pitch]])->CAMetalDrawable? {
+    // Draws straight into the memory the screen shows. `then` may use the picture
+    // once more before it is sent off.
+    func renderDirect(_ layer:CAMetalLayer,_ t:Double,_ n:Int,_ ages:[Double],_ parts:[UUID:[Pitch]],_ pads:[Int:[Pitch]],then:((Take,MTLTexture)->Void)?=nil)->CAMetalDrawable? {
         precondition(!Thread.isMainThread)
         guard let gpu=Gpu.shared,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
         let take=Take(gpu)
         picture(take,t,playing(ages,parts,pads),dst.texture)
+        then?(take,dst.texture)
         return take.finish() ? dst:nil
     }
 }

@@ -31,15 +31,29 @@ func photograph(_ view:NSView,_ name:String,later:Double=0)throws {
     for y in 0..<h {film.getBytes(ctx.data!+(h-1-y)*w*4,bytesPerRow:w*4,from:MTLRegionMake2D(0,y,w,1),mipmapLevel:0)}
     try png(ctx.makeImage()!,"build/\(name).png")
 }
-func livePhotos(_ e:Editor)throws {
-    e.replace(.helixDemo());e.until=0;e.seek(8.7);e.play()
-    DispatchQueue.main.asyncAfter(deadline:.now()+1.5){
-        do {
-            print("frames",e.display.frames,"direct",e.display.directFrames,"solo",e.duo.frames,"twin",e.duo.showMetal,"visible",e.window!.isVisible)
-            try photograph(e,"PhotoHelix")
-            exit(0)
-        }catch{print(error);exit(1)}
+// Runs one step after the other in the real run loop, each some seconds after the
+// one before, and ends the program.
+private func steps(_ list:[(wait:Double,body:()throws->Void)]) {
+    guard let first=list.first else{exit(0)}
+    DispatchQueue.main.asyncAfter(deadline:.now()+first.wait){
+        do{try first.body()}catch{print(error);exit(1)}
+        steps(Array(list.dropFirst()))
     }
+}
+func livePhotos(_ e:Editor)throws {
+    func need(_ ok:Bool,_ what:String)throws {if !ok {throw Problem("Live window: "+what)}}
+    func bytes(_ i:CGImage)->Data {i.dataProvider!.data! as Data}
+    e.replace(.glassGarden());e.until=0;e.selectLane(4);e.seek(5.3)
+    steps([(1.2,{
+        try need(e.display.showMetal && e.duo.showMetal,"both pictures must stay on the graphics processor")
+        guard let left=e.duo.photo else{throw Problem("Live window: no left picture")}
+        try need(bytes(left)==bytes(e.soloPicture(left.width)),"the left picture must be the track alone")
+        e.saved=e.p;e.replace(.helixDemo());e.until=0;e.seek(8.7);e.play()
+    }),(1.5,{
+        print("frames",e.display.frames,"direct",e.display.directFrames,"left",e.duo.frames)
+        try need(e.duo.showMetal && e.solo.subject.same,"one instrument is drawn once and shown twice")
+        try photograph(e,"PhotoHelix")
+    })])
 }
 
 // `--latency --live`: does the instrument view slow the finished picture? The
