@@ -154,7 +154,7 @@ extension Editor {
     func toggleCountIn() {
         countIn.toggle()
         if !CommandLine.arguments.contains("--screens") {UserDefaults.standard.set(countIn,forKey:"CountIn")}
-        message(countIn ? "One bar of count-in before recording":"Recording starts at once")
+        message(countIn ? "Countdown on · 4 beats before recording":"Countdown off · Recording starts at once")
     }
     // During the count-in only the last sixteenth is kept, so an early first
     // hit lands on the downbeat.
@@ -270,24 +270,6 @@ extension Editor {
         // The playhead moves on, so paste can be repeated.
         if advance && !playing {seek(min(end,p.length-0.0001))}
         redraw()
-    }
-    // Move the attacks of the selected notes, or the whole track, to the grid.
-    func quantize() {
-        let r=selected,step=snap
-        guard let m=p.tracks[r].midi,!m.notes.isEmpty else{message("There are no notes on this track");return}
-        var ids=Set(chosenNotes.map(\.id))
-        if ids.isEmpty {
-            let clips=regionKeys.filter{$0.lane==r}.map(\.clip)
-            ids=Set(m.notes.filter{n in clips.isEmpty || clips.contains{$0.contains(n.start)}}.map(\.id))
-        }
-        let last=max(0,p.length-0.03125)
-        edit{q in
-            for i in m.notes.indices where ids.contains(m.notes[i].id) {
-                q.tracks[r].midi?.notes[i].start=min((m.notes[i].start/step).rounded()*step,last)
-                q.tracks[r].midi?.notes[i].settle()
-            }
-        }
-        message("Quantized \(ids.count) note\(ids.count==1 ? "":"s") to \(noteGrid.title)")
     }
     // Arrows move selected notes. Without notes they move the playhead and
     // walk through the tracks.

@@ -70,7 +70,7 @@ func tests() throws{
 func screens(_ e:Editor)throws {
     func capture(_ name:String)throws {
         e.printingFrame=true
-        let planes=[e.display.image,e.display.metal,e.display.tracks,e.display.piano,e.display.counter]
+        let planes=[e.display.image,e.display.metal,e.display.tracks,e.display.piano,e.display.counter,e.display.count,e.display.ghost]
         planes.forEach{$0.isHidden=true}
         defer{e.printingFrame=false;e.display.captureImage=nil;e.layoutDisplay()}
         if !e.tracksOnly {
@@ -83,6 +83,8 @@ func screens(_ e:Editor)throws {
     }
     e.audio.wait()
     e.audio.engine.mainMixerNode.outputVolume=0
+    if CommandLine.arguments.contains("--record-ui") {try recordUI(e,capture);return}
+    if CommandLine.arguments.contains("--quantize-ui") {try quantizeUI(e,capture);return}
     if CommandLine.arguments.contains("--rack-ui") {try rackUI(e,capture);return}
     if CommandLine.arguments.contains("--clones-ui") {try clonesUI(e,capture);return}
     if CommandLine.arguments.contains("--divider-ui") {try dividerTests(e,capture);return}

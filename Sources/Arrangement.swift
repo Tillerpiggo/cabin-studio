@@ -229,6 +229,7 @@ extension Editor {
             phraseControls(r,region)
         }
         ctx.restoreGState();zoneClip=nil
+        drawDropSpot(base)
         drawEnd(y,base)
         regionPreview(top,row,base)
         drawTrackBox()

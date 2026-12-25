@@ -490,6 +490,40 @@ notes, automation and backing audio. Edit → Delete Bar removes a specific
 bar and its contents. Ordinary projects support 512 bars. The bundled
 Confluence Rush score retains its exact movie duration.
 
+RECORD WITH A COUNTDOWN
+
+Select a track and press R. The stage counts 4, 3, 2, 1 in time with four
+clicks while the song waits, then recording starts at the playhead. Notes you
+play during the countdown sound but are not kept. Press R, Space or Esc to
+call it off. Pressing R while the song is playing records at once.
+To record without the countdown, click the BPM and choose Turn recording
+countdown off, or use Transport → Countdown Before Recording.
+
+DRAG FROM THE LIBRARY
+
+Drag an instrument from the library onto the tracks to add a new track with it.
+The violet line shows where it will go: above a row at its upper edge, below it
+anywhere else. Dropping on an open folder puts the track inside. Existing
+tracks never change, and Esc cancels. Clicking an instrument still loads it.
+Drag an effect onto any track to insert it there.
+
+QUANTIZE
+
+Quantize is a setting on each region, so you can change it or turn it off at
+any time. The timing you played is always kept. Select regions and click
+Quantize in the Piano toolbar, or right-click a region.
+
+Grid       1/4 to 1/64, straight or triplet. Off brings back what you played
+Strength   How far notes move toward the grid
+Swing      Moves every second grid line later. 66% is a triplet feel
+
+⌘U switches the selected regions between the MIDI grid and off. With nothing
+selected, quantize covers the whole track and whatever you record on it next.
+Recorded notes move just after the playhead has passed them. With notes
+selected, ⌘U moves only those notes. Notes you draw or drag by hand stay where
+you put them until you change the region's setting. A note that would land past the
+end of its region stays as played, so it never slips into the next one.
+
 ADD EFFECTS TO A TRACK
 
 Open File → Load Afterimage · Effects Rack for Echo, Symmetry and Invert on a

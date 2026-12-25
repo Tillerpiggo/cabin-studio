@@ -4,6 +4,7 @@ import AppKit
 // attack, so moving a region never chops a held note at the next downbeat.
 struct MIDIRegion:Codable,Hashable {
     var start:Double,cycle:Double,length:Double
+    var quantize:Quantize?
     var end:Double {start+length}
     var sourceEnd:Double {start+cycle}
     var repeats:Bool {length>cycle}
@@ -18,10 +19,10 @@ extension Part {
     func validateRegions(_ limit:Double)->Bool {
         var previous=0.0
         for clip in regions ?? [] {
-            if clip.start<previous || clip.cycle<0.25 || clip.length<clip.cycle || clip.end>limit+0.00001 {return false}
+            if clip.start<previous || clip.cycle<0.25 || clip.length<clip.cycle || clip.end>limit+0.00001 || clip.quantize?.valid==false {return false}
             previous=clip.end
         }
-        return true
+        return quantize?.valid ?? true
     }
     // Untouched legacy files need no migration or changes on disk. Infer a
     // phrase for each run of occupied bars, respecting manual boundaries.
@@ -35,8 +36,8 @@ extension Part {
             let b=min(limit,ceil(n.end/4)*4,i<fixed.count ? fixed[i].start:limit)
             if let last=out.last,last.end>=a {
                 let size=max(b,last.end)-last.start
-                out[out.count-1]=MIDIRegion(start:last.start,cycle:size,length:size)
-            }else if b>a {out.append(MIDIRegion(start:a,cycle:b-a,length:b-a))}
+                out[out.count-1]=MIDIRegion(start:last.start,cycle:size,length:size,quantize:quantize)
+            }else if b>a {out.append(MIDIRegion(start:a,cycle:b-a,length:b-a,quantize:quantize))}
         }
         return (out+fixed).sorted{$0.start<$1.start}
     }
@@ -119,7 +120,7 @@ extension Editor {
         let start=max(floor(beat/4)*4,rows.last{$0.end<=beat}?.end ?? 0)
         let end=min(editLimit,rows.first{$0.start>beat}?.start ?? editLimit,floor(beat/4)*4+4)
         guard end-start>=0.25 else{return}
-        let clip=MIDIRegion(start:start,cycle:end-start,length:end-start)
+        let clip=MIDIRegion(start:start,cycle:end-start,length:end-start,quantize:p.tracks[r].midi?.quantize)
         edit{q in
             q.bars=max(q.bars,Int(ceil(end/4)))
             q.tracks[r].midi?.regions=(rows+[clip]).sorted{$0.start<$1.start}
@@ -133,9 +134,9 @@ extension Editor {
     func splitRegion(_ r:Int,_ c:MIDIRegion,_ beat:Double){
         let cut=(beat*4).rounded()/4
         guard cut-c.start>=0.25,c.end-cut>=0.25 else{message("Place the cut inside a region");return}
-        let right=MIDIRegion(start:cut,cycle:c.end-cut,length:c.end-cut)
+        let right=MIDIRegion(start:cut,cycle:c.end-cut,length:c.end-cut,quantize:c.quantize)
         var rows=regionRows[r].filter{$0 != c}
-        rows.append(MIDIRegion(start:c.start,cycle:cut-c.start,length:cut-c.start))
+        rows.append(MIDIRegion(start:c.start,cycle:cut-c.start,length:cut-c.start,quantize:c.quantize))
         rows.append(right)
         edit{q in
             q.tracks[r].midi?.unlink(c)
@@ -281,7 +282,7 @@ extension Editor {
             if len<0.25 && !rows.isEmpty {
                 let i=rows.count-1
                 rows[i].cycle+=len;rows[i].length+=len
-            }else{rows.append(MIDIRegion(start:start,cycle:len,length:len))}
+            }else{rows.append(MIDIRegion(start:start,cycle:len,length:len,quantize:c.quantize))}
             start+=len
         }
         edit{q in
@@ -322,7 +323,7 @@ extension Editor {
             let limit=min(180,rect.maxX-label-33)
             if limit>30 {
                 box(R(x:label+6,y:Double(rect.minY)+band/2-3,width:6,height:6),active ? ground:tone,3)
-                text(p.tracks[r].name,label+17,rect.minY+band/2,band>14 ? 11:10,active ? ground:white,.semibold,0,false,limit)
+                text(p.tracks[r].name+(c.quantize.map{"  ·  Q "+$0.title} ?? ""),label+17,rect.minY+band/2,band>14 ? 11:10,active ? ground:white,.semibold,0,false,limit)
             }
         }
         if ghost {outline(rect,white,4,0.95,2)}

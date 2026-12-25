@@ -358,10 +358,12 @@ extension Editor {
             if pt.x>=timelineX,strip.parameter==nil,let c=regionAt(r,t) {
                 if group.count>1 && group.contains(RegionKey(r,c)) {
                     regionKeys=group
+                    quantizeEntries(entry,pt)
                     entry("Delete \(group.count) Regions"){self.removeRegions()}
                 }else{
                     selectRegion(r,c)
                     entry("Split Region Here"){self.splitRegion(r,c,t)}
+                    quantizeEntries(entry,pt)
                     if c.repeats {
                         entry("Remove Loops"){self.stopLoop(r,c)}
                         entry("Make Repeats Independent"){self.separateRepeats(r,c)}

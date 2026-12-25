@@ -5,14 +5,18 @@ struct Pitch:Codable,Equatable {
     var id=UUID()
     var pitch:Int, start:Double, duration:Double, velocity:Double
     var calibration:Hit?
+    // Beats from here back to where it was played, when quantize moved it.
+    var feel:Double?
     var end:Double {start+duration}
     func shifted(_ d:Double)->Pitch {
-        Pitch(pitch:pitch,start:start+d,duration:duration,velocity:velocity,calibration:calibration)
+        Pitch(pitch:pitch,start:start+d,duration:duration,velocity:velocity,calibration:calibration,feel:feel)
     }
 }
 struct Part:Codable,Equatable {
     var id=UUID(),input=0,notes=[Pitch]()
     var regions:[MIDIRegion]?
+    // For regions that recording is about to make.
+    var quantize:Quantize?
     var sound:Int?,drum:Int?,pitchedInput:Bool?
     var source:String?,originalName:String?,sourceTrack:Int?,sourceChannel:Int?,sourceTempo:Double?
 }
@@ -169,7 +173,7 @@ extension Editor {
         typing?.needsDisplay=true
         gripPassage(r,id,event)
         held.append(Held(lane:id,key:key,event:event,started:now,recorded:recording))
-        if recording {edit{$0.tracks[r].midi?.notes.append(event)}}
+        if recording {edit{$0.tracks[r].midi?.notes.append(event)};takes.insert(event.id);pendingTakes.insert(event.id)}
         if r<3 && p.enabled(r) {live[r]=now}
         if let voice=p.tracks[r].kitVoice,p.enabled(r) {
             strikePan(audio.mixer,Int32(voice),Float(v*p.tracks[r].volume),Int32(pitch-drumRoots[r]),0.25,Float(p.tracks[r].pan ?? 0),Int32(r))

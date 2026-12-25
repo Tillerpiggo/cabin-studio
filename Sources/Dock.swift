@@ -173,10 +173,11 @@ extension Editor {
         pill(sound,tr.visualFX ? "Map rows  ⌄":"Sound · "+tr.soundTitle+" ⌄",tr.visualFX ? "Assign visual effects by MIDI pitch":"Set note playback for this track",tr.visualFX || tr.sounding,c){self.soundMenu(P(x:x,y:y+34))}
         pill(R(x:x+144,y:y+9,width:61,height:24),"Select","Drag to select · ⌘-click to draw a note",selectTool){self.selectTool=true}
         pill(R(x:x+208,y:y+9,width:66,height:24),selectTool ? "⌘ Draw":"Draw","Switch to continuous drawing · Shift-drag to select",!selectTool){self.selectTool=false}
-        let count=selection.count
+        let count=selection.count,wide=timelineWidth>1010
+        quantizeControl(x+283,wide ? 150:82)
         if count>0 {
-            text("\(count) selected",x+287,y+21,11,c,.medium,0,true)
-            icon("trash",x+394,y+21,"Delete selected notes · ⌫",red,button,23){self.deleteNotes()}
+            if wide {text("\(count) selected",x+445,y+21,11,c,.medium,0,true)}
+            icon("trash",wide ? x+547:x+382,y+21,"Delete selected notes · ⌫",red,button,23){self.deleteNotes()}
         }
         let z=width-326
         text("Pitch",z+5,y+21,11,dim,.medium)

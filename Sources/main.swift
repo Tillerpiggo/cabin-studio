@@ -1,5 +1,12 @@
 import AppKit
 
+// Record shows its plain R in the menu, but the editor handles the key. A menu
+// that acted on it would take the letter from Musical Typing and name fields.
+final class MainMenu:NSMenu {
+    override func performKeyEquivalent(with e:NSEvent)->Bool {
+        e.modifierFlags.contains(.command) && super.performKeyEquivalent(with:e)
+    }
+}
 final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValidation {
     var window:NSWindow!
     var editor:Editor!
@@ -11,7 +18,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
     }
     var commands=[Action]()
     func menus(){
-        let bar=NSMenu()
+        let bar=MainMenu()
         func group(_ label:String)->NSMenu {
             let item=NSMenuItem();bar.addItem(item)
             let sub=NSMenu(title:label);item.submenu=sub;return sub
@@ -95,7 +102,8 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         add(edit,"Duplicate","d"){e.duplicateItems()}
         add(edit,"Select All MIDI Notes","a"){if !typed(#selector(NSText.selectAll(_:))) {e.selectAllNotes()}}
         add(edit,"Delete Selected Notes or Regions"){e.deleteNotes()}
-        add(edit,"Quantize to Grid","u"){e.quantize()}
+        add(edit,"Quantize to Grid On / Off","u"){e.quantize()}
+        add(edit,"Quantize Settings…"){e.showQuantize()}
         add(edit,"Split Region at Playhead","K"){e.splitAtHead()}
         edit.addItem(.separator())
         add(edit,"Copy Bar"){e.copyBar()}
@@ -135,12 +143,13 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         add(tracks,"Zoom Out","-"){e.zoomTimeline(0.5)}
         add(view,"Play / Pause"){e.play()}
         add(view,"Stop"){e.stop()}
-        add(view,"Record Notes"){e.arm()}
+        add(view,"Record Notes","r"){e.arm()}
+        view.items.last?.keyEquivalentModifierMask=[]
         add(view,"Loop"){e.toggleLoop()}
         add(view,"Remove Loop Area"){e.clearLoopArea()}
         add(view,"Loop Selected Regions"){e.cycleSelection()}
         add(view,"Metronome"){e.toggleClick()}
-        add(view,"Count-in Before Recording"){e.toggleCountIn()}
+        add(view,"Countdown Before Recording"){e.toggleCountIn()}
         add(view,"Tap Tempo"){e.tapTempo()}
         add(view,"Add Marker at Playhead","'"){e.addMarker(e.pos)}
         add(view,"Next Marker"){e.jumpMarker(1)}

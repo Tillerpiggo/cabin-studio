@@ -24,7 +24,7 @@ extension Editor {
     func tempoMenu(){
         let menu=NSMenu()
         let current=p.detected.map{"Apply detected · "+bpmText($0)+" BPM"} ?? "No confident estimate"
-        for (i,s) in [current,"Analyze audio again","Set BPM…","Half tempo · "+bpmText(p.tempo/2),"Double tempo · "+bpmText(p.tempo*2),"Tap tempo · Press T in time",clickOn ? "Turn metronome off · K":"Turn metronome on · K",countIn ? "Turn count-in off":"Count in one bar before recording"].enumerated(){
+        for (i,s) in [current,"Analyze audio again","Set BPM…","Half tempo · "+bpmText(p.tempo/2),"Double tempo · "+bpmText(p.tempo*2),"Tap tempo · Press T in time",clickOn ? "Turn metronome off · K":"Turn metronome on · K",countIn ? "Turn recording countdown off":"Count down 4 beats before recording"].enumerated(){
             let item=menu.addItem(withTitle:s,action:#selector(tempoAction(_:)),keyEquivalent:"")
             item.tag=i;item.target=self
             if i==0 && p.detected==nil || i==1 && audio.clip==nil || i==3 && p.tempo<80 || i==4 && p.tempo>120 {item.action=nil}
