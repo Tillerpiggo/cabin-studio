@@ -108,6 +108,20 @@ Motion works out where every copy stands on the CPU and sends the shader the
 inverse, up to 64 copies from five moments. Run --fx-check and --screens --rack-ui
 for the tests. `--fx-check --only helix,pop,mixer` runs just those parts.
 
+Mute.swift turns the held pads into an amount from 0 to 1 that both the picture
+and the sound read. With the Sound switch on, muteGates() writes the amounts as
+a gain curve per lane, which Mixer.cpp follows sample by sample. Pads held by
+hand go through liveGate. Run --mute-check for the tests.
+
+Clones.swift builds copies of an instrument in 3D. A pad holds a chain of
+levels, each a shape with counts, depth, spacing, size and turn. Held pads are
+joined in the order they were struck and every level is placed inside each copy
+of the level before. The result is one list of cards, up to 12,000, which
+FX.metal draws from a mipmapped copy of the layer, sorted far to near. The rig
+is stored as Track.rig, and a track without one uses the All shapes preset.
+Run --clone-check and --screens --clones-ui for the tests. --clone-sheets
+writes contact sheets of every preset to build/.
+
 ## Speed
 
 Version 2.15 draws the same picture with less work. Panes.swift caches each

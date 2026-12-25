@@ -15,6 +15,8 @@ protocol Board:NSView {
 }
 enum Knob:Hashable,Codable {
     case track(UUID,Int),setting(UUID,String),master(Int),pan(UUID)
+    // A dial on one level of a Clones rig: the chain, the level and the dial.
+    case clone(UUID,Int,Int,Int)
 }
 let knobPaths:[WritableKeyPath<Track,Double>]=[\.height,\.width,\.drive,\.gap,\.volume]
 let knobLimits=[2.0,2,1.5,1.5,1]
@@ -61,6 +63,7 @@ extension Editor {
         case .setting:return 0...8
         case .master:return 0...1
         case .pan:return -1...1
+        case .clone(_,_,_,let j):return j==2 ? -1...1:j==1 ? 0.1...2:0...2
         }
     }
     func amount(_ k:Knob)->Double {
@@ -69,14 +72,16 @@ extension Editor {
         case .setting(let id,let name):return lane(id).map{p.tracks[$0].setting(name)} ?? 0
         case .master(let j):return p[keyPath:masterPaths[j]]
         case .pan(let id):return lane(id).flatMap{p.tracks[$0].pan} ?? 0
+        case .clone(let id,let chain,let k,let j):return lane(id).flatMap{p.tracks[$0].clonePads.level(chain,k)?[keyPath:cloneDials[j]]} ?? (j==2 ? 0:1)
         }
     }
     func standard(_ k:Knob)->Double {
         switch k {
         case .track(let id,let j):return lane(id).map{p.tracks[$0].knobDefault(j)} ?? 1
-        case .setting(let id,_):return lane(id).map{p.tracks[$0].fx==reverbFX ? 2:0.5} ?? 0.5
+        case .setting(let id,_):return lane(id).map{p.tracks[$0].usualTail} ?? 0.5
         case .master(let j):return [0,0,0.9,0.9][j]
         case .pan:return 0
+        case .clone(_,_,_,let j):return j==2 ? 0:1
         }
     }
     func setAmount(_ k:Knob,_ value:Double) {
@@ -86,6 +91,7 @@ extension Editor {
         case .setting(let id,let name):if let i=lane(id) {p.tracks[i].set(name,v);p.version=max(p.version,5)}
         case .master(let j):p[keyPath:masterPaths[j]]=v
         case .pan(let id):if let i=lane(id) {p.tracks[i].pan=abs(v)<0.02 ? nil:v}
+        case .clone(let id,let chain,let k,let j):if let i=lane(id) {p.tracks[i].reshape(chain,k){$0[keyPath:cloneDials[j]]=v}}
         }
     }
     // Where automation has moved the knob to right now.
@@ -531,7 +537,7 @@ extension Editor:Board {
 extension Track {
     mutating func resetControls() {
         for j in 0..<5 {self[keyPath:knobPaths[j]]=knobDefault(j)}
-        extra=nil;pan=nil;helixMode=nil;loomPlay=nil;loomInner=nil;loomTurn=nil;burstMode=nil;riftBuild=nil;murmurPath=nil
+        extra=nil;rig=nil;pan=nil;helixMode=nil;loomPlay=nil;loomInner=nil;loomTurn=nil;burstMode=nil;riftBuild=nil;murmurPath=nil
     }
 }
 func drawLevel(_ m:R,_ level:Double) {

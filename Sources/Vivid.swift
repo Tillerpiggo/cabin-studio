@@ -54,7 +54,7 @@ struct Pose {
     }
 }
 struct CloneData {var x:SIMD4<Float>,y:SIMD4<Float>,w:SIMD4<Float>,look:SIMD4<Float>}
-let cloneLimit=64,cloneSlots=5
+let crowdLimit=64,crowdSlots=5
 // Early in each beat a step moves and overshoots, then it rests until the next.
 func strut(_ x:Double)->Double {
     let f=x-floor(x),o=min(1,f/0.55)-1
@@ -66,7 +66,7 @@ private func wrap(_ x:Double)->Double {x-floor(x)}
 func formation(_ j:Int,_ t:Double,reach:Double,count:Double,stagger:Double)->[Pose] {
     let more=0.35+0.65*count,far=0.25+0.75*reach
     func ring(_ n:Int,_ body:(Int,Double)->Pose)->[Pose] {(0..<n).map{body($0,Double($0)/Double(n))}}
-    func many(_ base:Double,_ least:Int)->Int {clamp(Int((base*more).rounded()),least,cloneLimit)}
+    func many(_ base:Double,_ least:Int)->Int {clamp(Int((base*more).rounded()),least,crowdLimit)}
     switch j {
     case 0:
         // Three rows ride a wave that travels across and into the stage.
@@ -193,13 +193,13 @@ extension FXUnit {
             // Copies shoot past their place and settle.
             let out=level*(1+0.35*exp(-age*4)*sin(min(age,2)*9)*min(1,age*6))
             formed=max(formed,min(1,level))
-            let all=formation(j,clock,reach:reach,count:lane.width,stagger:lane.gap),room=cloneLimit/live.count
+            let all=formation(j,clock,reach:reach,count:lane.width,stagger:lane.gap),room=crowdLimit/live.count
             for pose in all.prefix(room) {poses.append((pose.blended(out),level))}
         }
-        let back=(0..<cloneSlots).map{Double($0)*0.22*lane.gap}
+        let back=(0..<crowdSlots).map{Double($0)*0.22*lane.gap}
         let copies=poses.sorted{$0.0.z<$1.0.z}.compactMap{pose,level->CloneData? in
             let hue=[0,0.30*pose.place,pose.place][clamp(tint,0,2)]*min(1,level)
-            return pose.inverse(hue:hue,gain:clamp(1+0.42*pose.z,0.30,1.25)*(level<1 ? 1:1),slot:min(cloneSlots-1,Int(clamp(pose.place,0,1)*Double(cloneSlots))),solid:min(1,level*1.2)*0.9)
+            return pose.inverse(hue:hue,gain:clamp(1+0.42*pose.z,0.30,1.25)*(level<1 ? 1:1),slot:min(crowdSlots-1,Int(clamp(pose.place,0,1)*Double(crowdSlots))),solid:min(1,level*1.2)*0.9)
         }
         return (copies,back,formed)
     }

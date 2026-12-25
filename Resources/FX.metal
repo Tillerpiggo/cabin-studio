@@ -536,3 +536,80 @@ kernel void symmetry(texture2d<float,access::write> out [[texture(0)]],texture2d
     c+=(now.a>0.5 ? -0.5:1.0)*light*mix(u[2].rgb,float3(1),0.35);
     out.write(float4(mix(now.rgb,saturate(c),min(1.0,u[0].z)),now.a),tid);
 }
+
+// Mute: every pad says how far gone the instrument is, 0 to 1. The alpha goes
+// too, so paper uncovers what is under it.
+kernel void mute(texture2d<float,access::write> out [[texture(0)]],texture2d<float> dry [[texture(1)]],
+                 constant float4 *u [[buffer(0)]],uint2 tid [[thread_position_in_grid]]) {
+    float2 p=(float2(tid)+0.5)/u[0].x*2-1,q=p;
+    float4 now=dry.sample(soft,uv(p)),c=now;
+    float edge=0.01+0.30*u[1].z,left=1,a;
+    if((a=u[14].x)>0) {
+        q=p/max(0.001,1-a);
+        c=dry.sample(soft,uv(q))*step(max(abs(q.x),abs(q.y)),1.0)*step(a,0.999);
+    }
+    for(int j=0;j<7;j++) left*=1-u[4+j].x;
+    // What is below the level is gone. At 1 nothing is left, at 0 all of it.
+    #define EAT(place,e) left*=smoothstep(-(e),(e),(place)-a*(1+2*(e))+(e));
+    if((a=u[11].x)>0) {
+        float cells=mix(220.0,7.0,saturate(u[1].w/1.5));
+        float grain=mix(hash(floor(uv(p)*cells)),noise(uv(p)*cells),0.6);
+        EAT(saturate(grain),edge*0.4)
+    }
+    if((a=u[12].x)>0) EAT(1-length(p)/1.42,edge)
+    if((a=u[13].x)>0) EAT(uv(p).x,edge)
+    if((a=u[15].x)>0) {
+        float3 base=c.a>0.5 ? ground(dry):float3(0);
+        EAT(saturate(peak(abs(c.rgb-base))),edge*0.5)
+    }
+    out.write(mix(now,c*left,min(1.0,u[0].z)),tid);
+}
+
+// Clones: the instrument as cards in space. place is the middle and half the
+// size, turn a quaternion, look the brightness, the hue and whether the card
+// turns with the structure, and how much it covers what is behind it. view is
+// the eye's distance, how far the structure has unfolded, paper, and round.
+struct CloneCard {float4 place,turn,look;};
+struct CardOut {float4 at [[position]];float2 p;float gain [[flat]],hue [[flat]],cover [[flat]];};
+constexpr sampler sized(filter::linear,mip_filter::linear,address::clamp_to_edge);
+static float3 spun(float4 q,float3 v) {return v+2*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
+vertex CardOut cloneCard(uint corner [[vertex_id]],uint i [[instance_id]],constant CloneCard *cards [[buffer(0)]],
+                         constant float4 &view [[buffer(1)]]) {
+    CloneCard c=cards[i];
+    float2 p=float2(corner&1,corner>>1)*2-1;
+    float3 arm=float3(p*c.place.w,0);
+    float3 at=c.place.xyz+(c.look.z>0.5 ? spun(c.turn,arm):arm);
+    float w=view.x-at.z;
+    CardOut o;
+    o.at=float4(at.xy*view.x,0.5*w,w);
+    o.p=float2(p.x,-p.y);o.gain=c.look.x;o.hue=c.look.y;o.cover=c.look.w;
+    return o;
+}
+fragment float4 clonePicture(CardOut in [[stage_in]],texture2d<float> t [[texture(0)]],constant float4 &view [[buffer(1)]]) {
+    float3 c=t.sample(sized,uv(in.p),bias(-0.7)).rgb;
+    // No copy shows the frame of its picture. Round ones are little globes.
+    float frame=max(abs(in.p.x),abs(in.p.y));
+    float cut=mix(1.0,view.w>0.5 ? smoothstep(1.0,0.80,length(in.p)):smoothstep(1.0,0.88,frame),view.y);
+    float body=smoothstep(0.03,0.40,peak(abs(c)))*cut*in.cover;
+    if(abs(in.hue)>0.001) c=view.z>0.5 ? tinted(c,in.hue):hue(c,in.hue);
+    return float4(c*cut*in.gain,saturate(body));
+}
+kernel void cloneSource(texture2d<float,access::write> out [[texture(0)]],texture2d<float> dry [[texture(1)]],
+                        uint2 tid [[thread_position_in_grid]]) {
+    float4 c=dry.read(tid);
+    out.write(float4(c.a>0.5 ? c.rgb-ground(dry):c.rgb,1),tid);
+}
+kernel void cloneFinish(texture2d<float,access::write> out [[texture(0)]],texture2d<float> dry [[texture(1)]],
+                        texture2d<float> stage [[texture(2)]],constant float4 *u [[buffer(0)]],uint2 tid [[thread_position_in_grid]]) {
+    float4 now=dry.read(tid);
+    float3 c=stage.read(tid).rgb;
+    if(now.a>0.5) c=saturate(ground(dry)+c);
+    else {
+        // Where many copies meet, keep the color and let only the very
+        // brightest turn white.
+        float top=peak(c),held=top<0.7 ? top:0.7+0.3*(1-exp(-(top-0.7)/0.3));
+        float3 full=mix(c*held/max(top,1e-4),float3(1),0.45*smoothstep(1.3,5.0,top));
+        c=mix(saturate(c),full,u[1].y);
+    }
+    out.write(float4(mix(now.rgb,c,min(1.0,u[0].z)),now.a),tid);
+}

@@ -510,6 +510,8 @@ Tunnel     Bends the picture into itself: endless zooms, pipes, a torus,
            a hall of mirrors, snowflakes, bubbles and a hyperbolic disk
 Texture    Covers it in a pattern that follows its shapes: Hilbert's curve,
            circuits, contours, stripes, dots, scales, cells, hexes and smoke
+Mute       Takes the instrument off the stage while a note is held
+Clones     Builds copies of the instrument in 3D
 
 Every effect has twelve actions, one for each note from C to B. Hold two notes
 to combine two actions. Light is the subtle one: try its Barely there preset.
@@ -524,10 +526,38 @@ presets and every control. Drag a control, hold Shift for fine changes,
 double-click to type a value, or right-click to automate it.
 
 Rift already bends every other track, so it takes no effects of its own. Its
-Look and Damage options are in its window. Effects change the picture, never
-the sound. Export MIDI Notes writes effect lanes as ordinary tracks.
+Look and Damage options are in its window. Effects change only the picture,
+apart from the Sound switch in Mute. Export MIDI Notes writes effect lanes as
+ordinary tracks.
 
 ⇧⌘X shows or hides the mixer, with level and pan for every track.
+
+MAKE AN INSTRUMENT DISAPPEAR    /    MUTE
+
+Add Mute to a track and hold its first pad, Vanish (Z). The instrument is gone
+at once and comes back when you let go. The other pads fade it out or in, dip
+it, chop it in time, or take it apart. The Fade knob sets how long a fade
+takes. The sound keeps playing unless you set Sound to Goes silent in the
+window, which makes it follow the picture.
+
+COPY AN INSTRUMENT IN 3D    /    CLONES
+
+Open File → Load Hall of Copies · Clones and Mute, or add Clones to a track.
+Each pad builds a structure out of live copies of the instrument: rows, grids,
+cubes, hypercubes, rings, spheres, a helix, a torus and fractals. Hold two pads
+and the second is built inside every copy of the first. Hold more to go deeper.
+The same pad an octave up nests its structure in itself.
+
+Presets give the pads other sets. Worlds has a finished nested scene on every
+key, and Radial, Dimensions, Fractals and Mandala each explore one idea.
+Mix from takes a base, all pads or one structure from another preset.
+
+The lower half of the window edits one pad at a time. Pick a pad, then a shape,
+its counts, spacing, size and turn. ＋ nests another level inside. Depth
+repeats the shape inside itself, which makes a fractal. Grids, sponges,
+pyramids and flakes work in one to four dimensions. Base holds levels that sit
+under every pad. View sets how the camera moves. One picture shows up to
+12,000 copies. Past that the finest level is left out.
 
 MARK, COPY AND NUDGE
 

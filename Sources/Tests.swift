@@ -84,6 +84,7 @@ func screens(_ e:Editor)throws {
     e.audio.wait()
     e.audio.engine.mainMixerNode.outputVolume=0
     if CommandLine.arguments.contains("--rack-ui") {try rackUI(e,capture);return}
+    if CommandLine.arguments.contains("--clones-ui") {try clonesUI(e,capture);return}
     if CommandLine.arguments.contains("--divider-ui") {try dividerTests(e,capture);return}
     if CommandLine.arguments.contains("--typing-ui") {try typingTests(e);return}
     if CommandLine.arguments.contains("--loop-ui") {try loopUI(e,capture);return}

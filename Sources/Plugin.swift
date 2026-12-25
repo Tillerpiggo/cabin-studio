@@ -72,15 +72,16 @@ class Desk:NSView,Board {
 struct DeviceState:Codable,Equatable {
     var values:[Double],extra:[String:Double]?
     var helixMode:Int?,loomPlay:Int?,loomInner:Int?,loomTurn:Int?,burstMode:Int?,bassMode:Int?,riftBuild:Bool?,murmurPath:Int?
+    var rig:CloneRig?
 }
 struct DevicePreset:Codable,Equatable {var name:String,state:DeviceState}
 extension Track {
     var device:DeviceState {
-        get {DeviceState(values:knobPaths.map{self[keyPath:$0]},extra:extra,helixMode:helixMode,loomPlay:loomPlay,loomInner:loomInner,loomTurn:loomTurn,burstMode:burstMode,bassMode:bassMode,riftBuild:riftBuild,murmurPath:murmurPath)}
+        get {DeviceState(values:knobPaths.map{self[keyPath:$0]},extra:extra,helixMode:helixMode,loomPlay:loomPlay,loomInner:loomInner,loomTurn:loomTurn,burstMode:burstMode,bassMode:bassMode,riftBuild:riftBuild,murmurPath:murmurPath,rig:rig)}
         set {
             for (j,v) in newValue.values.enumerated() where j<5 {self[keyPath:knobPaths[j]]=clamp(v,0,knobLimits[j])}
             extra=newValue.extra;helixMode=newValue.helixMode;burstMode=newValue.burstMode;bassMode=newValue.bassMode
-            loomPlay=newValue.loomPlay;loomInner=newValue.loomInner;loomTurn=newValue.loomTurn;riftBuild=newValue.riftBuild;murmurPath=newValue.murmurPath
+            loomPlay=newValue.loomPlay;loomInner=newValue.loomInner;loomTurn=newValue.loomTurn;riftBuild=newValue.riftBuild;murmurPath=newValue.murmurPath;rig=newValue.rig
         }
     }
     // A preset only names what it changes. The octave of the pads is not part
@@ -90,7 +91,7 @@ extension Track {
             return kind.presets.map{f in
                 var d=device,e=f.extra
                 if let octave=extra?["octave"] {e["octave"]=octave}
-                d.values=f.values;d.extra=e.isEmpty ? nil:e
+                d.values=f.values;d.extra=e.isEmpty ? nil:e;d.rig=f.rig
                 return DevicePreset(name:f.name,state:d)
             }
         }
@@ -203,10 +204,12 @@ final class PluginView:Desk {
     private var scene:Scene?,revision=0,shown = -1,busy=false,lastBeat = -1.0
     private let screen=CALayer(),cross=CALayer()
     private static let worker=DispatchQueue(label:"studio.cabin.plugins",qos:.utility,autoreleaseFrequency:.workItem)
-    static let size=NSSize(width:668,height:404)
+    // Which chain of a Clones rig is being edited, and which of its levels.
+    var chain=0,level=0
+    static func size(_ t:Track?)->NSSize {NSSize(width:668,height:404+(t?.fx==clonesFX ? rigHeight:0))}
     init(_ e:Editor,_ id:UUID) {
         self.id=id
-        super.init(e,Self.size)
+        super.init(e,Self.size(e.lane(id).map{e.p.tracks[$0]}))
         screen.backgroundColor=rgb(0x07080b);screen.cornerRadius=6;screen.masksToBounds=true
         cross.bounds=R(x:0,y:0,width:15,height:15);cross.cornerRadius=7.5
         cross.borderWidth=2;cross.borderColor=rgb(white);cross.backgroundColor=rgb(white,0.22)
@@ -232,6 +235,9 @@ final class PluginView:Desk {
         for i in keep where i != host {q.tracks[i].mute=p.tracks[i].mute}
         scene=Scene(q,desk.audio.clip)
         revision+=1
+        // Another effect in the same slot can need more room.
+        let room=Self.size(track)
+        if bounds.size != room {window?.setContentSize(room)}
         window?.title=track.instrumentName+"  —  "+(track.isFX ? p.tracks[host].name:track.name)
         needsDisplay=true
     }
@@ -300,6 +306,7 @@ final class PluginView:Desk {
                 let d=t.knobDefault(j),v=d+(Double.random(in:-1...1))*0.75*max(0.6,d)
                 t[keyPath:knobPaths[j]]=clamp((v*100).rounded()/100,j==0 ? 0.2:0,knobLimits[j])
             }
+            if t.fx==clonesFX {t.scatterRig()}
         }
     }
     // Rows of switches this device has, drawn under the knobs.
@@ -320,6 +327,11 @@ final class PluginView:Desk {
                 row(y+27,"Fold",foldStyles,"The octave you play chooses the fold: copies below C3, mirror from C3, grid from C4, tunnel from C5",t.octave){j in self.change{$0.set("octave",j==1 ? nil:Double(j))}}
             }else if t.fx==motionFX {
                 row(y+27,"Tint",motionTints,"",Int(t.setting("tint")),["Every copy keeps the picture's colors","Colors turn a little from copy to copy","The copies share out the whole spectrum"]){j in self.change{$0.set("tint",j==0 ? nil:Double(j))}}
+            }else if t.fx==muteFX {
+                row(y+27,"Sound",["Keeps playing","Goes silent"],"",t.setting("sound")>0 ? 1:0,["Only the picture leaves","The instrument's notes go quiet by the same amount"]){j in self.change{$0.set("sound",j==0 ? nil:1)}}
+            }else if t.fx==clonesFX {
+                let v=clamp(Int(t.setting("view")),0,3)
+                row(y+27,"View",cloneViews,"",v,["Rocks from side to side","Goes all the way round","Straight on, without a tilt","From the middle of the structure"]){j in self.change{$0.set("view",j==0 ? nil:Double(j))}}
             }
             let on=Int(t.setting("always")),b=R(x:x+58,y:y+54,width:w-62,height:22)
             text("Drone",x,y+65,10.5,dim,.semibold)
@@ -481,6 +493,7 @@ final class PluginView:Desk {
                 if first {e.selectLane(self.row);e.press(self.row,key,self.shift ? 0.46:1,"plugin")}
             }
         }
-        text(hint.isEmpty ? (e.learning != nil ? "Move a control on your MIDI device to link it":"The keys on the pads play whichever device is selected"):hint,14,390,10.5,dim,.medium,0,false,w-28)
+        if t.fx==clonesFX {rigDeck(384)}
+        text(hint.isEmpty ? (e.learning != nil ? "Move a control on your MIDI device to link it":"The keys on the pads play whichever device is selected"):hint,14,bounds.height-14,10.5,dim,.medium,0,false,w-28)
     }
 }

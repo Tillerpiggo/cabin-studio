@@ -65,7 +65,7 @@ class Editor:NSView {
     var menuZones=[(rect:R,open:(NSEvent)->Void)](),meterSpots=[(rect:R,track:Int?)]()
     var slotMap=[ObjectIdentifier:[(lane:Int,rect:R)]](),slotDrag:(lane:Int,point:P)?
     var plugins=[UUID:PluginPanel](),mixerPanel:MixerPanel?,rackTop=0
-    var audioLevels=[0.0,0.0]
+    var audioLevels=[0.0,0.0],gated=false
     let levels=MeterBank()
     var nameField:NSTextField?,naming:UUID?
     // Everyday tools: metronome, loop area, clipboard and controllers.
@@ -243,6 +243,7 @@ class Editor:NSView {
             needsDisplay=true
         }
         applyControllers()
+        tickGates()
         if display.pending {requestPreview()}
         if until>0 && until<clock {until=0;repaint(.footer)}
         if clock>=meterTime {meterTime=clock+1.0/24;tickMeters()}
@@ -281,11 +282,11 @@ class Editor:NSView {
             if p.tracks[r].audibleBass {
                 if !record {keyBass(audio.mixer,1,Float(hertz(bassKeys[r])),Float(v*p.tracks[r].volume),Float(0.42*60/p.tempo),0)}
             }else if let drum=p.tracks[r].kitVoice {
-                strikePan(audio.mixer,Int32(drum),Float(v*p.tracks[r].volume),0,0.25,Float(p.tracks[r].pan ?? 0))
+                strikePan(audio.mixer,Int32(drum),Float(v*p.tracks[r].volume),0,0.25,Float(p.tracks[r].pan ?? 0),Int32(r))
             }else if p.tracks[r].patch>=0 && !record {
                 keyBass(audio.mixer,1,Float(hertz(drumRoots[r])),Float(v*p.tracks[r].volume),Float(0.25*60/p.tempo),Int32(p.tracks[r].patch))
             }
-            panBass(audio.mixer,1,Float(p.tracks[r].pan ?? 0))
+            panBass(audio.mixer,1,Float(p.tracks[r].pan ?? 0),Int32(r))
             live[r]=now
             if p.tracks[r].instrument>=6 && !record {padFlashes.append((r,now,v,strikeSerial(r,drumRoots[r]) ?? Int(now*7)))}
         }

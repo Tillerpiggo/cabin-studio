@@ -11,7 +11,7 @@ import MetalPerformanceShaders
 // again as it was some beats ago, never a saved frame, so scrubbing, live
 // playback and export agree.
 let fxLane=99
-struct FXPreset {let name:String,values:[Double],extra:[String:Double]}
+struct FXPreset {let name:String,values:[Double],extra:[String:Double];var rig:CloneRig?=nil}
 struct FXKind {
     let name:String,family:String,icon:String,color:Int
     let actions:[String],labels:[String],hints:[String],defaults:[Double],presets:[FXPreset]
@@ -61,7 +61,23 @@ let fxKinds:[FXKind]=[
            presets:[FXPreset(name:"Kaleidoscope",values:[1,0.8,0.5,0.5,1],extra:[:]),
                     FXPreset(name:"Still glass",values:[1,0,0,0,1],extra:[:]),
                     FXPreset(name:"Turning rose",values:[0.7,1.2,1.3,0.9,1],extra:["release":1]),
-                    FXPreset(name:"Close up",values:[1.7,0.5,0.25,1.4,1],extra:[:])])]+vividKinds
+                    FXPreset(name:"Close up",values:[1.7,0.5,0.25,1.4,1],extra:[:])])]+vividKinds+[
+    FXKind(name:"Mute",family:"Level",icon:"eye.slash",color:6,
+           actions:mutePads,
+           labels:["Depth","Fade","Edge","Grain","Mix"],
+           hints:["How much of the instrument a mute takes away","How long a fade takes. 100% is one bar","How soft the edge of Dissolve, Iris, Wipe and Embers is","How coarse Dissolve is","Blend with the untouched picture"],
+           defaults:[1,0.5,0.5,0.5,1],
+           presets:[FXPreset(name:"Vanish",values:[1,0.5,0.5,0.5,1],extra:[:]),
+                    FXPreset(name:"Soft return",values:[1,0.5,0.5,0.5,1],extra:["release":1]),
+                    FXPreset(name:"Slow fade",values:[1,2,1,0.5,1],extra:["gate":1]),
+                    FXPreset(name:"Duck",values:[0.6,0.125,0.5,0.5,1],extra:["release":0.5]),
+                    FXPreset(name:"Silence too",values:[1,0.5,0.5,0.5,1],extra:["sound":1])]),
+    FXKind(name:"Clones",family:"3D copies",icon:"cube.transparent",color:0,
+           actions:CloneRig.standard.names,
+           labels:["Spread","Size","Spin","Color","Mix"],
+           hints:["How far the copies stand apart","Size of every copy","How fast everything turns","How far copies shift in hue","Blend with the single picture"],
+           defaults:[1,1,1,0.25,1],
+           presets:clonePresets)]
 let echoFX=0,invertFX=1,reverbFX=2,distortFX=3,symmetryFX=4
 let foldCounts=[2,3,4,5,6,7,8,9,10,12,16,24]
 let foldStyles=["Copies","Mirror","Grid","Tunnel"]
@@ -80,8 +96,9 @@ extension Track {
         return fx==symmetryFX && j<12 ? foldStyles[foldStyle(key)]+" "+effectNames[j]:effectNames[j]
     }
     func setting(_ name:String)->Double {
-        extra?[name] ?? ["division":1,"octave":1,"release":fx==reverbFX ? 2:0.5][name] ?? 0
+        extra?[name] ?? ["division":1,"octave":1,"release":usualTail][name] ?? 0
     }
+    var usualTail:Double {fx==reverbFX ? 2:fx==muteFX ? 0:0.5}
     mutating func set(_ name:String,_ value:Double?){
         if extra==nil {extra=[:]}
         extra?[name]=value
@@ -169,8 +186,8 @@ struct FXUnit {
         var out=[FXHit]()
         let always=Int(track.setting("always"))
         if (1...12).contains(always) {out.append(FXHit(j:always-1,key:59+always,t:-1e5,d:1e9,v:1))}
-        let played=(track.midi.flatMap{input.midi[$0.id]} ?? [])+(input.pads[row] ?? [])
-        if !(input.audition && !played.isEmpty) {
+        let hands=played(t,input,false)
+        if !(input.audition && !((track.midi.flatMap{input.midi[$0.id]} ?? [])+(input.pads[row] ?? [])).isEmpty) {
             for lap in looping ? [-1.0,0,1]:[0] {
                 for n in notes {
                     let s=n.t+lap*length
@@ -179,9 +196,19 @@ struct FXUnit {
                 }
             }
         }
-        for n in played {
+        return out+hands
+    }
+    // Only what hands are playing, with the drone if it is asked for.
+    func played(_ t:Double,_ input:FXInput,_ drone:Bool)->[FXHit] {
+        var out=[FXHit]()
+        let always=Int(track.setting("always"))
+        if drone && (1...12).contains(always) {out.append(FXHit(j:always-1,key:59+always,t:-1e5,d:1e9,v:1))}
+        // A key still down is as long as it is old. Mute lets go at once, so
+        // there it needs to be a little longer to count as held.
+        let grace=kind==muteFX ? 0.02:0
+        for n in (track.midi.flatMap{input.midi[$0.id]} ?? [])+(input.pads[row] ?? []) {
             let j=track.effect(n.pitch)
-            if j<12 {out.append(FXHit(j:j,key:n.pitch,t:min(t,n.start),d:track.gate==1 ? 1e6:track.gate==2 ? 0.25:n.duration,v:n.velocity))}
+            if j<12 {out.append(FXHit(j:j,key:n.pitch,t:min(t,n.start),d:track.gate==1 ? 1e6:track.gate==2 ? 0.25:n.duration+grace,v:n.velocity))}
         }
         return out
     }
@@ -299,6 +326,10 @@ struct FXUnit {
             let f=folds(near,t)
             out[16]=f.0;out[17]=f.1;out[3].x=Float(f.2)
             busy=(f.0.x>0 && f.0.w<1) || (f.1.x>0 && f.1.w<1)
+        }else if kind==muteFX {
+            for (j,a) in absence(near,t).enumerated() where a>0 {out[4+j].x=Float(a);busy=true}
+        }else if kind==clonesFX {
+            busy=near.contains{unfold($0,t)>0}
         }else if kind != echoFX {
             for j in 0..<12 {
                 var a=act(near,j,t,kind==invertFX ? speed:1,release)
@@ -395,6 +426,7 @@ final class FXEngine {
     }()
     let device:MTLDevice,queue:MTLCommandQueue
     var pipelines=[String:MTLComputePipelineState]()
+    let cards:MTLRenderPipelineState
     let near:MPSImageGaussianBlur,far:MPSImageGaussianBlur
     private let lock=NSLock()
     private var store=[Int:[MTLTexture]]()
@@ -412,7 +444,7 @@ final class FXEngine {
             door.withLock{libraries[i]=result}
         }
         let lib=try libraries[0]!.get(),vivid=try libraries[1]!.get()
-        let names=["lift","lay","finishLayers","gather","shrinkLayer"]+fxShaders
+        let names=["lift","lay","finishLayers","gather","shrinkLayer","cloneSource","cloneFinish"]+fxShaders
         var built=[Result<MTLComputePipelineState,Error>?](repeating:nil,count:names.count)
         let gate=NSLock()
         DispatchQueue.concurrentPerform(iterations:names.count){i in
@@ -422,26 +454,38 @@ final class FXEngine {
         near=MPSImageGaussianBlur(device:gpu,sigma:3);far=MPSImageGaussianBlur(device:gpu,sigma:11)
         near.edgeMode = .clamp;far.edgeMode = .clamp
         for (name,result) in zip(names,built) {pipelines[name]=try result!.get()}
+        let d=MTLRenderPipelineDescriptor(),color=d.colorAttachments[0]!
+        d.vertexFunction=lib.makeFunction(name:"cloneCard");d.fragmentFunction=lib.makeFunction(name:"clonePicture")
+        color.pixelFormat = .rgba16Float;color.isBlendingEnabled=true
+        // A copy covers what is behind it by its alpha. At alpha 0 it only adds.
+        color.sourceRGBBlendFactor = .one;color.destinationRGBBlendFactor = .oneMinusSourceAlpha
+        cards=try gpu.makeRenderPipelineState(descriptor:d)
     }
-    // `shared` textures move pixels to and from the processor.
-    func texture(_ n:Int,shared:Bool=false)->MTLTexture {
-        lock.withLock{
-            if let t=store[shared ? -n:n]?.popLast() {return t}
-            let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:shared ? .bgra8Unorm:.rgba16Float,width:n,height:n,mipmapped:false)
+    // `shared` textures move pixels to and from the processor. `drawn` ones
+    // are drawn into, and `mips` hold every smaller size of a picture.
+    enum Use:Int {case plain,shared,drawn,mips}
+    func texture(_ n:Int,_ use:Use = .plain)->MTLTexture {
+        let shared=use == .shared
+        return lock.withLock{
+            if let t=store[n*4+use.rawValue]?.popLast() {return t}
+            let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:shared ? .bgra8Unorm:.rgba16Float,width:n,height:n,mipmapped:use == .mips)
             d.storageMode=shared ? .shared:.private
-            d.usage=[.shaderRead,.shaderWrite]
+            d.usage=use == .drawn ? [.shaderRead,.renderTarget]:[.shaderRead,.shaderWrite]
             return device.makeTexture(descriptor:d)!
         }
     }
     func recycle(_ list:[MTLTexture]) {
         lock.withLock{
-            for t in list {store[t.storageMode == .shared ? -t.width:t.width,default:[]].append(t)}
+            for t in list {
+                let use:Use=t.storageMode == .shared ? .shared:t.usage.contains(.renderTarget) ? .drawn:t.mipmapLevelCount>1 ? .mips:.plain
+                store[t.width*4+use.rawValue,default:[]].append(t)
+            }
             // Resizing the stage leaves odd sizes behind.
             if store.count>24 {store.removeAll()}
         }
     }
 }
-let fxShaders=["echo","invert","reverb","distort","symmetry","light","motion","tunnel","surface"]
+let fxShaders=["echo","invert","reverb","distort","symmetry","light","motion","tunnel","surface","mute"]
 
 // Everything one picture needs. Inserts run in order, and an echo asks the
 // chain before it for older pictures, so any order of effects is exact.
@@ -454,8 +498,8 @@ final class FXFrame {
         self.engine=engine;self.scene=scene;self.input=input
         cmd=engine.queue.makeCommandBuffer()!
     }
-    private func scratch(_ n:Int,shared:Bool=false)->MTLTexture {
-        let t=engine.texture(n,shared:shared);used.append(t);return t
+    private func scratch(_ n:Int,_ use:FXEngine.Use = .plain)->MTLTexture {
+        let t=engine.texture(n,use);used.append(t);return t
     }
     private func run(_ name:String,_ out:MTLTexture,_ textures:[MTLTexture],_ values:[SIMD4<Float>]=[],_ taps:[SIMD4<Float>]=[]) {
         let e=cmd.makeComputeCommandEncoder()!
@@ -486,7 +530,7 @@ final class FXFrame {
                 run("lay",out,[under,top])
                 under=out
             }
-            let out=scratch(n,shared:true)
+            let out=scratch(n,.shared)
             run("finishLayers",out,[under])
             cmd.commit();cmd.waitUntilCompleted()
             if cmd.error != nil {return false}
@@ -496,7 +540,7 @@ final class FXFrame {
     }
     private func upload(_ ctx:CGContext,_ paper:Float,_ sky:Bool)->MTLTexture {
         ctx.flush()
-        let n=ctx.width,raw=scratch(n,shared:true),out=scratch(n)
+        let n=ctx.width,raw=scratch(n,.shared),out=scratch(n)
         raw.replace(region:MTLRegionMake2D(0,0,n,n),mipmapLevel:0,withBytes:ctx.data!,bytesPerRow:ctx.bytesPerRow)
         run("lift",out,[raw],[SIMD4(Float(n),sky ? 1:0,paper,0)])
         return out
@@ -565,12 +609,37 @@ final class FXFrame {
             run("motion",out,[dry]+moments,v,stage.copies.flatMap{[$0.x,$0.y,$0.w,$0.look]})
             return out
         }
-        if unit.kind>=lightFX {
+        if unit.kind==lightFX || unit.kind==tunnelFX || unit.kind==textureFX {
             // The layer twice more, softer each time: its slopes and its glow.
             let half=scratch(small(2)),near=scratch(small(2)),quarter=scratch(small(4)),wide=scratch(small(4))
             run("shrinkLayer",half,[dry]);engine.near.encode(commandBuffer:cmd,sourceTexture:half,destinationTexture:near)
             run("shrinkLayer",quarter,[near]);engine.far.encode(commandBuffer:cmd,sourceTexture:quarter,destinationTexture:wide)
             run(fxShaders[unit.kind],out,[dry,near,wide],u)
+            return out
+        }
+        if unit.kind==clonesFX {
+            var build=unit.build(hits,t,input.clock ?? t)
+            build.view.z=layer.paper ? 1:0
+            let source=scratch(n,.mips),stage=scratch(n,.drawn)
+            run("cloneSource",source,[dry])
+            let blit=cmd.makeBlitCommandEncoder()!
+            blit.generateMipmaps(for:source);blit.endEncoding()
+            let d=MTLRenderPassDescriptor()
+            d.colorAttachments[0].texture=stage
+            d.colorAttachments[0].loadAction = .clear;d.colorAttachments[0].clearColor=MTLClearColor(red:0,green:0,blue:0,alpha:0)
+            let e=cmd.makeRenderCommandEncoder(descriptor:d)!
+            if !build.cards.isEmpty {
+                e.setRenderPipelineState(engine.cards)
+                let bytes=build.cards.count*MemoryLayout<CloneCard>.stride
+                e.setVertexBuffer(engine.device.makeBuffer(bytes:build.cards,length:bytes)!,offset:0,index:0)
+                var view=build.view
+                e.setVertexBytes(&view,length:MemoryLayout<SIMD4<Float>>.stride,index:1)
+                e.setFragmentBytes(&view,length:MemoryLayout<SIMD4<Float>>.stride,index:1)
+                e.setFragmentTexture(source,index:0)
+                e.drawPrimitives(type:.triangleStrip,vertexStart:0,vertexCount:4,instanceCount:build.cards.count)
+            }
+            e.endEncoding()
+            run("cloneFinish",out,[dry,stage],[u[0],build.view])
             return out
         }
         run(fxShaders[unit.kind],out,[dry],u)
