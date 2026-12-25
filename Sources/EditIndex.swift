@@ -213,6 +213,11 @@ final class EditIndex {
         for i in notes.indices where chosen.contains(notes[i].id) {spots[notes[i].id]=i}
         return spots.count==chosen.count ? nil:Set(spots.keys)
     }
+    // The notes of a selection, in the order of the list.
+    func chosen(_ ids:Set<UUID>,in r:Int,_ notes:[Pitch])->[Pitch] {
+        guard lanes.indices.contains(r),let part=lanes[r].part,shared(part.notes,notes),left(of:ids,in:r)==nil else{return notes.filter{ids.contains($0.id)}}
+        return ids.map{spots[$0]!}.sorted().map{notes[$0]}
+    }
     private var marked:(chosen:Set<UUID>,table:UInt64,marks:NoteMarks)?
     // The selected notes of a lane, for the timeline. Repeats have the ids of
     // the notes they repeat, so then every note counts.

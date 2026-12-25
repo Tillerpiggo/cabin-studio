@@ -164,8 +164,8 @@ extension Editor {
 
     // MARK: Clipboard
     var chosenNotes:[Pitch] {
-        guard let m=p.tracks[selected].midi,noteFocus || regionKeys.isEmpty else{return []}
-        return m.notes.filter{selection.contains($0.id)}.sorted{$0.start<$1.start}
+        guard !selection.isEmpty,let m=p.tracks[selected].midi,noteFocus || regionKeys.isEmpty else{return []}
+        return index.chosen(selection,in:selected,m.notes).sorted{$0.start<$1.start}
     }
     var laneOrder:[Int] {strips.compactMap{$0.parameter==nil ? $0.track:nil}}
     func grab()->Clipping? {

@@ -7,11 +7,11 @@ import IOSurface
 // pane that show something else now. So an edit costs what it changes, not
 // what is on screen.
 
-@inline(__always) private func mixed(_ h:UInt64,_ x:UInt64)->UInt64 {
+@inline(__always) func mixed(_ h:UInt64,_ x:UInt64)->UInt64 {
     let y=(h ^ x) &* 0x9e3779b97f4a7c15
     return y ^ (y>>32)
 }
-@inline(__always) private func mixed(_ h:UInt64,_ x:Double)->UInt64 {mixed(h,x.bitPattern)}
+@inline(__always) func mixed(_ h:UInt64,_ x:Double)->UInt64 {mixed(h,x.bitPattern)}
 private func mixed(_ h:UInt64,_ c:Cut)->UInt64 {
     mixed(mixed(h,UInt64(UInt32(bitPattern:c.x0))<<32 | UInt64(UInt32(bitPattern:c.y0))),UInt64(UInt32(bitPattern:c.x1))<<32 | UInt64(UInt32(bitPattern:c.y1)))
 }
@@ -400,9 +400,21 @@ final class Sketch {
         var step=Step();step.kind=Int32(stepNotes);step.area=area;step.crop=crop;step.data=UnsafeRawPointer(row)
         step.scale=s;step.tx=tx;step.ty=ty
         steps.append(step)
-        var print=mixed(mixed(mixed(18,t.serial),dyes.serial),marked?.serial ?? 0)
+        var print=mixed(mixed(mixed(18,dyes.print),UInt64(marked?.dye ?? 0)),UInt64(t.low+t.high))
         for x in [look.from,look.to,look.start,look.scale,look.dx,look.gap,look.least,look.middle,look.unit,look.high,look.corner,s,tx,ty] {print=mixed(print,x)}
-        touch(area,mixed(print,edge))
+        print=mixed(print,edge)
+        // A tile shows the runs that reach into it, by the rule of the brush.
+        let wide=Int32(Self.tile),pad=(look.least+2)/look.scale
+        func beat(_ x:Int32)->Double {look.start+((Double(x)-tx)/s-look.dx)/look.scale}
+        for i in area.x0/wide...(area.x1-1)/wide {
+            let from=max(look.from,beat(i*wide)-pad),to=min(look.to,beat(i*wide+wide)+pad)
+            var own=print
+            for b in 0..<(t.count+63)/64 where !(t.first[b]>=look.to || t.last[b]<=look.from || t.first[b]>to || t.last[b]<from) {
+                own=mixed(own,t.prints[b])
+                if let marked {own=mixed(own,marked.runs[b])}
+            }
+            for j in area.y0/wide...(area.y1-1)/wide {let k=Int(j)*cols+Int(i);prints[k]=mixed(prints[k],own)}
+        }
     }
     // Tiles where something was drawn that is not a step.
     private func findMarks(_ p:UnsafeMutablePointer<UInt8>,_ sw:Int,_ sh:Int) {

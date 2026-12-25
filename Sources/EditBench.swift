@@ -257,12 +257,12 @@ extension Editor {
             print(String(format:"first: into the editor %.1f ms, painted %.1f ms",1000*(b-a),1000*(now-b)));fflush(stdout);return
         }
         saved=p;replace(q)
-        let r=p.tracks.indices.first{$0>=3 && !p.tracks[$0].isFX} ?? 0,data=try? p.text()
+        let r=p.tracks.indices.filter{$0>=3 && !p.tracks[$0].isFX}.max{p.tracks[$0].midi?.notes.count ?? 0<p.tracks[$1].midi?.notes.count ?? 0} ?? 0,data=try? p.text()
         openDock(r);rollLength=min(32,p.length);constrainWindow();redraw();updateLayer()
         let mixer=kind=="mixer" ? MixerPanel(self):nil,lane=p.tracks.indices.first{p.tracks[$0].isFX} ?? 0,id=p.tracks[lane].midi?.id ?? UUID()
         if kind=="device" {let panel=PluginPanel(self,id);plugins[id]=panel}
         let begin=now
-        var i=0
+        var i=0,turn=0.0,spare=0.0
         while now<begin+10 {
             autoreleasepool {
                 i+=1
@@ -271,8 +271,9 @@ extension Editor {
                 case "sync":sync()
                 case "paste":
                     // Undo is in here too, so that the project stays the same.
-                    if i==1 {selection=Set(p.tracks[r].midi!.notes.prefix(500).map(\.id));noteFocus=true;copyItems()}
-                    if i%2==1 {pasteItems()}else{restore()}
+                    if i==1 {let all=p.tracks[r].midi!.notes.sorted{$0.start<$1.start};selection=Set(all[(all.count/2)...].prefix(500).map(\.id));noteFocus=true;copyItems();rollStart=floor(all[all.count/2].start/4)*4;pos=0}
+                    if i%2==1 {pasteItems()}else{restore();pos=0;rollStart=p.length/2;if display.panels != 0 {updateLayer()};spare+=now-turn}
+                    turn=now
                 case "mixer":sketch(mixer!.board)
                 case "device":p.tracks[lane].height=0.5+Double(i%50)*0.01;syncKnob();sketch(plugins[id]!.view)
                 case "opendevice":let panel=PluginPanel(self,id);plugins[id]=panel;panel.view.refresh();sketch(panel.view);plugins[id]=nil
@@ -284,6 +285,7 @@ extension Editor {
                 case "knob":p.tracks[r].height=0.5+Double(i%50)*0.01;syncKnob()
                 case "note":checkpoint();p.tracks[r].midi?.notes[20].pitch=60+i%5;sync()
                 case "tracks":scrollGrid(P(x:timelineX+300,y:laneStart+60),wave.0,wave.1,[])
+                case "far":rollLength=0;selection=[];scrollGrid(P(x:keyArea.midX,y:keyArea.midY),wave.0,wave.1,[])
                 case "piano":scrollGrid(P(x:keyArea.midX,y:keyArea.midY),wave.0,wave.1,[])
                 case "top":display.panels=Pane.top.bits
                 case "lanes":trackCache=nil;display.panels=Pane.tracks.bits
@@ -297,7 +299,7 @@ extension Editor {
                 if display.panels != 0 {updateLayer()}
             }
         }
-        print(String(format:"%@: %d times, %.3f ms each",kind,i,1000*(now-begin)/Double(i)));fflush(stdout)
+        print(String(format:"%@: %d times, %.3f ms each",kind,i,1000*(now-begin)/Double(i))+(spare>0 ? String(format:", %.3f with what led up to it",1000*spare/Double(i/2)):""));fflush(stdout)
     }
 }
 // Draws a window's view the way AppKit would.
