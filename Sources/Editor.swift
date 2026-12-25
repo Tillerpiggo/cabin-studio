@@ -410,7 +410,7 @@ final class Editor:NSView {
         }
         guard let url=dest else{return false}
         do {
-            try JSONEncoder().encode(p).write(to:url,options:.atomic)
+            try p.write(url)
             saved=p;file=url;Library.remember(url);remember(url);sync();message("Saved \(url.lastPathComponent)");return true
         }catch{errorPanel(error);return false}
     }
@@ -422,7 +422,7 @@ final class Editor:NSView {
     func load(_ url:URL){
         do {
             switch url.pathExtension.lowercased() {
-            case "cabin","json":replace(try JSONDecoder().decode(Project.self,from:Data(contentsOf:url)),url);if file==url {remember(url)}
+            case "cabin","json":replace(try Project.read(url),url);if file==url {remember(url)}
             case "mid","midi":try insert(readMIDI(url))
             default:
                 let auto=untouched

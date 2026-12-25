@@ -37,6 +37,13 @@ typedef struct {
 } NoteRow;
 Cut edges(double left,double top,double right,double bottom);
 void brush(unsigned char *pixels,int stride,const Step *steps,int first,int count,const Crop *crops,Cut job);
+// Notes to and from the text of a project file, in NoteFile.cpp. `has` is 1
+// with a calibration and 2 with a feel. All return -1 for anything unusual.
+typedef struct {unsigned char id[16]; long pitch; double start,length,velocity,hit[4],feel; int has;} FileNote;
+typedef struct {long track,begin,end;} NoteSpan;
+long noteSpans(const char *text,long size,NoteSpan *out,long room);
+long readNotes(const char *text,long size,FileNote *out,long room);
+long writeNotes(const FileNote *notes,long count,const char *const *samples,char *out,long room);
 void *newMixer(void);
 void freeMixer(void *p);
 void updateMix(void *p,const Note *notes,int count,double bpm,double length,bool loop,float backing,float kit);

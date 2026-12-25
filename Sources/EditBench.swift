@@ -256,7 +256,7 @@ extension Editor {
 extension Editor {
     func spin(_ q:Project,_ kind:String) {
         saved=p;replace(q)
-        let r=p.tracks.indices.first{$0>=3 && !p.tracks[$0].isFX} ?? 0,data=try? JSONEncoder().encode(p)
+        let r=p.tracks.indices.first{$0>=3 && !p.tracks[$0].isFX} ?? 0,data=try? p.text()
         openDock(r);rollLength=min(32,p.length);constrainWindow();redraw();updateLayer()
         let begin=now
         var i=0
@@ -275,8 +275,8 @@ extension Editor {
                 case "top":display.panels=Pane.top.bits
                 case "lanes":trackCache=nil;display.panels=Pane.tracks.bits
                 case "dock":display.panels=Pane.piano.bits
-                case "decode":if let data {_=try? JSONDecoder().decode(Project.self,from:data)}
-                case "encode":_=try? JSONEncoder().encode(p)
+                case "decode":if let data {_=try? Project.read(data)}
+                case "encode":_=try? p.text()
                 case "scene":scene=Scene(p,audio.clip)
                 case "send":index.send(scene,audio.mixer,held)
                 default:redraw()
@@ -288,5 +288,5 @@ extension Editor {
     }
 }
 // What Open and Save do with a file, without adding it to the recent list.
-private func benchOpen(_ url:URL)throws->Project {try JSONDecoder().decode(Project.self,from:Data(contentsOf:url))}
-private func benchSave(_ p:Project,_ url:URL)throws {try JSONEncoder().encode(p).write(to:url,options:.atomic)}
+private func benchOpen(_ url:URL)throws->Project {try Project.read(url)}
+private func benchSave(_ p:Project,_ url:URL)throws {try p.write(url)}

@@ -179,6 +179,7 @@ private func checkCurves(_ d:inout Dice)throws {
 }
 func editChecks()throws {
     var d=Dice(11)
+    try projectFileChecks()
     try checkLookups(&d)
     try checkCurves(&d)
     try checkKept(&d)
