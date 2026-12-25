@@ -260,6 +260,9 @@ if CommandLine.arguments.contains("--fx-check"){
 if CommandLine.arguments.contains("--fx-sheets"){
     do {try fxSheets();exit(0)}catch{print(error);exit(1)}
 }
+if CommandLine.arguments.contains("--basics-check"){
+    do {try basicsChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
+}
 if CommandLine.arguments.contains("--clone-check"){
     do {try cloneChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
 }

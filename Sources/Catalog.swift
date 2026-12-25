@@ -19,7 +19,7 @@ enum Catalog {
         Group("Duplicate","square.on.square",[echoFX,symmetryFX,motionFX,clonesFX]),
         Group("Look","paintpalette",[lightFX,textureFX,invertFX,distortFX]),
         Group("Space","cube",[reverbFX,tunnelFX]),
-        Group("Level","speaker.wave.2",[muteFX])],fxKinds.count)
+        Group("Basics","slider.horizontal.3",[placeFX,colorFX,muteFX])],fxKinds.count)
     // Keeps what exists and puts everything without a place under More.
     static func sort(_ groups:[Group],_ count:Int)->[Group] {
         let placed=Set(groups.flatMap(\.ids)),rest=(0..<count).filter{!placed.contains($0)}
@@ -57,7 +57,9 @@ enum Catalog {
         tunnelFX:"Bends it into itself",
         textureFX:"Patterns on its shapes",
         muteFX:"Takes it off the stage",
-        clonesFX:"3D shapes out of copies"]
+        clonesFX:"3D shapes out of copies",
+        placeFX:"Position, size and moves",
+        colorFX:"Twelve palettes to wear"]
     // Something without a line here falls back to its family.
     static func about(_ i:Int)->String {visualNotes[i] ?? Staging.of(i)?.note ?? (families.indices.contains(i) ? families[i]:"Visual instrument")}
     static func about(effect i:Int)->String {effectNotes[i] ?? (fxKinds.indices.contains(i) ? fxKinds[i].family:"Effect")}

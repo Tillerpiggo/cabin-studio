@@ -617,6 +617,8 @@ Texture    Covers it in a pattern that follows its shapes: Hilbert's curve,
            circuits, contours, stripes, dots, scales, cells, hexes and smoke
 Mute       Takes the instrument off the stage while a note is held
 Clones     Builds copies of the instrument in 3D
+Place      Position, size and turn, and twelve moves
+Color      Twelve palettes to recolor it with
 
 Every effect has twelve actions, one for each note from C to B. Hold two notes
 to combine two actions. Light is the subtle one: try its Barely there preset.
@@ -636,6 +638,32 @@ apart from the Sound switch in Mute. Export MIDI Notes writes effect lanes as
 ordinary tracks.
 
 ⇧⌘X shows or hides the mixer, with level and pan for every track.
+
+MOVE AN INSTRUMENT    /    PLACE
+
+Add Place to a track. Across, Up, Size and Turn say where the instrument stands,
+even when no note plays. Right-click one to automate it: a curve on Across
+carries the instrument over the stage. Notes move it from there and it comes
+back when they end:
+
+ Z X C V   Left, Right, Up and Down. Hold two for a corner
+ B N       Near and Far
+ M ,       Spin and Flip make one whole turn on every note
+ . / Q     Orbit, Bounce and Sway go on while you hold them
+ W         Shake
+
+Edges chooses what is past the border: nothing, the same picture again, or its
+mirror image. With Repeat or Mirror, the first four pads scroll the picture for
+as long as you hold them, like a conveyor belt. Pace sets how long one bounce,
+swing, turn or screen takes.
+
+RECOLOR AN INSTRUMENT    /    COLOR
+
+Add Color to a track and hold a pad: Sunset, Ocean, Ember, Acid, Vapor, Forest,
+Candy, Gold, Mono, Riso, Aurora or Spectrum. Dark parts take the dark end of the
+palette and bright parts the bright end. From can also spread the palette in
+rings, from left to right, or by the colors the instrument already has. Shift
+slides the palette along and Flow keeps it moving.
 
 MAKE AN INSTRUMENT DISAPPEAR    /    MUTE
 

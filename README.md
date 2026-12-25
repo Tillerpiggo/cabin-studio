@@ -174,6 +174,12 @@ and the sound read. With the Sound switch on, muteGates() writes the amounts as
 a gain curve per lane, which Mixer.cpp follows sample by sample. Pads held by
 hand go through liveGate. Run --mute-check for the tests.
 
+Basics.swift has Place and Color. Place is the one effect that works without
+notes: stand() adds the moves that sound to the position on the dials, and the
+shader looks back through it. Scrolls end on a whole number of pictures, so a
+layer is back where it began. Color blends the palettes of the pads that sound
+into five colors on the processor. Run --basics-check for both.
+
 Clones.swift builds copies of an instrument in 3D. A pad holds a chain of
 levels, each a shape with counts, depth, spacing, size and turn. Held pads are
 joined in the order they were struck and every level is placed inside each copy
