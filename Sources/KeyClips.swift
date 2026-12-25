@@ -113,7 +113,7 @@ struct KeyScene {
         if var host=look.host {
             let usual=look.usual.isEmpty ? (host.visualFX ? [0,6].compactMap{host.action(host.padKey($0))}:[60,67]):look.usual
             if host.visualFX {host.shapeMap=Dictionary(usual.map{($0%128,$0/128)}){$1}}
-            let notes=Self.tune(look.lane.fx,host,usual.isEmpty ? [60]:usual.map{$0%128})
+            let notes=Self.tune(look.lane.fx,j,host,usual.isEmpty ? [60]:usual.map{$0%128})
             host.midi?.notes=notes
             put(host,look.row);lane.host=hostID
         }else if lane.instrument==passageID {
@@ -129,9 +129,9 @@ struct KeyScene {
         // The night sky would only get brighter along with thin lines.
         if frame.light>1 {scene.nightly=false}
     }
-    // What the host of an effect plays. Echo and Reverb need something that comes
-    // and goes, the rest something that stays.
-    private static func tune(_ fx:Int?,_ host:Track,_ keys:[Int])->[Pitch] {
+    // What the host of effect `j` of a kind plays. Echo and Reverb need something
+    // that comes and goes, the rest something that stays.
+    private static func tune(_ fx:Int?,_ j:Int,_ host:Track,_ keys:[Int])->[Pitch] {
         func hits(_ count:Int,_ first:Double,_ step:Double,_ length:Double,_ keys:[Int])->[Pitch] {
             (0..<count).map{Pitch(pitch:keys[$0%keys.count],start:first+Double($0)*step,duration:length,velocity:0.9)}
         }
@@ -139,7 +139,10 @@ struct KeyScene {
         if fx==echoFX || fx==reverbFX {
             // Ink piles up. One drawing is enough to repeat.
             if host.instrument==rosetteID {return hits(1,3.6,1,0.3,one)}
-            return fx==echoFX ? hits(16,2.15,0.5,0.35,keys):hits(8,2.15,1,0.45,one)
+            if fx==reverbFX {return hits(8,2.15,1,0.45,one)}
+            // Two pads that fill the picture in turn would hide the copies. Freeze,
+            // Stutter, Rewind and Half time only show when there is some change.
+            return host.visualFX && !(7...10).contains(j) ? hits(8,2.15,1,0.35,one):hits(16,2.15,0.5,0.35,keys)
         }
         return host.drumPads || host.instrument==6 || host.instrument==7 ? hits(8,2.15,1,0.7,one):hits(1,0,1,32,one)
     }

@@ -93,6 +93,7 @@ func screens(_ e:Editor)throws {
     e.audio.wait()
     e.audio.engine.mainMixerNode.outputVolume=0
     if CommandLine.arguments.contains("--stage-ui") {try stageUI(e,capture);return}
+    if CommandLine.arguments.contains("--clips-ui") {try clipsUI(e,capture);return}
     Galaxy.pressed=false
     if CommandLine.arguments.contains("--menu-ui") {try menuUI(e,capture);return}
     if CommandLine.arguments.contains("--record-ui") {try recordUI(e,capture);return}

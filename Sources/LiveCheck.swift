@@ -48,14 +48,6 @@ private func steps(_ list:[Step],_ patience:Double=40) {
         steps(Array(list.dropFirst()))
     }
 }
-// A picture as a few coarse numbers, to compare two of different sizes.
-private func coarse(_ i:CGImage,_ w:Int=12,_ h:Int=8)->[Double] {
-    var out=[UInt8](repeating:0,count:w*h*4)
-    let c=CGContext(data:&out,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,space:rgbSpace,bitmapInfo:flags)!
-    c.interpolationQuality = .high;c.draw(i,in:R(x:0,y:0,width:w,height:h))
-    return out.enumerated().filter{$0.offset%4<3}.map{Double($0.element)}
-}
-private func apart(_ a:[Double],_ b:[Double])->Double {zip(a,b).reduce(0){$0+abs($1.0-$1.1)}/Double(a.count)}
 func livePhotos(_ e:Editor)throws {
     func need(_ ok:Bool,_ what:String)throws {if !ok {throw Problem("Live window: "+what)}}
     func bytes(_ i:CGImage)->Data {i.dataProvider!.data! as Data}
