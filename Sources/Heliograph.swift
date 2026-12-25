@@ -291,6 +291,13 @@ private struct Rig {
             // The line it hangs on, which only shows near the light.
             s.beam(p+V3(0,ball*1.2,0),p+V3(0,ball*1.2+2.2,0),0.0022,0.0022,l.rest*0.08+halo*0.20,fade:3.0)
         }
+        // Two hang right before the lens, so far out of focus that they are discs of light. When the others take a shape they leave the picture too.
+        let gone=c.strikes.filter{(5...8).contains($0.pad) || $0.pad==11}.map{smooth(-0.45,0,Float($0.age))*(1-smooth(0,1,Float($0.after/2.4)))}.max() ?? 0
+        let look=simd_normalize(s.aim-s.eye),right=simd_normalize(simd_cross(look,V3(0,1,0))),up=simd_cross(right,look)
+        for (i,q) in [V3(-0.56,0.12,1.25),V3(0.50,0.56,1.35)].enumerated() where gone<1 {
+            let p=s.eye+look*q.z+right*(q.x*(1+0.5*gone)-0.05*sin(c.turn(64)))+up*(q.y+0.02*sin(c.turn(16)+Float(i)*2)),calm=0.7+0.3*sin(c.turn(16)+Float(i)*golden)
+            s.spark(p,0.085,l.rest*0.030,.disc);s.spark(p+up*0.004,0.034,l.rest*(0.10*calm),.disc)
+        }
         s.add("heliopearl",cores);s.add("heliobulb",bulbs,shadow:false)
     }
 
