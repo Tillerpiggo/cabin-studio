@@ -661,9 +661,9 @@ def spun(line, around=48, material=0, held=True, wave=None, **carry):
 
 def kept(clay, rows):
     """Marks points in turns, or the lighter versions would drop those of flat parts,
-    and these could no longer twist."""
+    and these could no longer twist. No two neighbors are alike, not even across."""
     k = np.arange(len(clay.points))
-    clay.along = 1.0 * ((k // rows + k % rows) % 2)
+    clay.along = (k // rows % 2 + 2 * (k % rows % 2)) / 3
     return clay
 
 
