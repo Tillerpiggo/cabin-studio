@@ -123,7 +123,7 @@ extension Editor {
         return s
     }
     private var subject:Subject {
-        let on=p.tracks.indices.filter{p.enabled($0)}
+        let heard=p.heard(),on=p.tracks.indices.filter{heard[$0]}
         func chain(_ host:Int,_ last:Int?=nil)->[Int] {
             var out=[host]
             for i in p.rack(host) {
