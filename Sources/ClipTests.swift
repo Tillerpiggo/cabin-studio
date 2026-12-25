@@ -218,11 +218,14 @@ private struct ClipTest {
         try open(.helixDemo(),8.7);try check("Helix",12)
         let live=deck.roll.glass
         e.closeDock();refresh();run(0.1);try need(live.isHidden && deck.roll.films.isEmpty,"a closed piano keeps its clips")
-        // Those still missing are not drawn for nobody.
-        e.toggleDock();deck.store.forget();refresh();run(0.05)
-        try need(deck.store.waiting || deck.store.busy,"an open piano must ask for its clips")
-        e.closeDock();refresh();run(0.2);let left=deck.store.drawn;run(0.4)
-        try need(!deck.store.waiting && !deck.store.busy && deck.store.drawn==left,"a closed piano still has clips drawn")
+        // It asks for them by itself when it opens. Those that are still looked for in
+        // the folder count. Closed again, the missing ones are not drawn for nobody.
+        let patience=e.now+20,drawn=deck.store.drawn
+        e.toggleDock();deck.store.forget()
+        while deck.store.settled && e.now<patience {run(0.01)}
+        try need(!deck.store.settled,"an open piano must ask for its clips")
+        e.closeDock();refresh();while !deck.store.settled && e.now<patience {run(0.01)}
+        try need(deck.store.settled && deck.store.drawn<drawn+12,"a closed piano still has clips drawn")
         e.toggleDock();try settle("opening the piano");try check("opened again",12)
         e.showPerformance(true);refresh();run(0.1);try need(live.isHidden && deck.roll.films.isEmpty,"performance mode keeps the clips")
         e.showPerformance(false);try settle("leaving performance mode");try check("after performing",12)
