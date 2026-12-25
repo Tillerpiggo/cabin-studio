@@ -149,8 +149,8 @@ extension Diorama {
             card(V3(-0.35,0.0,1),0.75,0.55,light(0xff9ab0,0.25),0.5)
             s.add("cthall",[Prop(at:V3(0,0,-7.2),tint:V4(1.5,1.2,1.7,1),glow:V4(light(0xff8fb4,2.6),0))],shadow:false)
             lamp(V3(1.7,3.2,-5.2),7,light(0xff8fc0,8),0.3);lamp(V3(-2.6,3.0,-4.6),7,light(0xb088ff,7),0.3)
-            // Behind the gong the sun has just gone.
-            s.spark(V3(0,2.7,-6.6),2.1,light(0xffa070,0.55))
+            // Behind the gong the sun has just gone. Its glow stays clear of the walls.
+            s.spark(V3(0,2.6,-4.6),1.5,light(0xffa070,0.55))
         }
         s.add("ctroom",[upright(V3(0,0,0),0,m.wood*0.55)],shadow:false)
 
@@ -320,15 +320,15 @@ extension Diorama {
         for n in c.of(10) {
             for k in 0..<5 {
                 // Puff after puff leaves a pipe for as long as the note is held.
-                let tall:Float=[0.84,1.06,1.30,1.06,0.84][k],top=chest+spin(-0.28).act(V3(pipes[k],0.40+tall,0)),main=k==2,wait:Float=main ? 0:0.05+0.03*Float(abs(k-2)),gap:Float=main ? 0.035:0.07
-                let count=min(main ? 70:36,Int((Float(max(0.25,n.long))-wait)/gap))
+                let tall:Float=[0.84,1.06,1.30,1.06,0.84][k],top=chest+spin(-0.28).act(V3(pipes[k],0.40+tall,0)),main=k==2,wait:Float=main ? 0:0.05+0.03*Float(abs(k-2)),gap:Float=main ? 0.035:0.045
+                let count=min(main ? 70:56,Int((Float(max(0.25,n.long))-wait)/gap))
                 for i in 0..<max(0,count) {
                     let t=Float(n.age)-wait-Float(i)*gap
                     if t<0 {break}
                     if t>3.2 {continue}
                     let l=Played.luck(Double(i)*1.31+Double(k)*7.7),h=Played.luck(Double(i)*2.17+Double(k)*3.3,1)
-                    let rise=0.66*(1-exp(-t*2.6))*(0.85+0.3*l)+0.13*t,side=(l-0.5)*0.42*t+0.06*t*sin(t*2.2+h*6),wide=0.028+0.21*(1-exp(-t*1.7))
-                    let thick=n.v*shine*smooth(0,0.04,t)*exp(-t*1.7)*(main ? 0.30:0.19)
+                    let rise=0.66*(1-exp(-t*2.6))*(0.85+0.3*l)+0.13*t,side=(l-0.5)*0.42*t+0.06*t*sin(t*2.2+h*6),wide=(main ? 0.028:0.036)+0.21*(1-exp(-t*1.7))
+                    let thick=n.v*shine*smooth(0,0.04,t)*exp(-t*1.7)*(main ? 0.30:0.13)
                     s.spark(top+V3(side,rise,(h-0.5)*0.35*t),wide,m.pads[10]*thick)
                 }
             }
