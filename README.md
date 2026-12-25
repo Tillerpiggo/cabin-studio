@@ -5,7 +5,7 @@ drives an animated picture. Arrange a whole song, add effects, bring your own
 3D models from Blender, perform it fullscreen and export it as a 1080 × 1080
 movie at 60 fps.
 
-![Cabin Studio with the Rift demo open](docs/screenshot.png)
+![Cabin Studio with the Contraption demo open](docs/screenshot.png)
 
 You need a Mac with Apple silicon (M1 or later) and macOS 14 or later.
 
