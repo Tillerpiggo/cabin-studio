@@ -15,7 +15,7 @@ struct World {
     float4 top,middle,bottom;      // the surroundings above, at the horizon and below
     float4 fog;                    // color, density for each unit of distance
     float4 air;                    // distance where fog begins, how fast it thins with height, height of the floor, 1 in the mirror
-    float4 ground,mirror;          // the floor's color and roughness; reflection, ripple, radius of its edge, -
+    float4 ground,mirror;          // the floor's color and roughness; reflection, ripple, radius of its edge, how much it leaves out softboxes
     float4 lens;                   // focus distance, aperture, bloom, vignette
     float4 count;                  // cards, lamps, grain, occlusion
     float4 stars;                  // stars, how they twinkle, clouds of dust, water rings in use
@@ -448,6 +448,8 @@ fragment Painted floorSurface(Ground in [[stage_in]],constant World &w [[buffer(
     s.n=normalize(float3(slope.x,1,slope.y));
     float soft;
     float3 c=daylight(s,w,shaded(w,shade,in.at,s.n,in.clip.xy),soft);
+    // In a dark room the floor would give the softboxes away.
+    if(w.mirror.w>0) {float3 r=reflect(-s.v,s.n);c=max(float3(0),c-w.mirror.w*(surround(w,r,s.rough)-heaven(w,r,s.rough))*mirrored(float3(0.04),s.rough,saturate(dot(s.n,s.v))));}
     // The mirror picture was drawn from under the floor, at half the size.
     float2 uv=in.clip.xy/w.eye.w+slope*float2(0.5,-1.1);
     float blur=saturate(s.rough*1.4)*4.5;
