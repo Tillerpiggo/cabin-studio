@@ -4,7 +4,7 @@ import simd
 // this in Blender (art/models/glade.py) and gives off light of its own. A note
 // wakes one kind of plant or creature, whose light falls on its neighbors.
 extension Staging {
-    static let glade=Staging(id:gladeID,name:"Glade",family:"Metal · Night garden",note:"A garden that wakes to notes",
+    static let glade=Staging(id:gladeID,name:"Glade",family:"Metal · Night garden",note:"A garden that wakes up",
         pads:["Lanterns","Ferns","Mushrooms","Lotus","Reeds","Jellyfish","Manta","Fireflies","Rain","Planet","Aurora","Bubbles","Off"],
         looks:["Midnight","Ember","Abyss"],
         lookHints:["Violet and blue under a ringed planet","The last light of a red evening","Deep green water with light from above"],

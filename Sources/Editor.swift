@@ -92,7 +92,8 @@ class Editor:NSView {
     var previewRevision=0,printingFrame=false
     var pianoZones=0,dividerZones=0
     var hudTime=0.0,meterTime=0.0
-    var timer:Timer?, movie:Movie?,progress=0.0
+    var timer:Timer?, movie:Movie?,progress=0.0,importing:Importer?
+    var modelThumbs=[String:CGImage](),modelAsked=Set<String>()
     var notice="",until=0.0
     var now:Double {ProcessInfo.processInfo.systemUptime}
     override var isFlipped:Bool{true}
@@ -424,6 +425,7 @@ class Editor:NSView {
             switch url.pathExtension.lowercased() {
             case "cabin","json":replace(try JSONDecoder().decode(Project.self,from:Data(contentsOf:url)),url);if file==url {remember(url)}
             case "mid","midi":try insert(readMIDI(url))
+            case let kind where Importer.kinds.contains(kind):importModel(url)
             default:
                 let auto=untouched
                 var q=p;q.music=url.path
@@ -464,7 +466,10 @@ class Editor:NSView {
     override func draggingEntered(_ sender:NSDraggingInfo)->NSDragOperation{.copy}
     override func performDragOperation(_ sender:NSDraggingInfo)->Bool{
         guard let url=NSURL(from:sender.draggingPasteboard) as URL? else{return false}
-        closeHome();load(url);return true
+        closeHome()
+        // A model dropped on an Exhibit takes the place of what stands there.
+        if Importer.reads(url),let r=effectTarget(convert(sender.draggingLocation,from:nil)),p.tracks[r].instrument==exhibitID,p.tracks[r].fx==nil {importModel(url,into:r)}else{load(url)}
+        return true
     }
     func export(){
         if let movie {movie.cancel();return}
