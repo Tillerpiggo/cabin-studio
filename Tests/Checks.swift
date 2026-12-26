@@ -85,6 +85,10 @@ func runWindowChecks(_ window:NSWindow,_ e:Editor)->Bool {
         print("Add one of",windowChecks.map(\.0).joined(separator:", "));exit(2)
     }
     if name != "--clips-ui" {Mouse.held=false}
+    // A dialog would wait for a click, on the screen of someone who is busy.
+    RunLoop.main.add(Timer(timeInterval:0.1,repeats:true){_ in
+        if NSApp.modalWindow != nil {print("A dialog opened and nobody is there to answer it");exit(1)}
+    },forMode:.modalPanel)
     exit(attempt{try run(e,capture)} ? 0:1)
 }
 

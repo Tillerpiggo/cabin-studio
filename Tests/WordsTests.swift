@@ -90,7 +90,7 @@ func wordsUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     func key(_ s:Selector) {if let v=e.wordField?.field.currentEditor() as? NSTextView {v.doCommand(by:s)}}
     e.window?.setContentSize(NSSize(width:1500,height:940));e.shelf=0
     var empty=Project.beat(0).forEditing();empty.name="Untitled"
-    e.saved=empty;e.replace(empty);settle()
+    e.saved=e.p;e.replace(empty);settle()
     e.addHelix(textID);settle()
     let r=e.p.tracks.count-1
     func words()->[String?] {(e.p.tracks[r].midi?.regions ?? []).map(\.words)}
@@ -113,6 +113,38 @@ func wordsUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     _=e.editWords(r,c);type("one two three\nfour five\nsix seven eight nine");key(#selector(NSResponder.insertNewline(_:)));settle()
     try check(words()==["one two three","four five","six seven eight nine"] && notes()==9,"a verse fills one block for each line")
     try check((e.p.tracks[r].midi?.notes ?? []).allSatisfy{e.word(r,$0) != "–"},"every note shows its word")
+    // Blocks take their words along, by hand and by key.
+    func send(_ type:NSEvent.EventType,_ at:P,_ flags:NSEvent.ModifierFlags) {
+        let event=NSEvent.mouseEvent(with:type,location:e.convert(at,to:nil),modifierFlags:flags,timestamp:e.now,windowNumber:e.window!.windowNumber,context:nil,eventNumber:0,clickCount:1,pressure:1)!
+        switch type {case .leftMouseDown:e.mouseDown(with:event);case .leftMouseDragged:e.mouseDragged(with:event);default:e.mouseUp(with:event)}
+        settle()
+    }
+    func block(_ beat:Double)->P {
+        P(x:e.timelineX+(beat-e.viewStart)*e.beatScale,y:e.rowTop(e.strips.firstIndex{$0.track==r && $0.parameter==nil}!)+(e.arrangementRow-4)*0.7)
+    }
+    func drag(_ a:Double,_ b:Double,_ flags:NSEvent.ModifierFlags=[]) {
+        send(.leftMouseDown,block(a),flags)
+        for k in 1...3 {send(.leftMouseDragged,block(a+(b-a)*Double(k)/3),flags)}
+        send(.leftMouseUp,block(b),flags)
+    }
+    func said()->[String] {(e.p.tracks[r].midi?.notes ?? []).sorted{$0.start<$1.start}.map{e.word(r,$0) ?? ""}}
+    let verse=["one","two","three","four","five","six","seven","eight","nine"]
+    func once(_ what:String,_ spoken:[String])throws {
+        let before=e.saved
+        try check(said()==spoken,what+": "+said().joined(separator:" "));try e.p.validate()
+        e.restore();settle();try check(said()==verse && e.saved==before,"  and one undo takes it back")
+    }
+    e.edit{$0.bars=8};e.fitSong();settle();e.saved=e.p
+    drag(1,17);try once("a dragged block takes its words along",["four","five","six","seven","eight","nine","one","two","three"])
+    drag(1,17,.option);try once("an Option-drag copies them",verse+["one","two","three"])
+    drag(5,5);e.duplicateItems();settle();try once("so does a repeat, behind what is there",verse+["four","five"])
+    drag(5,5);e.copyItems();e.seek(20);e.pasteItems();settle();try once("and a paste",verse+["four","five"])
+    drag(5,5);e.deleteNotes();settle();try once("a deleted block takes its words with it",["one","two","three","six","seven","eight","nine"])
+    e.regionKeys=Set(e.regionRows[r].prefix(2).map{RegionKey(r,$0)});e.joinRegions();settle()
+    try check(words()==["one two three four five","six seven eight nine"],"two blocks join their words");try once("  for the same notes",verse)
+    _=e.editWords(r,e.regionRows[r][0]);type("uno dos tres");key(#selector(NSResponder.insertTab(_:)));settle()
+    try check(words().first=="uno dos tres" && e.wordField?.field.stringValue=="four five","Tab keeps the words and opens the next block")
+    key(#selector(NSResponder.cancelOperation(_:)));e.restore();settle()
     // Hands on the pads say the next word each time.
     e.seek(4);settle()
     e.press(r,60,1,"a");e.press(r,61,1,"b")
