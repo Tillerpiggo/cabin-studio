@@ -477,7 +477,7 @@ final class PluginView:Desk {
         press(power,on ? "Bypass":"Turn on"){self.change{$0.mute.toggle()}}
         text(t.instrumentName,56,17,16,on ? white:dim,.bold,0,false,150)
         let host=e.p.hostIndex(r)
-        text(host.map{"Insert \((e.p.rack($0).firstIndex(of:r) ?? 0)+1) on "+e.p.tracks[$0].name} ?? t.name,56,33,10.5,soft,.medium,0,false,150)
+        text(host.map{"Insert \((e.p.rack($0).firstIndex(of:r) ?? 0)+1) on "+e.p.tracks[$0].name} ?? (t.instrument==chromaID ? (t.unnamed ? "":t.name+" · ")+e.p.paintLine(r):t.name),56,33,10.5,soft,.medium,0,false,150)
         let bank=R(x:w-442,y:11,width:204,height:25)
         box(bank,ground,6);outline(bank,border,6)
         let known=presets.first(where:matches)?.name

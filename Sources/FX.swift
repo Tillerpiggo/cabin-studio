@@ -92,6 +92,7 @@ extension Track {
     func effectLabel(_ key:Int)->String {
         let j=effect(key)
         if instrument==masqueID && j<12 {return effectNames[j]+" · "+masqueInks[masqueInk(key)]}
+        if instrument==chromaID && j<12 {return effectNames[j]+" · "+chromaPalettes[chromaPalette(key)].name}
         return fx==symmetryFX && j<12 ? foldStyles[foldStyle(key)]+" "+effectNames[j]:effectNames[j]
     }
     func setting(_ name:String)->Double {
@@ -104,8 +105,9 @@ extension Track {
         if extra?.isEmpty==true {extra=nil}
     }
     var division:Double {divisions[clamp(Int(setting("division")),0,divisions.count-1)].1}
-    // Where the pads sit: symmetry has a kind of fold in each octave, Masque an ink.
-    var octave:Int {fx==symmetryFX || instrument==masqueID ? clamp(Int(extra?["octave"] ?? 1),0,fx==symmetryFX ? 3:4):1}
+    // Where the pads sit: symmetry has a kind of fold in each octave, Masque an
+    // ink and Chroma a palette.
+    var octave:Int {fx==symmetryFX || instrument==masqueID || instrument==chromaID ? clamp(Int(extra?["octave"] ?? 1),0,fx==symmetryFX ? 3:instrument==chromaID ? chromaPalettes.count-1:4):1}
     var gate:Int {clamp(Int(setting("gate")),0,2)}
     static func effect(_ kind:Int,on host:UUID)->Track {
         let k=fxKinds[kind],v=k.defaults
@@ -180,8 +182,8 @@ final class FXUnit {
     }
     init(_ p:Project,_ r:Int){
         let lane=p.tracks[r]
-        dials=Automation(lane);row=r;kind=lane.fx ?? 0;length=p.length;looping=p.looping
-        var list=(lane.midi?.notes ?? []).filter{$0.start<p.length}.sorted{$0.start<$1.start}.compactMap{n in
+        dials=Automation(lane);row=r;kind=lane.fx ?? chromaCoat;length=p.length;looping=p.looping
+        var list=(lane.midi?.notes ?? (r<3 ? lane.drumNotes(r):[])).filter{$0.start<p.length}.sorted{$0.start<$1.start}.compactMap{n in
             let j=lane.effect(n.pitch)
             return j<12 ? FXHit(j:j,key:n.pitch,t:n.start,d:n.duration,v:n.velocity):nil
         }
@@ -422,13 +424,19 @@ extension Scene {
     var inserts:[Int:[FXUnit]] {
         cast.once("inserts") {
             let p=project,on=cast.heard
-            guard p.usesFX else{return [:]}
+            guard p.usesFX || p.tracks.contains(where:{$0.paints != nil}) else{return [:]}
             var rows=[UUID:[Int]]()
             for r in p.tracks.indices where on[r] {if let id=p.tracks[r].host {rows[id,default:[]].append(r)}}
             var out=[Int:[FXUnit]]()
             for r in p.tracks.indices where on[r] && !p.tracks[r].isFX {
                 guard let id=p.tracks[r].midi?.id,let list=rows.removeValue(forKey:id) else{continue}
                 out[r]=list.sorted{p.order(.lane($0))<p.order(.lane($1))}.map{FXUnit.of(p,$0)}
+            }
+            // Chroma colors the tracks chosen for it when their own effects are done.
+            if p.tracks.contains(where:{$0.paints != nil}) {
+                for r in p.listed() where on[r] && p.tracks[r].instrument==chromaID {
+                    for host in painted(by:r) {out[host,default:[]].append(FXUnit.of(p,r))}
+                }
             }
             return out
         }
@@ -472,6 +480,7 @@ extension Scene {
 extension FXUnit {
     func sounding(_ t:Double,_ input:FXInput)->Bool {
         if kind==placeFX {return placed(t,input,0) != nil}
+        if kind==chromaCoat {return coat(t,input) != nil}
         let near=hits(t,input,ahead:kind==reverbFX ? 1.5:0)
         if near.isEmpty {return false}
         return kind==echoFX && (remap(near,t).beat != t || !taps(near,t,1).isEmpty) || kind != echoFX && uniforms(t,input,0,0) != nil
@@ -622,6 +631,10 @@ final class FXFrame {
     }
     private func insert(_ layer:FXLayer,_ k:Int,_ t:Double,_ input:FXInput,_ n:Int,_ depth:Int)->MTLTexture {
         let unit=layer.units[k]
+        if unit.kind==chromaCoat {
+            let dry=signal(layer,k-1,t,input,n,depth),part=scene.painted(by:unit.row).firstIndex(of:layer.host) ?? 0
+            return Chroma.engine?.layer(take,unit.coat(t,input,part:part),dry){self.past(layer,k-1,t,$0,input,$1,depth+1)} ?? dry
+        }
         let hits=unit.hits(t,input,ahead:unit.kind==reverbFX ? 1.5:0)
         let (held,again)=unit.remap(hits,t)
         let taps=unit.taps(hits,t,[unit.kind==reverbFX ? 5:9,3,1][min(depth,2)])

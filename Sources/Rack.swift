@@ -388,7 +388,7 @@ extension Editor:Board {
         }
         // Inserts, then an empty slot. Long racks scroll by the slot.
         let inserts=p.rack(r),first=top+100
-        title("Inserts",left,top+90)
+        title(tr.instrument==chromaID ? "Colors":"Inserts",left,top+90)
         let rows=max(1,Int((device-first)/23)),over=max(0,inserts.count+1-rows)
         rackTop=clamp(rackTop,0,over)
         if over>0 {
@@ -399,8 +399,13 @@ extension Editor:Board {
             let b=R(x:left,y:first+Double(j)*23,width:columns,height:21)
             if j+rackTop<inserts.count {
                 slot(inserts[j+rackTop],b,inserts[j+rackTop]==selected)
+            }else if tr.instrument==chromaID,let id=tr.midi?.id {
+                // What a color lands on is the first thing to choose about it.
+                box(b,tint,5,hot(b) ? 0.26:0.16);outline(b,tint,5)
+                text(p.paintLabel(r)+"  ⌄",b.midX,b.midY,11.5,white,.semibold,0.5,false,b.width-12)
+                tap(b,"Choose what it colors: the whole stage or single tracks"){self.showMenu(self.paintItems(id),nil,self,P(x:b.minX,y:b.maxY+2))}
             }else if overlays.contains(tr.instrument) {
-                text(tr.instrument==riftID ? "Bends every other track":tr.instrument==chromaID ? "Colors other tracks":"Restyles every other track",b.minX+2,b.midY,11,dim,.medium)
+                text(tr.instrument==riftID ? "Bends every other track":"Restyles every other track",b.minX+2,b.midY,11,dim,.medium)
             }else{
                 box(b,ground,5,0.55)
                 if hot(b) {box(b,violet,5,0.13)}

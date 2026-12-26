@@ -10,9 +10,9 @@ extension Track {
         if gone {t.gone=true}
         return t
     }
-    // Octaves pick an ink on Masque and a kind of fold on Symmetry. On other
-    // pads they change nothing.
-    var octavesMatter:Bool {!visualFX || fx==symmetryFX || instrument==masqueID}
+    // Octaves pick an ink on Masque, a palette on Chroma and a kind of fold on
+    // Symmetry. On other pads they change nothing.
+    var octavesMatter:Bool {!visualFX || fx==symmetryFX || instrument==masqueID || instrument==chromaID}
     func canShift(_ steps:Int)->Bool {
         let keys=(midi?.notes ?? []).map(\.pitch)
         return !keys.isEmpty && keys.allSatisfy{(0...127).contains($0+steps)}

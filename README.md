@@ -109,6 +109,20 @@ Layers of one ink cancel by exclusive or. Uncovered pixels are copied exactly,
 and an idle lane skips the pass. Settings live in the track's `extra` values.
 Run --masque-check for the tests and --masque-sheets for contact sheets.
 
+Chroma.swift colors what other tracks draw. A note is a color event: its pitch
+class picks one of twelve ways for color to arrive and its octave one of six
+palettes. Without chosen tracks a lane washes the finished stage, between the
+instruments and Masque. With `paints`, a list of tracks, it becomes one more
+insert at the end of each of their chains (FXUnit.coat gives the uniforms,
+FXFrame.insert runs them), so place, coverage and echoes work as for any effect,
+and the alpha of a layer passes through untouched. Chroma.metal mixes in OKLab.
+Every ink has a shade of its own, so dark yellow does not turn olive, and what
+the picture shows keeps its lights and darks. One sounding note uses a kernel
+compiled for its pad alone, which halves the cost. Trails borrows earlier
+moments of the picture on the grid, where Reel.swift keeps them. `--chroma`
+opens the demo, --chroma-check runs the tests and --chroma-sheets draws contact
+sheets.
+
 Solids.swift plays one object per note, for two instruments that share its note
 gathering and engine. Everything that sounds shares a ring on stage, and the
 room each shape gets follows its level, so shapes glide when a chord changes.

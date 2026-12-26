@@ -255,9 +255,10 @@ extension Editor {
                 let label=R(x:region.minX,y:sy,width:split-region.minX-34,height:dy)
                 box(R(x:label.minX,y:label.minY+0.5,width:3,height:max(1,dy-1)),c,0.8)
                 if dy>=9 {
-                    // Masque has an ink in each octave. It is named where it fits.
+                    // Masque has an ink in each octave and Chroma a palette. They are
+                    // named where they fit.
                     let size=min(11,dy-0.5),full=tr.effectLabel(key)+" ⌄"
-                    text(tr.instrument==masqueID && deck.breadth(full)*size<=label.width-7 ? full:tr.effectNames[j]+" ⌄",label.minX+7,label.midY,size,marked || lit ? white:soft,.semibold,0,false,label.width-7)
+                    text((tr.instrument==masqueID || tr.instrument==chromaID) && deck.breadth(full)*size<=label.width-7 ? full:tr.effectNames[j]+" ⌄",label.minX+7,label.midY,size,marked || lit ? white:soft,.semibold,0,false,label.width-7)
                 }
                 tap(label,"Assign "+pitchName(key)+" to an effect · Click the piano key to audition"){
                     self.showMenu(self.effectRows(key),nil,self,P(x:label.maxX,y:label.minY-3))
