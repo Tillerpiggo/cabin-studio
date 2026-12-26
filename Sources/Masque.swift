@@ -152,12 +152,12 @@ final class Masque {
     static let engine:Masque? = {
         do{return try Masque()}catch{print("Masque shader error",error);return nil}
     }()
-    private let dress:MTLComputePipelineState,card:MTLComputePipelineState
+    private let dress:Gpu.Kernel,card:Gpu.Kernel
     init() throws {
         guard let shared=Gpu.shared else{throw Problem("Missing Metal support")}
         let gpu=shared.device,lib=try shared.library("Masque")
-        dress=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"masquePicture")!)
-        card=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"masqueCard")!)
+        dress=try shared.kernel(lib.makeFunction(name:"masquePicture")!)
+        card=try shared.kernel(lib.makeFunction(name:"masqueCard")!)
     }
     // Restyles a finished picture. `under` is nil when there is no stage to
     // dress and the masks show themselves on a test card.

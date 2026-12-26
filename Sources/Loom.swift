@@ -337,7 +337,7 @@ final class Loom {
     static let engine:Loom? = {
         do{return try Loom()}catch{print("Loom shader error",error);return nil}
     }()
-    let stitch:MTLRenderPipelineState,mount:MTLComputePipelineState
+    let stitch:MTLRenderPipelineState,mount:Gpu.Kernel
     init() throws {
         guard let shared=Gpu.shared else{throw Problem("Missing Metal support")}
         let gpu=shared.device,lib=try shared.library("Loom")
@@ -348,7 +348,7 @@ final class Loom {
         c.sourceRGBBlendFactor = .one;c.destinationRGBBlendFactor = .oneMinusSourceAlpha
         c.sourceAlphaBlendFactor = .one;c.destinationAlphaBlendFactor = .oneMinusSourceAlpha
         stitch=try gpu.makeRenderPipelineState(descriptor:d)
-        mount=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"mount")!)
+        mount=try shared.kernel(lib.makeFunction(name:"mount")!)
     }
     func encode(_ take:Take,_ page:LoomPage,_ base:MTLTexture?,_ out:MTLTexture) {
         let n=out.width,threads=take.light(n,.ink)

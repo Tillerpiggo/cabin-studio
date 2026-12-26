@@ -20,6 +20,7 @@ final class Editor:NSView {
     let duo=Duo(),deck=KeyDeck()
     var audio=Audio(),midi=Midi()
     var selected=0,bar=0,all=true,playing=false,record=false,perform=false,automate=false
+    var songClock=SongClock()
     var pos=0.0,speed=1.0,live=[Double](repeating:-10,count:3),lastTick=0.0
     var history=[EditSnapshot](),future=[EditSnapshot](),saved=Project.beat(),file:URL?
     var roll=true,compactMixer=false
@@ -97,7 +98,8 @@ final class Editor:NSView {
     var paintPane:Pane?,hoverPane=Pane.top,hoverRects=[[R]](repeating:[],count:4),drawnHint:String?
     var knobDrag=false,drawnKit=false
     let display=LiveDisplay(),index=EditIndex()
-    var previewRevision=0,printingFrame=false
+    var previewRevision=0 {didSet{display.reel.revision=previewRevision}}
+    var printingFrame=false
     var pianoZones=0,dividerZones=0
     var hudTime=0.0,meterTime=0.0
     var timer:Timer?, movie:Movie?,progress=0.0,importing:Importer?
@@ -120,8 +122,8 @@ final class Editor:NSView {
             if tracksOnly {return top}
             if let y=stageSplit {return clamp(y,stageMin,stageLimit)}
             if docked {
-                let clips=p.tracks[selected].visualFX,rows=Double(min(rowCount,clips ? 4:6))*(height>=860 && !clips ? 37:28)
-                let room=height-143-audioHeight-(clips ? Self.clipDock:minimumRoll)-rows
+                let pads=p.tracks[selected].visualFX,rows=Double(min(rowCount,pads ? 4:6))*(height>=860 && !pads ? 37:28)
+                let room=height-143-audioHeight-(pads ? Self.padDock:minimumRoll)-rows
                 return clamp(min(max(355,height*0.4),room),stageMin,stageLimit)
             }
             return max(410,height-min(490,max(285,height*0.41,Double(strips.count)*31+143+audioHeight)))
@@ -237,7 +239,7 @@ final class Editor:NSView {
         let previousStart=viewStart,previousRoll=rollStart
         if lead>0 {lead=leadOf(audio.mixer)}
         if playing {
-            pos=positionOf(audio.mixer)
+            pos=lead>0 ? positionOf(audio.mixer):songClock.read(positionOf(audio.mixer),clock,rate:beatRate,turn:p.turn,end:p.length)
             if record && !p.loops && !p.score && p.bars<512 && pos>=p.length-0.25 && pos<p.length {
                 edit{$0.bars+=1}
             }
@@ -250,6 +252,7 @@ final class Editor:NSView {
         if playing || (held.isEmpty && tails.isEmpty) {helixLiveStart=nil}
         padFlashes.removeAll{(clock-$0.start)*beatRate>(p.tracks[$0.row].riftKeeps ? riftMemory:6)}
         let active=playing || decaying || !held.isEmpty || live.contains(where:{(clock-$0)*beatRate<5}) || live.contains(where:{(lastTick-$0)*beatRate<5})
+        display.reel.moving=active
         if active {
             display.pending=true
             if previousStart != viewStart || previousRoll != rollStart || (!perform && !arranging) {redraw()}
@@ -280,7 +283,7 @@ final class Editor:NSView {
         helixLiveStart=nil;tails=[];padFlashes=[];grips=[];coast=0;coastSpeed=0
         pos=clamp(beat,0,p.length-0.0001);bar=min(p.bars-1,Int(pos/4))
         if drag==nil {revealPlayhead()}
-        transport(audio.mixer,pos,playing);typing?.needsDisplay=true;live=[-10,-10,-10];invalidate()
+        songClock.reset();transport(audio.mixer,pos,playing);typing?.needsDisplay=true;live=[-10,-10,-10];invalidate()
     }
     func play(countIn beats:Double=0){
         // The transport waits at the playhead until the output opens.
@@ -292,7 +295,7 @@ final class Editor:NSView {
         freePassage()
         previewRevision &+= 1;retime{playing.toggle()}
         if !playing {record=false;settleTakes(true)}
-        transport(audio.mixer,pos,playing)
+        songClock.reset();transport(audio.mixer,pos,playing)
         // Straight after the start, before any of the song can be heard.
         lead=playing ? beats:0
         if lead>0 {leadIn(audio.mixer,lead)}
@@ -497,12 +500,13 @@ final class Editor:NSView {
         let area=ExportArea(p)
         panel.accessoryView=area.view;panel.delegate=area
         guard panel.runModal() == .OK,let url=panel.url,let range=area.range else{return}
-        let job=Movie(),snap=scene,clip=audio.clip
+        let job=Movie(),snap=scene,clip=audio.clip,fps=area.fps
+        UserDefaults.standard.set(fps,forKey:"ExportRate")
         movie=job;progress=0;redraw()
         DispatchQueue.global(qos:.userInitiated).async{
             do {
-                try job.write(snap,clip,to:url,range:range){ v in DispatchQueue.main.async{self.progress=v;self.redraw()} }
-                DispatchQueue.main.async{self.message("Exported \(url.lastPathComponent)")}
+                let n=try job.write(snap,clip,to:url,fps:fps,range:range){ v in DispatchQueue.main.async{self.progress=v;self.redraw()} }
+                DispatchQueue.main.async{self.message("Exported \(url.lastPathComponent) · all \(n) frames at \(fps) fps")}
             }catch{
                 DispatchQueue.main.async{if !job.cancelled{self.errorPanel(error)}else{self.message("Export cancelled")}}
             }

@@ -147,12 +147,12 @@ final class Backlot {
     private let wholeBelow:[MTLRenderPipelineState],glassBelow:[MTLRenderPipelineState],skyBelow:MTLRenderPipelineState,sparkBelow:MTLRenderPipelineState,beamBelow:MTLRenderPipelineState
     private let hull:MTLRenderPipelineState,hullBelow:MTLRenderPipelineState
     private let near:MTLDepthStencilState,look:MTLDepthStencilState,any:MTLDepthStencilState
-    private let down:MTLComputePipelineState,up:MTLComputePipelineState,occlude:MTLComputePipelineState,soften:MTLComputePipelineState,defocus:MTLComputePipelineState,develop:MTLComputePipelineState,unpack:MTLComputePipelineState
+    private let down:Gpu.Kernel,up:Gpu.Kernel,occlude:Gpu.Kernel,soften:Gpu.Kernel,defocus:Gpu.Kernel,develop:Gpu.Kernel,unpack:Gpu.Kernel
     private let bright:MTLTexture
     static let shadows=2048
     // While this is set, pixels that are not numbers are counted in it.
     static var faults:MTLBuffer?
-    private let fault:MTLComputePipelineState
+    private let fault:Gpu.Kernel
     init() throws {
         guard let gpu=Gpu.shared else{throw Problem("Missing Metal support")}
         self.gpu=gpu
@@ -195,7 +195,7 @@ final class Backlot {
             return gpu.device.makeDepthStencilState(descriptor:d)!
         }
         near=depth(.greater,true);look=depth(.greaterEqual,false);any=depth(.always,false)
-        func kernel(_ name:String)throws->MTLComputePipelineState {try gpu.device.makeComputePipelineState(function:lib.makeFunction(name:name)!)}
+        func kernel(_ name:String)throws->Gpu.Kernel {try gpu.kernel(lib.makeFunction(name:name)!)}
         down=try kernel("bloomDown");up=try kernel("bloomUp");occlude=try kernel("occlude");soften=try kernel("soften");defocus=try kernel("defocus");develop=try kernel("develop");fault=try kernel("faults");unpack=try kernel("unpack")
         let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.r8Unorm,width:1,height:1,mipmapped:false)
         bright=gpu.device.makeTexture(descriptor:d)!
@@ -248,7 +248,7 @@ final class Backlot {
         take.enter("Models: shadow") {
             let d=MTLRenderPassDescriptor()
             d.depthAttachment.texture=map;d.depthAttachment.loadAction = .clear;d.depthAttachment.clearDepth=0;d.depthAttachment.storeAction = .store
-            let pass=take.cmd.makeRenderCommandEncoder(descriptor:d)!
+            let pass=take.pass("shadow",d)
             if shades {
                 pass.setDepthStencilState(near);pass.setDepthBias(-2,slopeScale:-1.5,clamp:-0.01);pass.setDepthClipMode(.clamp)
                 world.withUnsafeBytes{pass.setVertexBytes($0.baseAddress!,length:$0.count,index:2)}
@@ -326,7 +326,7 @@ final class Backlot {
             d.depthAttachment.texture=depth;d.depthAttachment.loadAction = .clear;d.depthAttachment.clearDepth=0;d.depthAttachment.storeAction = .dontCare
             let under=V3(s.eye.x,2*level-s.eye.y,s.eye.z),up=V3(way.x,-way.y,way.z)
             let sets=s.sets.compactMap{$0.seen(take,under,up,scale*0.5,wide,most:1.2)}
-            let pass=take.cmd.makeRenderCommandEncoder(descriptor:d)!
+            let pass=take.pass("mirror",d)
             shoot(pass,sets,rows(s,view*flip,project,shadow,under,m.width,below:true),below:true)
             pass.endEncoding();take.mips(m);take.done(deep,depth);mirror=m
         }}
@@ -339,7 +339,7 @@ final class Backlot {
                 a.clearColor=i==1 ? MTLClearColorMake(1000,0,0,0):MTLClearColorMake(0,0,0,0)
             }
             d.depthAttachment.texture=depth;d.depthAttachment.loadAction = .clear;d.depthAttachment.clearDepth=0;d.depthAttachment.storeAction = .dontCare
-            let pass=take.cmd.makeRenderCommandEncoder(descriptor:d)!
+            let pass=take.pass("camera",d)
             shoot(pass,sets,world,below:false);pass.endEncoding();take.done(color,deep,lit,depth)
         }
         take.compute(unpack,[scene,raw]);take.done(raw)

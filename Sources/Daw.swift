@@ -158,7 +158,7 @@ extension Editor {
     func panic() {
         release();tails=[];padFlashes=[]
         keyBass(audio.mixer,0,0,0,0,0)
-        transport(audio.mixer,pos,playing);invalidate()
+        songClock.reset();transport(audio.mixer,pos,playing);invalidate()
         message("All notes off")
     }
 
@@ -364,8 +364,8 @@ extension Editor {
     }
 
     // MARK: Velocity lane
-    // On a visual track it only comes when twelve rows still have room for clips.
-    var velocityHeight:Double {velocityLane && dockHeight>=(p.tracks[selected].visualFX ? 93+12*16+50:280) ? 50:0}
+    // On a visual track it only comes when twelve rows still have room for names.
+    var velocityHeight:Double {velocityLane && dockHeight>=(p.tracks[selected].visualFX ? 93+12*15+50:280) ? 50:0}
     func drawVelocities(_ grid:R) {
         let h=velocityHeight
         guard h>0,let m=p.tracks[selected].midi else{return}

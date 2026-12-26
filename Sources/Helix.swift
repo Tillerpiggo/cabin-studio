@@ -1,6 +1,5 @@
 import AppKit
 import Metal
-import MetalPerformanceShaders
 
 let helixID=9,latticeID=10
 let latticeNames=["Strike","Rotate","Globes","Radial","Portal","Bend","Tiles","Crystal","Gold","UV","Rainbow","Halo","Off"]
@@ -73,9 +72,9 @@ final class Helix {
     static let engine:Helix? = {
         do{return try Helix()}catch{print("Helix shader error",error);return nil}
     }()
-    let wind:MTLRenderPipelineState,hub:MTLRenderPipelineState,optics:MTLComputePipelineState
+    let wind:MTLRenderPipelineState,hub:MTLRenderPipelineState,optics:Gpu.Kernel
     let nearest:MTLDepthStencilState,visible:MTLDepthStencilState
-    let lattice:MTLRenderPipelineState,spread:MTLComputePipelineState,radiance:MTLComputePipelineState
+    let lattice:MTLRenderPipelineState,spread:Gpu.Kernel,radiance:Gpu.Kernel
     init() throws {
         guard let shared=Gpu.shared else{throw Problem("Missing Metal support")}
         let gpu=shared.device
@@ -103,12 +102,12 @@ final class Helix {
         }
         nearest=depth(true);visible=depth(false)
         d.depthAttachmentPixelFormat = .invalid
-        optics=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"optics")!)
+        optics=try shared.kernel(lib.makeFunction(name:"optics")!)
         d.vertexFunction=second.makeFunction(name:"screenQuad")
         d.fragmentFunction=second.makeFunction(name:"lattice")
         lattice=try gpu.makeRenderPipelineState(descriptor:d)
-        spread=try gpu.makeComputePipelineState(function:second.makeFunction(name:"spread")!)
-        radiance=try gpu.makeComputePipelineState(function:second.makeFunction(name:"radiance")!)
+        spread=try shared.kernel(second.makeFunction(name:"spread")!)
+        radiance=try shared.kernel(second.makeFunction(name:"radiance")!)
     }
     func encode(_ take:Take,_ data:[SIMD4<Float>],symmetry:Bool,_ base:MTLTexture?,_ out:MTLTexture) {
         // A quarter of the lattice is enough to know all of it.

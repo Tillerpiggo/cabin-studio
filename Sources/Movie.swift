@@ -20,11 +20,13 @@ private final class Lane {
         session=made;self.frames=frames;self.chunk=chunk;self.fps=fps;self.packet=packet
         for (key,value) in [(kVTCompressionPropertyKey_ProfileLevel,kVTProfileLevel_H264_High_AutoLevel),(kVTCompressionPropertyKey_AverageBitRate,rate as CFNumber),
                             (kVTCompressionPropertyKey_AllowFrameReordering,kCFBooleanFalse),(kVTCompressionPropertyKey_ExpectedFrameRate,fps as CFNumber),
-                            (kVTCompressionPropertyKey_MaxKeyFrameInterval,30 as CFNumber),(kVTCompressionPropertyKey_RealTime,kCFBooleanFalse)] as [(CFString,CFTypeRef)] {
+                            (kVTCompressionPropertyKey_MaxKeyFrameInterval,Lane.run(fps) as CFNumber),(kVTCompressionPropertyKey_RealTime,kCFBooleanFalse)] as [(CFString,CFTypeRef)] {
             VTSessionSetProperty(made,key:key,value:value)
         }
         VTCompressionSessionPrepareToEncodeFrames(made)
     }
+    // From one key frame to the next: half a second, or 30 frames at least.
+    static func run(_ fps:Int)->Int {max(30,fps/2)}
     // How many encoders work side by side on this machine.
     static func count(_ size:Int)->Int {
         guard let probe=Lane(size,60,16_000_000,[],1,{_,_ in}) else{return 1}
@@ -79,7 +81,10 @@ func framePool(_ size:Int)->CVPixelBufferPool? {
                                      kCVPixelBufferMetalCompatibilityKey:true,kCVPixelBufferIOSurfacePropertiesKey:[:] as CFDictionary] as CFDictionary,&made)
     return made
 }
+// A movie is not a recording of the stage. Every frame is drawn for its own time,
+// however long that takes, and nothing is left out to keep up.
 final class Movie {
+    static let rates=[60,120]
     private let lock=NSLock()
     private var stop=false
     // Frames the GPU never managed, and a hook that lets --bench --faults fail some.
@@ -121,18 +126,19 @@ final class Movie {
         var left=[Float](repeating:0,count:4800),right=left
         while lead>0 {let n=min(lead,4800);audioBlock(mix,&left,&right,Int32(n));lead-=n}
     }
-    // `range` is in beats. Without one the movie covers the whole song.
-    func write(_ scene:Scene,_ clip:Clip?,to url:URL,size:Int=1080,fps:Int=60,range:ClosedRange<Double>?=nil,
-               lanes:Int?=nil,progress:(Double)->Void)throws {
+    // `range` is in beats. Without one the movie covers the whole song. Tells how
+    // many frames it has.
+    @discardableResult func write(_ scene:Scene,_ clip:Clip?,to url:URL,size:Int=1080,fps:Int=60,range:ClosedRange<Double>?=nil,
+               lanes:Int?=nil,progress:(Double)->Void)throws->Int {
         let count=lanes ?? Lane.count(size)
-        do {try encode(scene,clip,to:url,size,fps,range,count,progress)}
+        do {return try encode(scene,clip,to:url,size,fps,range,count,progress)}
         catch is Mismatch {
             // The encoders disagree on the format, so let one do all the work.
             lock.withLock{halted=false}
-            try encode(scene,clip,to:url,size,fps,range,1,progress)
+            return try encode(scene,clip,to:url,size,fps,range,1,progress)
         }
     }
-    private func encode(_ scene:Scene,_ clip:Clip?,to url:URL,_ size:Int,_ fps:Int,_ range:ClosedRange<Double>?,_ most:Int,_ progress:(Double)->Void)throws {
+    private func encode(_ scene:Scene,_ clip:Clip?,to url:URL,_ size:Int,_ fps:Int,_ range:ClosedRange<Double>?,_ most:Int,_ progress:(Double)->Void)throws->Int {
         let p=scene.project,from=max(0,range?.lowerBound ?? 0),to=min(p.length,range?.upperBound ?? p.length)
         guard to>from else{throw Problem("Nothing to export in this range")}
         let frames=Int(ceil((to-from)*60/p.tempo*Double(fps)-1e-8))
@@ -156,8 +162,8 @@ final class Movie {
 
         // Chunks of about two seconds, dealt out in turn and equally long, so
         // that all lanes finish together.
-        let width=clamp(frames/60,1,most),rounds=max(1,Int(ceil(Double(frames)/Double(width*120))))
-        let chunk=Int(ceil(Double(frames)/Double(width*rounds*30)))*30
+        let run=Lane.run(fps),width=clamp(frames/(2*run),1,most),rounds=max(1,Int(ceil(Double(frames)/Double(width*4*run))))
+        let chunk=Int(ceil(Double(frames)/Double(width*rounds*run)))*run
         let shares=(0..<width).map{l in (0..<rounds).flatMap{r -> Range<Int> in
             let start=(r*width+l)*chunk
             return min(frames,start)..<min(frames,start+chunk)
@@ -177,7 +183,9 @@ final class Movie {
         var lanes=[Lane]()
         // Never leave while a worker or an encoder still holds a buffer.
         defer{lock.withLock{halted=true};jobs.wait();lanes.forEach{$0.close()}}
-        let rate=p.tracks.contains{$0.instrument>=6} ? 32_000_000:16_000_000
+        // Twice as many frames change half as much each, so they need more room but
+        // not twice as much.
+        let rate=(p.tracks.contains{$0.instrument>=6} ? 32_000_000:16_000_000)/5*(fps>60 ? 8:5)
         for share in shares {
             guard let lane=Lane(size,fps,rate,share,chunk,{i,sample in
                 gate.withLock{if let sample {packets[i]=sample}else{broken=true}}
@@ -262,7 +270,59 @@ final class Movie {
         writer.finishWriting{done.signal()}
         done.wait()
         guard writer.status == .completed,!cancelled else{throw writer.error ?? Problem("Export incomplete")}
+        if fps>60 {try Movie.mark(temp)}
+        try Movie.count(temp,frames,fps)
         if FileManager.default.fileExists(atPath:url.path){ _=try FileManager.default.replaceItemAt(url,withItemAt:temp) }
         else{try FileManager.default.moveItem(at:temp,to:url)}
+        return frames
+    }
+    // QuickTime Player and Photos take a movie with 85 frames a second or more for
+    // slow motion and play its middle at a quarter of the speed. A mark prevents
+    // that, but AVAssetWriter leaves it out of an MP4. So it goes where an iPhone
+    // puts it, to the end of the index, which is the last thing in the file.
+    static let fullSpeed="com.apple.quicktime.full-frame-rate-playback-intent"
+    static func mark(_ file:URL)throws {
+        func number(_ n:Int)->[UInt8] {withUnsafeBytes(of:UInt32(n).bigEndian){Array($0)}}
+        func atom(_ kind:[UInt8],_ body:[UInt8])->[UInt8] {number(body.count+8)+kind+body}
+        func atom(_ kind:String,_ body:[UInt8])->[UInt8] {atom(Array(kind.utf8),body)}
+        let hand=atom("hdlr",number(0)+number(0)+Array("mdta".utf8)+[UInt8](repeating:0,count:14))
+        let keys=atom("keys",number(0)+number(1)+atom("mdta",Array(fullSpeed.utf8)))
+        let list=atom("ilst",atom(number(1),atom("data",number(21)+number(0)+[1])))
+        let mark=atom("meta",hand+keys+list)
+        let f=try FileHandle(forUpdating:file);defer{try? f.close()}
+        let end=try f.seekToEnd();var at:UInt64=0
+        while at+8<=end {
+            try f.seek(toOffset:at)
+            guard let head=try f.read(upToCount:16) else{return}
+            func value(_ r:Range<Int>)->UInt64 {head[r].reduce(0){$0<<8|UInt64($1)}}
+            let short=value(0..<4),size=short==1 && head.count==16 ? value(8..<16):short
+            guard size>=8 else{return}
+            if head[4..<8].elementsEqual("moov".utf8) {
+                // Anywhere else it would push the pictures out of their places.
+                guard short==size,at+size==end else{return}
+                try f.seekToEnd();try f.write(contentsOf:mark)
+                try f.seek(toOffset:at);try f.write(contentsOf:number(Int(size)+mark.count))
+                return
+            }
+            at+=size
+        }
+    }
+    // Reads the finished file once more. Only a movie with every frame in it, each
+    // at its own time, is saved.
+    static func count(_ file:URL,_ frames:Int,_ fps:Int)throws {
+        let asset=AVURLAsset(url:file)
+        guard let track=asset.tracks(withMediaType:.video).first else{throw Problem("The movie has no picture, so it was not saved.")}
+        let reader=try AVAssetReader(asset:asset),out=AVAssetReaderTrackOutput(track:track,outputSettings:nil)
+        out.alwaysCopiesSampleData=false;reader.add(out);reader.startReading()
+        var n=0
+        while let s=out.copyNextSampleBuffer() {
+            for k in 0..<CMSampleBufferGetNumSamples(s) {
+                var t=CMSampleTimingInfo()
+                CMSampleBufferGetSampleTimingInfo(s,at:k,timingInfoOut:&t)
+                guard t.presentationTimeStamp==CMTime(value:Int64(n),timescale:Int32(fps)) else{throw Problem("Frame \(n) of the movie is not in its place, so it was not saved.")}
+                n+=1
+            }
+        }
+        guard reader.status == .completed,n==frames else{throw reader.error ?? Problem("The movie has \(n) of \(frames) frames, so it was not saved.")}
     }
 }

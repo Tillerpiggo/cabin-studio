@@ -1,6 +1,5 @@
 import AppKit
 import Metal
-import MetalPerformanceShaders
 
 struct Burst {
     var origin,shape,light,optics:SIMD4<Float>
@@ -13,7 +12,7 @@ final class Nova {
         catch {print("Metal renderer unavailable:",error);return nil}
     }()
     let gpu:MTLDevice
-    let stars:MTLRenderPipelineState,gas:MTLComputePipelineState,finish:MTLComputePipelineState
+    let stars:MTLRenderPipelineState,gas:Gpu.Kernel,finish:Gpu.Kernel
     let noise:MTLTexture
     init()throws{
         guard let shared=Gpu.shared else{throw Problem("No Metal device")}
@@ -27,8 +26,8 @@ final class Nova {
         attachment.isBlendingEnabled=true
         attachment.sourceRGBBlendFactor = .one;attachment.destinationRGBBlendFactor = .one
         stars=try device.makeRenderPipelineState(descriptor:render)
-        gas=try device.makeComputePipelineState(function:lib.makeFunction(name:"gas")!)
-        finish=try device.makeComputePipelineState(function:lib.makeFunction(name:"finish")!)
+        gas=try shared.kernel(lib.makeFunction(name:"gas")!)
+        finish=try shared.kernel(lib.makeFunction(name:"finish")!)
         let d=MTLTextureDescriptor()
         d.textureType = .type3D;d.width=64;d.height=64;d.depth=64
         d.pixelFormat = .r8Unorm;d.storageMode = .shared

@@ -1,5 +1,4 @@
 import Metal
-import MetalPerformanceShaders
 import AppKit
 
 // Sky and ridges are shaded once into a projected HDR environment. Both
@@ -10,7 +9,7 @@ final class Tide {
     }()
     let metal:Nova
     let spray:MTLRenderPipelineState
-    let stages:[MTLComputePipelineState]
+    let stages:[Gpu.Kernel]
     private let lock=NSLock()
     private var peaks=[Int:MTLTexture]()
     init() throws {
@@ -28,7 +27,7 @@ final class Tide {
         spray=try m.gpu.makeRenderPipelineState(descriptor:pipeline)
         stages=try ["firmament","lake","develop","relief","ridges","rise"].map{ name in
             guard let f=lib.makeFunction(name:name) else {throw Problem("Missing shader "+name)}
-            return try m.gpu.makeComputePipelineState(function:f)
+            return try shared.kernel(f)
         }
     }
     // The mountains never move, so they are drawn once for each size.

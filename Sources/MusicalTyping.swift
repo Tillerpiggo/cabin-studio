@@ -5,7 +5,7 @@ import AppKit
 final class TypingPanel:NSPanel {
     override var canBecomeKey:Bool {false}
     override var canBecomeMain:Bool {false}
-    let keys=TypingKeys(frame:R(x:0,y:0,width:816,height:340))
+    let keys=TypingKeys(frame:R(x:0,y:0,width:816,height:300))
     init(_ editor:Editor) {
         super.init(contentRect:keys.bounds,styleMask:[.titled,.closable,.resizable,.nonactivatingPanel],backing:.buffered,defer:false)
         title="Musical Typing    ·    ⌘K"
@@ -22,7 +22,7 @@ final class TypingPanel:NSPanel {
         if !CommandLine.arguments.contains("--screens") {
             let tall=frame.height,store=UserDefaults.standard
             setFrameAutosaveName("CabinStudio.musicalTyping")
-            // A frame saved before the keys had clips is too low for them.
+            // A frame saved before the keys had screens is too low for them.
             if !store.bool(forKey:"TypingClips") {
                 store.set(true,forKey:"TypingClips")
                 if frame.height<tall {setFrame(R(x:frame.minX,y:frame.minY,width:frame.width,height:tall),display:false)}
@@ -143,28 +143,42 @@ final class TypingKeys:NSView {
         // The pointer is no longer over the editor, even where this lies on top.
         if let e=editor,e.pointer.x>=0 {let old=e.pointer;e.pointer=P(x:-1,y:-1);e.refreshHover(old)}
     }
-    private var bed:R {R(x:14,y:44,width:bounds.width-28,height:bounds.height-102)}
+    // The keyboard is built like a device. The keys lie in a dark case, and above
+    // them runs a strip with one small screen a key, all alike and in the order of
+    // the keys, where no hand covers them.
+    var housing:R {R(x:14,y:44,width:bounds.width-28,height:bounds.height-102)}
+    private var pitchWidth:Double {housing.width/Double(Self.whites.count)}
+    // Below this the keys have no room for their letters and names.
+    private static let lowest=120.0,gap=5.0
+    // How large a screen is, or 0 where the panel is too low for them.
+    var glass:Double {
+        let s=(min(pitchWidth/2-3,housing.height-Self.lowest-Self.gap)*2).rounded(.down)/2
+        return s<20 ? 0:s
+    }
+    private var bed:R {
+        let h=housing,strip=glass>0 ? glass+Self.gap:0
+        return R(x:h.minX,y:h.minY+strip,width:h.width,height:h.height-strip)
+    }
+    // The middle of a key. That of a black one is where two white keys meet.
+    private func middle(_ offset:Int)->Double {
+        let i=Self.whites.firstIndex(of:offset).map{Double($0)+0.5} ?? Double(Self.whites.firstIndex(of:offset-1)!+1)
+        return housing.minX+pitchWidth*i
+    }
     func keyRect(_ offset:Int)->R {
-        let b=bed,w=b.width/Double(Self.whites.count)
-        if let i=Self.whites.firstIndex(of:offset) {
-            return R(x:Double(b.minX)+w*Double(i)+1,y:b.minY,width:w-2,height:b.height)
-        }
-        let i=Self.whites.firstIndex(of:offset-1)!+1
-        return R(x:b.minX+w*(Double(i)-0.328),y:b.minY,width:w*0.656,height:b.height*0.584)
+        let b=bed,x=middle(offset),w=pitchWidth
+        return Self.blacks.contains(offset) ? R(x:x-w*0.328,y:b.minY,width:w*0.656,height:b.height*0.584):R(x:x-w/2+1,y:b.minY,width:w-2,height:b.height)
     }
-    // Between the letter of a key and the edge, or the end of the black keys.
-    func screenRect(_ offset:Int,_ aspect:Double)->R? {
-        let r=keyRect(offset),black=Self.blacks.contains(offset)
-        let head=black ? r.minY+5:bed.minY+bed.height*0.584+6,foot=r.maxY-55
-        let tall=min(foot-head,(r.width-8)/aspect)
-        guard tall>=16 else{return nil}
-        return R(x:(r.midX*2-tall*aspect).rounded()/2,y:((head+foot-tall)).rounded()/2,width:(tall*aspect*2).rounded()/2,height:(tall*2).rounded()/2)
+    func screenRect(_ offset:Int)->R? {
+        let s=glass
+        return s>0 ? R(x:(middle(offset)*2-s).rounded()/2,y:housing.minY,width:s,height:s):nil
     }
+    // A screen belongs to its key and plays it, too.
     func hit(_ point:P)->Int? {
-        guard bed.contains(point) else{return nil}
-        let offset=Self.blacks.first{keyRect($0).contains(point)} ??
-            Self.whites[clamp(Int((point.x-bed.minX)/bed.width*11),0,10)]
-        return base+offset<=127 ? base+offset:nil
+        let b=bed,w=pitchWidth
+        guard housing.contains(point) else{return nil}
+        let offset=point.y<b.minY ? Self.letters.indices.first{abs(middle($0)-point.x)<=w/4}:
+            Self.blacks.first{keyRect($0).contains(point)} ?? Self.whites[clamp(Int((point.x-b.minX)/w),0,10)]
+        return offset.flatMap{base+$0<=127 ? base+$0:nil}
     }
     private func glide(_ pt:P,_ soft:Bool){
         let next=hit(pt)
@@ -177,7 +191,7 @@ final class TypingKeys:NSView {
     override func mouseDown(with event:NSEvent){
         let pt=convert(event.locationInWindow,from:nil)
         if let control=controls.first(where:{$0.0.contains(pt)}) {change(control.1);return}
-        dragging=bed.contains(pt)
+        dragging=housing.contains(pt)
         if dragging {glide(pt,event.modifierFlags.contains(.shift))}
     }
     override func mouseDragged(with event:NSEvent){
@@ -199,7 +213,7 @@ final class TypingKeys:NSView {
         text(state,w*0.44,19,12,soft,.medium,0,false,w*0.26)
         let pitches=held.sorted().map(pitchName).joined(separator:"  ")
         text(held.isEmpty ? pitchName(base)+" – "+pitchName(min(base+17,127)):pitches,w-16,19,13,tint,.semibold,1,true,w*0.28)
-        box(bed.insetBy(dx:-3,dy:-3),0x08090c,7)
+        box(housing.insetBy(dx:-4,dy:-4),0x08090c,8)
         let cast=e.castKeys()
         var screens=[KeyScreens.Place]()
         for offset in Self.whites+Self.blacks {
@@ -216,11 +230,17 @@ final class TypingKeys:NSView {
             var top=r;top.size.height-=down ? 1:4
             box(top,face,5)
             if black && !down {outline(top,0x464a58,5)}
+            let screen=screenRect(offset)
+            if let r=screen {box(r,0x12141b,4)}
             if pitch>127 {box(r,ground,4,0.85);continue}
-            if let cast,let r=screenRect(offset,cast.aspect),let action=e.keyAction(pitch) {
-                box(r,0x0a0c11,4);box(r,tr.visualFX ? color:tint,4,0.16)
-                screens.append(.init(pitch:pitch,action:action,rect:r))
-                if e.printingFrame {e.printKey(action,r)}
+            if let r=screen {
+                box(r,color,4,0.12)
+                if cast != nil,let action=e.keyAction(pitch) {
+                    screens.append(.init(pitch:pitch,action:action,rect:r))
+                    if e.printingFrame {e.printKey(action,r)}
+                }
+                // The frame lights up with its key.
+                outline(down ? r.insetBy(dx:-2,dy:-2):r.insetBy(dx:-1,dy:-1),color,5,down ? 1:0.30,down ? 2:1)
             }
             let capY=top.maxY-35
             let cap=R(x:r.midX-11,y:capY-10,width:22,height:21)
@@ -238,7 +258,7 @@ final class TypingKeys:NSView {
                 box(R(x:r.midX-10,y:top.maxY-5,width:20,height:2.5),down ? fg:color,1)
             }
         }
-        e.showKeys(screens,in:bed,self)
+        e.showKeys(screens,in:housing,self)
         controls.removeAll(keepingCapacity:true)
         let y=bounds.height-28
         func buttonKey(_ x:Double,_ width:Double,_ label:String,_ code:UInt16,_ on:Bool=false,_ c:Int=violet){

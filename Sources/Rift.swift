@@ -370,12 +370,12 @@ final class Rift {
     static let engine:Rift? = {
         do{return try Rift()}catch{print("Rift shader error",error);return nil}
     }()
-    private let warp:MTLComputePipelineState,card:MTLComputePipelineState,shatter:MTLRenderPipelineState
+    private let warp:Gpu.Kernel,card:Gpu.Kernel,shatter:MTLRenderPipelineState
     init() throws {
         guard let shared=Gpu.shared else{throw Problem("Missing Metal support")}
         let gpu=shared.device,lib=try shared.library("Rift")
-        warp=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"bendPicture")!)
-        card=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"testCard")!)
+        warp=try shared.kernel(lib.makeFunction(name:"bendPicture")!)
+        card=try shared.kernel(lib.makeFunction(name:"testCard")!)
         let d=MTLRenderPipelineDescriptor()
         d.vertexFunction=lib.makeFunction(name:"throwPane");d.fragmentFunction=lib.makeFunction(name:"paintPane")
         d.rasterSampleCount=4

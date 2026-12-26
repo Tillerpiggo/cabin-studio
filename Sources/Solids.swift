@@ -1,6 +1,5 @@
 import AppKit
 import Metal
-import MetalPerformanceShaders
 import simd
 
 // Solids and Pop: one note, one object. Solids are ray-traced things that turn
@@ -134,18 +133,18 @@ final class Solids {
     }()
     // Past this size the picture is traced smaller and scaled up.
     static let finest=1080
-    private let trace:MTLComputePipelineState,polish:MTLComputePipelineState,develop:MTLComputePipelineState,press:MTLComputePipelineState
+    private let trace:Gpu.Kernel,polish:Gpu.Kernel,develop:Gpu.Kernel,press:Gpu.Kernel
     private let path:MTLBuffer
     init() throws {
         guard let shared=Gpu.shared else{throw Problem("Missing Metal support")}
         let gpu=shared.device
         // The two shader files are independent. Compile them side by side.
-        var built=[Result<[MTLComputePipelineState],Error>?](repeating:nil,count:2)
+        var built=[Result<[Gpu.Kernel],Error>?](repeating:nil,count:2)
         let gate=NSLock()
         DispatchQueue.concurrentPerform(iterations:2){i in
-            let result=Result<[MTLComputePipelineState],Error>{
+            let result=Result<[Gpu.Kernel],Error>{
                 let lib=try shared.library(["Solids","Pop"][i])
-                return try [["trace","polish","develop"],["print"]][i].map{try gpu.makeComputePipelineState(function:lib.makeFunction(name:$0)!)}
+                return try [["trace","polish","develop"],["print"]][i].map{try shared.kernel(lib.makeFunction(name:$0)!)}
             }
             gate.withLock{built[i]=result}
         }
@@ -158,7 +157,7 @@ final class Solids {
     func encode(_ take:Take,_ stage:ShapeStage,pop:Bool,_ base:MTLTexture?,_ out:MTLTexture) {
         let n=out.width
         var rows=stage.rows;rows[0].x=Float(n);rows[0].w=base==nil ? 0:1
-        func run(_ state:MTLComputePipelineState,_ images:[MTLTexture]) {
+        func run(_ state:Gpu.Kernel,_ images:[MTLTexture]) {
             take.compute(state,images,rows){$0.setBuffer(self.path,offset:0,index:1)}
         }
         if pop {run(press,[out,base ?? take.blank]);return}

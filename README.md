@@ -3,7 +3,7 @@
 A visual sequencer for the Mac. Play drums, pads and MIDI notes, and every hit
 drives an animated picture. Arrange a whole song, add effects, bring your own
 3D models from Blender, perform it fullscreen and export it as a 1080 × 1080
-movie at 60 fps.
+movie at 60 or 120 fps.
 
 ![Cabin Studio with the Contraption demo open](docs/screenshot.png)
 
@@ -168,6 +168,8 @@ Press ⌘K to open Musical Typing. MusicalTyping.swift contains the floating
 panel, physical key mapping, sustain and pointer handling. It feeds the same
 press and release functions as live MIDI in Parts.swift. The panel follows
 the active track and remembers octave changes per track during the session.
+Above the keys runs a strip with a small screen for each of them, as described
+under "Clips above the keys". A panel too low for both leaves its room to the keys.
 ⌘T splits the selected regions at the playhead.
 
 ## Effects and mixing
@@ -285,16 +287,31 @@ choose a row by name: `e.pick("Duplicate","Echo")`.
 
 ## Speed
 
-The whole picture is made on the graphics processor. Gpu.swift has the one queue
-and the shelf of textures that everything shares. A `Take` is one picture in the
-making, and nothing waits until it is finished. Stage.swift draws the first six
-instruments, glow and spin, which used to be computed on the processor.
-Cast.swift works out once what the frames of a scene need, and a frame then only
-looks at the notes near its beat, so a long song costs no more to draw than the
-part of it that sounds. Reel.swift keeps pictures of the past for echoes and
-reverbs, which would otherwise draw the same moment many times over. When a song
-is too much for the Mac, Pace.swift draws the moving stage a little smaller
-before it lets it stutter. Exports always have the full size.
+The whole picture is made on the graphics processor. Gpu.swift has the one queue and
+the shelf of textures that everything shares. A `Take` is one picture in the making,
+and nothing waits until it is finished. Stage.swift draws the first six instruments,
+glow and spin, which used to be computed on the processor. Cast.swift works out once
+what the frames of a scene need, and a frame then only looks at the notes near its
+beat, so a long song costs no more to draw than the part of it that sounds.
+Reel.swift keeps pictures of the past for echoes and reverbs, which would otherwise
+draw the same moment many times over. When a song is too much for the Mac,
+Pace.swift draws the moving stage a little smaller before it lets it stutter. In
+fullscreen, where frames are made ahead of time, a quick frame makes up for a slow
+one, so there it waits until they have fallen further behind than that can hide.
+Beside a busy program most of a frame's time is waiting, which no smaller picture
+saves. Exports always have the full size.
+
+A picture takes some passes that draw and many steps that only compute, such as a
+blur. While another program keeps the graphics processor busy, every step may have
+to wait for its turn, and macOS holds up now the drawing and now the computing,
+for up to a whole step of the other program. So a `Gpu.Kernel` runs both ways with
+the same result: as a computation, or as a tile function inside a drawing pass.
+The stage begins with computing. When its frames are late, Pace.swift makes a few
+of them the other way, stays with what is quicker, and only then gives up
+sharpness. Movies always compute. Common.metal has the kernels that all
+instruments share: scaling, blur and smaller copies for filtering. Add new ones
+the same way, and do not use Metal Performance Shaders or a blit in between,
+because those have only one way.
 
 Panes.swift caches each editor pane as a pixel-aligned plate, so a hover or knob
 drag repaints only the pane it touches. Movie.swift renders a window of frames at
@@ -316,23 +333,30 @@ on all cores. Foundation does the rest of the file, and all of it when they
 find anything unusual.
 
 Movies are encoded on two hardware encoders where the Mac has them. Movie.swift
-cuts the song into runs of about two seconds that each begin on a key frame,
-deals them to the encoders in turn and writes the packets in order, without
-encoding twice. If the encoders disagree on the stream format, the export
-starts over on one. Seismic is limited by its water, whose ray march in
-Tide.metal skips steps that the steepest possible wave could not reach and
-lands on the same step as before.
+cuts the song into runs of about two seconds that each begin on a key frame, deals
+them to the encoders in turn and writes the packets in order, without encoding
+twice. If the encoders disagree on the stream format, the export starts over on
+one. At the end it reads the file once more and only saves it with every frame in
+its place. A movie at 120 fps is also marked for full speed, because QuickTime
+Player and Photos take one with 85 frames a second or more for slow motion.
+Seismic is limited by its water, whose ray march in Tide.metal skips steps that
+the steepest possible wave could not reach and lands on the same step as before.
 
-`--bench --parallel` checks that frames made side by side equal frames made
-alone. `--bench --faults` and `--bench --cancel` check that a failed or
-cancelled export leaves no file. `--bench --fidelity build` compares the movies
-left by `--bench --only export` with their source frames, and `--bench --only
-frames` times drawing without encoding.
+`--bench --parallel` checks that frames made side by side equal frames made alone.
+`--bench --even` checks at 60 and 120 fps that no frame of a song repeats the one
+before it, that a movie holds the right picture at every time, and that an export
+slowed down on purpose gives the same movie. Add `--file` for your own songs.
+`--bench --faults` and `--bench --cancel` check that a failed or cancelled export
+leaves no file. `--bench --fidelity build` compares the movies left by `--bench
+--only export` with their source frames, and `--bench --only frames` times drawing
+without encoding.
 
 `--bench [--only load,render,edit,export] [--project "Helix"]` prints timings,
-`--bench --dump DIR` writes raw frames for comparing builds, and `--trace`
-prints the stages of a launch. `--trace --pauses` lists every time the main
-thread stood still in the first two seconds.
+`--bench --dump DIR` writes raw frames for comparing builds, with all kernels in
+drawing passes when `--draws` is given too, and `--bench --only passes --file
+SONG` lists what each pass of a picture takes. `--trace` prints the stages of a
+launch. `--trace --pauses` lists every time the main thread stood still in the
+first two seconds.
 
 `--bench --only studio --giant` times what a person waits for in the editor,
 from opening and dragging to undo and saving, with 67 tracks and 49,000 notes.
@@ -347,7 +371,7 @@ writes the painted windows to build/Painted-*.png instead.
 The stage shows one picture, the finished one, as large as it fits
 (`stageSquare` in Duo.swift). Clips of keys wait until it is drawn.
 
-## Clips on the keys
+## Clips above the keys
 
 KeyClips.swift draws what a key does before it is pressed: 28 moments over two
 beats, on one sheet. A clip is a tiny project with one key in it, played through
@@ -366,9 +390,11 @@ build/clips-*.png. Look at it after a change.
 
 KeyStore.swift keeps finished sheets, up to 96 MB in memory and 64 MB in the
 Caches folder, named by a hash of the look and the build. KeyScreens.swift puts
-them on the keys. A layer steps through its sheet by itself, so clips cost the
-main thread nothing while they run. New ones are drawn when the finished picture
-leaves time for them, one moment now and then if it never does.
+them in the strip above the keys of Musical Typing, and a large one over the key
+under the pointer. The piano roll has none. A layer steps through its sheet by
+itself, so clips cost the main thread nothing while they run. New ones are drawn
+while Musical Typing is open and the finished picture leaves time for them, one
+moment now and then if it never does.
 
 ## Loop area and excerpts
 
@@ -401,10 +427,10 @@ For just the keyboard tests and screenshots use --screens --typing-ui.
 Use --screens --divider-ui for the Piano divider tests. They compare
 key and note geometry, pointer targets and lane height across three zoom
 settings, including fractional scroll positions and the MIDI limits.
-Use --screens --stage-ui for the two pictures on the stage and --screens
---clips-ui for the clips on the keys, their cards and the marked rows. The second
-one goes through every instrument and effect there is, checks that each pad shows
-something and that no two pads look the same.
+Use --screens --stage-ui for the picture on the stage and --screens --clips-ui
+for the clips above the keys of Musical Typing, their cards and the marked rows
+of the piano roll. The second one goes through every instrument and effect there
+is, checks that each pad shows something and that no two pads look the same.
 
 To render both eight-bar demos to build/ and check silence, MIDI mapping,
 project round trips and mirror symmetry, run the following after building. The Rosette lines check that every drum changes
@@ -617,14 +643,31 @@ Mixed scenes and a second stage window use one shared CGImage. GPU waits
 and final readback in that path run on the worker. The separate movie
 renderer retains its 1080 square output and four water samples per pixel.
 
-From the source directory, run the built executable with --latency for a
-muted, windowed playback test. It exercises Seismic, Supernova and the
-mapped Rush score. The log includes the work to scroll and display a pane,
-the interval between input callbacks, and completed preview counts.
---latency --photo photographs the window with its layers, which screenshots do
-not hold; with name=Glade at=9.4 it only opens that demo at that beat, which is
-how the picture at the top was made. --latency --live plays songs with and
-without clips of keys to draw in turns and compares the frame rates, with
---giant or --file for large projects. Run
---screens for the repeatable offscreen editor and export suite. Its captured
-still frames are rendered synchronously for pixel comparison.
+In fullscreen StageReel.swift takes over, and the screen sets the pace. Every frame
+starts with a refresh, is drawn for the beat of a later one and shown on exactly
+that, and up to five are under way at once, or two while they take longer than a
+refresh on average. So the frames stay evenly spaced when another program holds the
+graphics processor for a moment. `lead` is how many refreshes a frame gets. It grows
+when frames are late and shrinks after some calm seconds. macOS has only three
+places for pictures on their way to the screen, so a frame is drawn into a texture
+of our own first and asks for a place last. SongClock.swift tells the beat. The
+mixer only knows where its last block of sound ends, which jumps by 10 ms and more,
+so this clock runs evenly and is pulled gently towards the mixer.
+
+From the source directory, run the built executable with --latency for a muted,
+windowed playback test. It exercises Seismic, Supernova and the mapped Rush score.
+The log includes the work to scroll and display a pane, the interval between input
+callbacks, and completed preview counts. --latency --photo photographs the window
+with its layers, which screenshots do not hold; with name=Contraption at=9.15 it
+only opens that demo at that beat, which is how the picture at the top was made.
+--latency --full plays a song in fullscreen, the old way and the new way in turns,
+and prints what the screen reports: the gaps between frames, how far the motion in
+them is off from an even one, their sizes, and how often kernels ran as drawing
+passes. Only a sliver of the window shows, at the edge of the screen, so you can
+go on working, but the screen has to be on and unlocked. Add --file for your own
+projects, at=40 to start at that beat, --rounds for the number of turns, --now to
+leave out the old way, and --whole-screen to use the real full screen. --latency
+--live plays songs with and without clips of keys to draw in turns and compares
+the frame rates, with --giant or --file for large projects. Run --screens for the
+repeatable offscreen editor and export suite. Its captured still frames are
+rendered synchronously for pixel comparison.

@@ -1,7 +1,6 @@
 import Foundation
 import CoreGraphics
 import Metal
-import MetalPerformanceShaders
 
 // What Passage.metal draws from. The layout matches its Tunnel struct.
 struct Tunnel {
@@ -76,14 +75,14 @@ final class TunnelEngine {
     static let shared:TunnelEngine? = {
         do{return try TunnelEngine()}catch{print("Passage shader error",error);return nil}
     }()
-    private let trace:MTLComputePipelineState,edges:MTLComputePipelineState,develop:MTLComputePipelineState
+    private let trace:Gpu.Kernel,edges:Gpu.Kernel,develop:Gpu.Kernel
     init(_ source:URL?=nil) throws {
         guard let shared=Gpu.shared else{throw Problem("Missing Metal support")}
         let gpu=shared.device
         let lib=try source.map{try gpu.makeLibrary(source:String(contentsOf:$0,encoding:.utf8),options:nil)} ?? shared.library("Passage")
-        trace=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"tunnel")!)
-        edges=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"edges")!)
-        develop=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"develop")!)
+        trace=try shared.kernel(lib.makeFunction(name:"tunnel")!)
+        edges=try shared.kernel(lib.makeFunction(name:"edges")!)
+        develop=try shared.kernel(lib.makeFunction(name:"develop")!)
     }
     // The picture is traced, edges get extra rays, then bloom and film.
     func encode(_ take:Take,_ view:Tunnel,_ base:MTLTexture?,_ out:MTLTexture) {
@@ -94,7 +93,7 @@ final class TunnelEngine {
         let rows=view.bytes
         take.enter("passage trace \(n)"){take.compute(trace,[first,shine],rows)}
         take.enter("passage edges \(n)"){take.compute(edges,[first,clean,shine],rows,grid:Take.tiles(first))}
-        take.shrink(clean,a);take.blur(2.2,a,near,edge:.clamp);take.shrink(near,b);take.blur(6,b,wide,edge:.clamp)
+        take.shrink(clean,a);take.blur(2.2,a,near,held:true);take.shrink(near,b);take.blur(6,b,wide,held:true)
         take.compute(develop,[out,clean,near,wide,base ?? take.blank],rows)
         take.done(first,shine,clean,a,near,b,wide)
     }

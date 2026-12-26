@@ -6,8 +6,8 @@ Press ⌘K or choose View → Show / Hide Musical Typing. Move or resize the
 floating keyboard, then click any instrument track in the main window.
 Play chords with your computer keyboard or drag across the piano keys.
 The window shows the selected track, sound and pitches you are holding.
-Every key shows a small film of what it does. Visual instruments and effects
-name each key and stay silent.
+The strip of small screens above the keys shows what each of them does. Visual
+instruments and effects name each key and stay silent.
 For Seismic, choose Synth to hear bass or MIDI to play the water silently.
 
 White keys     A S D F G H J K L ; '
@@ -360,13 +360,15 @@ Cut, and fast steps, flash the whole stage. Take care with sensitive viewers.
 
 SEE WHAT A KEY DOES BEFORE YOU PLAY IT
 
-Every key of the piano roll and of Musical Typing shows a small film of what it
-does on this track: pressed, held and let go, with the settings you have now.
-On an effect's lane the film shows the effect at work on its own instrument.
-Rest on a key or its name to see the whole picture beside it.
+Press ⌘K for Musical Typing. Above its keys runs a strip with a small screen for
+each one. It shows a film of what the key does on this track: pressed, held and
+let go, with the settings you have now. On an effect's lane the film shows the
+effect at work on its own instrument.
+The screen of a key you hold lights up. Click a screen to play its key. Rest on a
+key or its screen to see the whole picture above it.
 The films follow when you turn a knob or give a key another effect, and they are
-kept for the next time you open the project. Low rows have no room for them. Click
-Pitch + for taller rows. Resting on a key works at any height.
+kept for the next time you open the project. A very low keyboard has no room for
+the strip. Drag its lower edge down to get it back.
 
 TO ADD A VISUAL PART TO YOUR OWN PROJECT
 
@@ -670,8 +672,8 @@ to load it everywhere. Point at a row and click ＋ to add a track with it.
 DRAG FROM THE LIBRARY
 
 Drag an instrument from the library between two rows to add a new track there.
-A violet line shows the place. Drop it on the middle of a track to give that
-track the new instrument. A violet frame shows which one, and its notes stay.
+A pink line shows the place. Drop it on the middle of a track to give that
+track the new instrument. A pink frame shows which one, and its notes stay.
 Dropping on a folder puts a new track inside. Clicking an instrument still
 loads it. Drag an effect onto a track to add it at the end, or onto one of
 its effects to put it right after that one. Esc cancels.
@@ -849,6 +851,10 @@ navigation. Under load the moving pane can draw at 1× and the preview can
 drop to 30 fps. Retina detail returns
 when motion ends. F and the detached stage use 1080 × 1080. Movie export keeps
 full resolution, including water reflections and particle lighting.
+In fullscreen every frame is timed to a refresh of the screen, so motion stays
+even. If there is too little time for 1080 × 1080, the picture gets a little
+softer instead of stuttering. Another program that works the GPU hard, such as a
+3D render, shares it with the stage. Pause it while you perform.
 
 RESIZE AND NAVIGATE
 
@@ -1114,12 +1120,20 @@ quitting.
 Export area in the save panel chooses the whole song, the loop area or a range
 of bars. An active loop area is chosen for you. An excerpt keeps the sound and
 light of notes that began before it.
-⌘E renders the chosen area once to an MP4 with 1080 × 1080 H.264 video
-at 60 fps. With only Helix or Lattice active and no backing file, the MP4
-contains video alone. Other projects include stereo AAC audio.
+⌘E renders the chosen area once to an MP4 with 1080 × 1080 H.264 video.
+Frame rate chooses 60 fps, which plays everywhere, or 120 fps, which moves
+more smoothly on a 120 Hz screen. A movie at 120 fps tells QuickTime Player and
+Photos that it is no slow motion, so they play it at its real speed. With only
+Helix or Lattice active and no backing file, the MP4 contains video alone. Other
+projects include stereo AAC audio.
+An export is no recording of the stage. It draws every frame, however long
+that takes, and at the end it checks the file. A movie with a missing frame is
+never saved. If one still looks jerky, the Mac is too busy to play it evenly.
+Pause the other work, or watch it on another device.
 The renderer takes a snapshot at the start.
 Live taps must be recorded to appear in the movie. Click the progress button
-to cancel. Export needs free disk space, roughly 120 MB per minute or 240 MB for the Metal instruments.
+to cancel. Export needs free disk space, roughly 120 MB per minute or 240 MB
+for the Metal instruments, and 1.6 times that at 120 fps.
 
 Space   Play / pause              Enter   Return to start
 Esc     Stop and rewind           L       Loop the song or loop area
