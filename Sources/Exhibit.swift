@@ -108,7 +108,8 @@ extension Diorama {
         var p=Prop()
         let seconds=max(0.4,m.head.seconds>0 ? m.head.seconds:2),beats=pow(2,max(-1,min(4,(log2(seconds*c.tempo/60)).rounded())))
         p.move.x=m.head.poses>1 ? c.turn(beats)/Float(tau):0
-        p.move.z=(1.7*c.hold(2,rise:0.10,fall:0.9)+0.5*c.hit(2,0.5)*sin(Float(c.of(2).last?.age ?? 0)*11))*force/max(0.001,m.extent.y)
+        let hop:Float=1.7*c.hold(2,rise:0.10,fall:0.9),since=Float(c.of(2).last?.age ?? 0),wag:Float=0.5*c.hit(2,0.5)*sin(since*11)
+        p.move.z=(hop+wag)*force/max(0.001,m.extent.y)
         // Wax: soft and wet at once, then it falls faster and faster. It stands
         // up again when the note ends.
         var melt:Float=0,wet:Float=0

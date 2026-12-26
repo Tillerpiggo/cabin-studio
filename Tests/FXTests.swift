@@ -17,12 +17,6 @@ extension Project {
         return p
     }
 }
-private func sheet(_ images:[CGImage],_ columns:Int,_ file:String)throws {
-    let n=images[0].width,rows=(images.count+columns-1)/columns
-    let c=CGContext(data:nil,width:columns*n,height:rows*n,bitsPerComponent:8,bytesPerRow:columns*n*4,space:rgbSpace,bitmapInfo:flags)!
-    for (i,im) in images.enumerated() {c.draw(im,in:CGRect(x:i%columns*n,y:(rows-1-i/columns)*n,width:n,height:n))}
-    try png(c.makeImage()!,file)
-}
 // Contact sheets: twelve columns of actions, rows are moments after the note.
 func fxSheets() throws {
     if CommandLine.arguments.contains("demo") {try demoSheet();return}
@@ -37,39 +31,14 @@ func fxSheets() throws {
             for j in 0..<12 {out.append(scene.render(Double(j)*4+1+moment,size:240))}
         }
         print(fxKinds[kind].name,instruments[host],"ms per picture",(ProcessInfo.processInfo.systemUptime-begin)*1000/60)
-        try sheet(out,12,"build/fx-\(fxKinds[kind].name)-\(instruments[host]).png")
+        try contact(out,12,"build/fx-\(fxKinds[kind].name)-\(instruments[host]).png")
     }}
-}
-
-extension Project {
-    // Four bars of Helix through a rack: echoes answer the first half of each
-    // phrase, mirrors open in the second, and a color flip marks the turn.
-    static func fxDemo()->Project {
-        var p=Project.helixDemo().forEditing()
-        p.name="Afterimage";p.version=5
-        let host=p.tracks.firstIndex{$0.instrument==helixID}!
-        p.tracks[host].name="Helix"
-        let end=p.length
-        func part(_ kind:Int,_ notes:[(Int,Double,Double)]) {
-            let r=p.insertEffect(kind,on:host)
-            p.tracks[r].midi?.notes=notes.filter{$0.1<end}.map{Pitch(pitch:$0.0,start:$0.1,duration:min($0.2,end-$0.1),velocity:0.95)}
-        }
-        var echo=[(Int,Double,Double)](),fold=[(Int,Double,Double)](),flip=[(Int,Double,Double)]()
-        for bar in 0..<p.bars {
-            let t=Double(bar*4)
-            echo.append((60+[0,3,1,5,2,11,4,6][bar%8],t,3))
-            if bar%2==1 {fold.append(([64,74,66,87][(bar/2)%4],t+2,1.9))}
-            if bar%4==3 {flip.append((60+[0,3,5,2][(bar/4)%4],t+3,0.9))}
-        }
-        part(echoFX,echo);part(symmetryFX,fold);part(invertFX,flip)
-        return p
-    }
 }
 
 // Thirty-two moments of a demo, for looking at the whole phrase at once.
 func demoSheet()throws {
     let p=Project.fxDemo(),scene=Scene(p)
-    try sheet((0..<32).map{scene.render(Double($0)*p.length/32+0.6,size:300)},8,"build/fx-demo.png")
+    try contact((0..<32).map{scene.render(Double($0)*p.length/32+0.6,size:300)},8,"build/fx-demo.png")
 }
 // The rack, plugin windows, mixer and sequencer tools, driven by real events.
 func rackUI(_ e:Editor,_ capture:(String)throws->Void)throws {
@@ -219,7 +188,6 @@ private func pixels(_ im:CGImage)->[UInt8] {
 // Effects on the picture and the new parts of the mixer, without a window.
 func fxChecks()throws {
     func check(_ ok:Bool,_ what:String)throws {if !ok {throw Problem("FX: "+what)};print("ok  "+what);fflush(stdout)}
-    func far(_ a:[UInt8],_ b:[UInt8])->Double {Double(zip(a,b).reduce(0){$0+abs(Int($1.0)-Int($1.1))})/Double(a.count)}
     // `--only helix,pop,mixer` picks instruments or the rest, which can run side by side.
     let args=CommandLine.arguments,only=args.firstIndex(of:"--only").map{args[$0+1].lowercased().split(separator:",").map(String.init)}
     func on(_ s:String)->Bool {only?.contains(s.lowercased().replacingOccurrences(of:" ",with:"-")) ?? true}
@@ -240,7 +208,7 @@ func fxChecks()throws {
             let lane=one.insertEffect(k,on:r)
             one.tracks[lane].midi?.notes=[Pitch(pitch:k==symmetryFX ? 64:60,start:1,duration:2,velocity:1)]
             let s=Scene(one),x=pixels(s.render(1.9,size:n))
-            if far(x,pixels(a.render(1.9,size:n)))<0.15 {weak.append(fxKinds[k].name)}
+            if change(x,pixels(a.render(1.9,size:n)))<0.15 {weak.append(fxKinds[k].name)}
             if x != pixels(s.render(1.9,size:n)) {throw Problem(fxKinds[k].name+" is not repeatable on "+instruments[host])}
             one.tracks[lane].mute=true
             if pixels(Scene(one).render(1.9,size:n)) != pixels(a.render(1.9,size:n)) {throw Problem(fxKinds[k].name+" bypass changes "+instruments[host])}
@@ -274,7 +242,7 @@ func fxChecks()throws {
             guard two.count==2,two[0]==two[1],Set(b.backstage.layers.map(\.twin)).count==b.backstage.layers.count else{throw Problem("\(name): copies are not known as such")}
             for t in [1.3,p.length*0.6] {
                 let x=drawn(a,t),y=drawn(b,t)
-                guard x.0==y.0 else{throw Problem("\(name): a shared picture is another one at \(t), by \(far(x.0,y.0))")}
+                guard x.0==y.0 else{throw Problem("\(name): a shared picture is another one at \(t), by \(change(x.0,y.0))")}
                 guard x.1<y.1 || y.1==0 else{throw Problem("\(name): drawn \(x.1) times for two copies, \(y.1) times apart")}
             }
             // Hands on one of them must not show on the other.

@@ -200,17 +200,9 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         editor=Editor(frame:rect);window.contentView=editor;editor.wantsLayer=true
         menus();editor.setup()
         window.makeFirstResponder(editor)
-        if args.contains("--latency") {
-            editor.audio.wait()
-            editor.audio.engine.mainMixerNode.outputVolume=0
-            window.setContentSize(NSSize(width:1440,height:950))
-            window.order(.below,relativeTo:0)
-            do {if args.contains("--full") {try fullTiming(editor)}else if args.contains("--photo") {try livePhotos(editor)}else if args.contains("--live") {try liveTiming(editor)}else{try benchmarkNavigation(editor)}}catch{print(error);exit(1)}
-            return
-        }
-        if test && !tracing {
-            do {try screens(editor);exit(0)}catch{print(error);exit(1)}
-        }
+        #if CHECKS
+        if runWindowChecks(window,editor) {return}
+        #endif
         if let initialFile {editor.load(initialFile)}else if args.contains("--rush") {editor.demo()}else if args.contains("--stacks") {editor.replace(.stackedDemo());editor.seek(10.42)}else if args.contains("--rosette"){editor.replace(.rosetteDemo())}else if args.contains("--rift"){editor.replace(.riftDemo())}else if args.contains("--masque"){editor.replace(.masqueDemo())}else if args.contains("--solids"){editor.replace(.solidsDemo())}else if args.contains("--pop"){editor.replace(.popDemo())}else if args.contains("--hyperspace"){editor.replace(.hyperspace())}else if args.contains("--passage"){editor.replace(.passageDemo())}else if args.contains("--murmur"){editor.replace(.murmurDemo())}else if args.contains("--loom"){editor.replace(.loomDemo())}else if args.contains("--helix"){editor.replace(.helixDemo())}else{editor.replace(.latticeDemo())}
         trace("project loaded")
         if tracing {window.order(.below,relativeTo:0)}else{window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)}
@@ -243,106 +235,16 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         return editor.dismissOK()
     }
 }
-if CommandLine.arguments.contains("--model-look"){
-    do{try lookAtModels();exit(0)}catch{print(error.localizedDescription);exit(1)}
-}
-if CommandLine.arguments.contains("--shot"){
-    do{try shoot();exit(0)}catch{print(error.localizedDescription);exit(1)}
-}
-if CommandLine.arguments.contains("--model-finish"){
-    do{try finishModels();exit(0)}catch{print(error.localizedDescription);exit(1)}
-}
-if CommandLine.arguments.contains("--import-check"){
-    do{try checkImport();exit(0)}catch{print(error.localizedDescription);exit(1)}
-}
-if CommandLine.arguments.contains("--staged-check"){
-    do{try checkStaged();exit(0)}catch{print(error.localizedDescription);exit(1)}
-}
-if CommandLine.arguments.contains("--steady"){
-    do{try checkSteady();exit(0)}catch{print(error.localizedDescription);exit(1)}
-}
-if CommandLine.arguments.contains("--fx-check"){
-    do {try fxChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
-}
-if CommandLine.arguments.contains("--fx-sheets"){
-    do {try fxSheets();exit(0)}catch{print(error);exit(1)}
-}
-if CommandLine.arguments.contains("--basics-check"){
-    do {try basicsChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
-}
-if CommandLine.arguments.contains("--clone-check"){
-    do {try cloneChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
-}
-if CommandLine.arguments.contains("--mute-check"){
-    do {try muteChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
-}
-if CommandLine.arguments.contains("--clip-sheets"){
-    do {try clipSheets();exit(0)}catch{print(error);exit(1)}
-}
-if CommandLine.arguments.contains("--edit-check"){
-    do {try editChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
-}
-if CommandLine.arguments.contains("--paint-check"){
-    do {try paintChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
-}
-if CommandLine.arguments.contains("--direct-check"){
-    do {try directChecks();exit(0)}catch{print(error.localizedDescription);exit(1)}
-}
-if CommandLine.arguments.contains("--copy-sheets"){
-    do {try copySheets();exit(0)}catch{print(error);exit(1)}
-}
-if CommandLine.arguments.contains("--clone-sheets"){
-    do {try cloneSheets();exit(0)}catch{print(error);exit(1)}
-}
-if CommandLine.arguments.contains("--rosette-check"){
-    do{try checkRosette();exit(0)}catch{print(error);exit(1)}
-}
-if CommandLine.arguments.contains("--passage-check"){
-    do{try checkPassage();exit(0)}catch{print(error);exit(1)}
-}
-if CommandLine.arguments.contains("--masque-check"){
-    do{try checkMasque();exit(0)}catch{print(error);exit(1)}
-}
-if CommandLine.arguments.contains("--masque-sheets"){
-    do{try masqueSheets();exit(0)}catch{print(error);exit(1)}
-}
-if CommandLine.arguments.contains("--rift-check"){
-    do{try checkRift();exit(0)}catch{print(error);exit(1)}
-}
-if CommandLine.arguments.contains("--solids-check"){
-    do{try checkSolids();exit(0)}catch{print(error);exit(1)}
-}
-if CommandLine.arguments.contains("--solids-sheets"){
-    do{try solidsSheets();exit(0)}catch{print(error);exit(1)}
-}
-if CommandLine.arguments.contains("--murmur-check"){
-    do{try checkMurmur();exit(0)}catch{print(error);exit(1)}
-}
-if CommandLine.arguments.contains("--loom-check"){
-    do{try checkLoom();exit(0)}catch{print(error);exit(1)}
-}
-if CommandLine.arguments.contains("--helix-check"){
-    do{try checkHelix();exit(0)}catch{print(error);exit(1)}
-}
-if CommandLine.arguments.contains("--bass"){
-    do{try testBass();exit(0)}catch{print(error);exit(1)}
-}
-if CommandLine.arguments.contains("--tide"){
-    do{try testTide();exit(0)}catch{print(error);exit(1)}
-}
-if CommandLine.arguments.contains("--nova"){
-    do{try testGPU();exit(0)}catch{print(error);exit(1)}
-}
-if CommandLine.arguments.contains("--bench"){
-    do{try bench();exit(0)}catch{print(error);exit(1)}
-}
-if CommandLine.arguments.contains("--test"){
-    do {try tests();exit(0)}catch{print(error);exit(1)}
-}
+#if CHECKS
+runChecks()
+let windowed=["--screens","--latency","--trace"]
+#else
+let windowed=["--trace"]
+#endif
 // A misspelled check must not open the app's window.
-if !CommandLine.arguments.contains(where:{["--screens","--latency","--trace"].contains($0)}) {
+if !CommandLine.arguments.contains(where:windowed.contains) {
     let opens=["--rush","--stacks","--rosette","--rift","--masque","--solids","--pop","--hyperspace","--passage","--murmur","--loom","--helix","--lattice"]
-    if let odd=CommandLine.arguments.dropFirst().first(where:{$0.hasPrefix("--") && !opens.contains($0)}) {print("There is no switch called",odd);exit(2)}
+    if let odd=CommandLine.arguments.dropFirst().first(where:{$0.hasPrefix("--") && !opens.contains($0)}) {print("There is no switch called \(odd). Checks are only in the app that ./build.sh --quick makes.");exit(2)}
 }
 trace("main")
 // Shader compilation dominates the first launch. Start it before AppKit.
@@ -352,7 +254,7 @@ if !CommandLine.arguments.contains("--screens") {
 }
 // After a crash macOS asks whether to open the windows again. A check has nobody
 // to answer, so it does not ask then. This lasts only as long as the process.
-if CommandLine.arguments.contains(where:{["--screens","--latency","--trace"].contains($0)}) {UserDefaults.standard.register(defaults:["ApplePersistenceIgnoreState":true])}
+if CommandLine.arguments.contains(where:windowed.contains) {UserDefaults.standard.register(defaults:["ApplePersistenceIgnoreState":true])}
 let app=NSApplication.shared
 let host=Host()
 app.setActivationPolicy(.regular)

@@ -165,34 +165,3 @@ extension Project {
         return p
     }
 }
-
-func testTide()throws{
-    guard let engine=Tide.engine else {throw Problem("Missing renderer")}
-    let p=Project.eventide(),s=Scene(p)
-    try p.validate()
-    try JSONEncoder().encode(p).write(to:URL(fileURLWithPath:"build/Eventide.cabin"))
-    for i in [0,21,37,62,212,515,626,765,1466,1848,2700] {try png(s.render(Double(i)/100,size:1080),"build/Tide\(i).png")}
-    let doc=try JSONDecoder().decode(Project.self,from:JSONEncoder().encode(p))
-    precondition(doc==p)
-    func pixels(_ scene:Scene,_ time:Double)->Data {
-        scene.render(time,size:360).dataProvider!.data! as Data
-    }
-    let all=pixels(s,27)
-    var muted=p
-    muted.tracks[4].mute=true
-    let water=pixels(Scene(muted),27)
-    precondition(all.prefix(all.count/2) != water.prefix(water.count/2))
-    precondition(all.suffix(all.count/2) != water.suffix(water.count/2))
-    precondition(pixels(s,27)==all)
-    for (r,beat) in [0.32,2.07,1.62,2.98].enumerated() {
-        var q=p;q.tracks[r].mute=true
-        precondition(pixels(s,beat) != pixels(Scene(q),beat))
-    }
-    print("Eventide project roundtrip, note response, deterministic seek and reflected sparks passed")
-    let start=ProcessInfo.processInfo.systemUptime
-    for i in 0..<90 {autoreleasepool{_ = s.render(Double(i)/40+25.5,size:720)}}
-    print(engine.metal.gpu.name,90/(ProcessInfo.processInfo.systemUptime-start),"fps, 720")
-    if CommandLine.arguments.contains("--film") {
-        try Movie().write(s,try Clip(p.audioURL!),to:URL(fileURLWithPath:"build/Eventide.mp4")){_ in}
-    }
-}

@@ -309,7 +309,7 @@ final class PluginView:Desk {
     var presets:[DevicePreset] {track.factory+(PresetStore.all[track.instrumentName] ?? [])}
     func step(_ by:Int) {
         let list=presets,at=list.firstIndex(where:matches)
-        let next=list[((at ?? (by>0 ? -1:0))+by+list.count)%list.count]
+        let from:Int=at ?? (by>0 ? -1:0),next=list[(from+by+list.count)%list.count]
         change{$0.device=next.state};desk.message(track.instrumentName+" · "+next.name)
     }
     func presetMenu(_ at:P) {
@@ -380,8 +380,13 @@ final class PluginView:Desk {
             }
             let on=Int(t.setting("always")),b=R(x:x+58,y:y+54,width:w-62,height:22)
             text("Drone",x,y+65,10.5,dim,.semibold)
-            chip(b,(on==0 ? "Off · Play it with MIDI":t.effectNames[on-1]+" · Always on")+"   ⌄","Keep one action running under the notes",on>0,c){
-                self.desk.popUp((0...12).map{j in (j==0 ? "Off":t.effectNames[j-1],j==on,{self.change{$0.set("always",j==0 ? nil:Double(j))}})},nil,self,P(x:b.minX,y:b.maxY))
+            let now=on==0 ? "Off · Play it with MIDI":t.effectNames[on-1]+" · Always on"
+            chip(b,now+"   ⌄","Keep one action running under the notes",on>0,c){
+                let rows=(0...12).map{(j:Int)->(String,Bool,Action) in
+                    let name=j==0 ? "Off":t.effectNames[j-1],value:Double?=j==0 ? nil:Double(j)
+                    return (name,j==on,{self.change{$0.set("always",value)}})
+                }
+                self.desk.popUp(rows,nil,self,P(x:b.minX,y:b.maxY))
             }
             return
         }

@@ -163,7 +163,8 @@ extension Track {
 
 func arc(_ c:P,_ radius:Double,_ from:Double,_ to:Double,_ color:Int,_ line:Double,_ alpha:Double=1) {
     guard abs(to-from)>0.001 else{return}
-    let a=(135+270*min(from,to)) * .pi/180,b=(135+270*max(from,to)) * .pi/180,path=CGMutablePath()
+    let low:Double=135+270*min(from,to),high:Double=135+270*max(from,to)
+    let a:Double=low * .pi/180,b:Double=high * .pi/180,path=CGMutablePath()
     path.addArc(center:c,radius:radius,startAngle:a,endAngle:b,clockwise:false)
     trace(path,color,alpha,line:line,cap:.round)
 }

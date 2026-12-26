@@ -94,7 +94,7 @@ extension FXUnit {
     // to get from a point on screen to a point of the picture.
     func placed(_ t:Double,_ input:FXInput,_ size:Int)->[SIMD4<Float>]? {
         let s=stand(t,input)
-        let moved=abs(s.x)+abs(s.y)+abs(s.size-1)+abs(sin(s.roll/2))+abs(sin(s.turn/2))
+        let aside:Double=abs(s.x)+abs(s.y)+abs(s.size-1),around:Double=abs(sin(s.roll/2))+abs(sin(s.turn/2)),moved=aside+around
         guard moved>1e-6 else{return nil}
         guard let c=Pose(roll:s.roll,turn:s.turn).inverse(hue:0,gain:1,slot:0,solid:1) else{return nil}
         return [SIMD4(Float(size),0,Float(dials.at(t).volume),Float(edges)),SIMD4(Float(s.x),Float(s.y),Float(1/max(0.02,s.size)),Float(min(1,moved*6))),c.x,c.y,c.w]

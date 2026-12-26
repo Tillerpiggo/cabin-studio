@@ -239,7 +239,8 @@ private struct Rig {
                 let luck=V3(n.luck(i,1),n.luck(i,2),n.luck(i,3))-0.5
                 if age<0 {p=blend(p,hub,0.10*smooth(-0.35,0,Float(age)));continue}
                 let out=(1-0.45*exp(-t*18))*(1+0.10*min(t,8))*(1-smooth(0,1,Float(after/2.6)))
-                p+=simd_normalize(p-hub+V3(0,0.2,0)+luck*1.4)*(out*3.0*reach*n.v*(0.55+0.9*n.luck(i,4)));p.y=max(0.3,p.y)
+                let away:V3=simd_normalize(p-hub+V3(0,0.2,0)+luck*1.4),far:Float=out*3.0*reach*n.v*(0.55+0.9*n.luck(i,4))
+                p+=away*far;p.y=max(0.3,p.y)
             default:break
             }
         }
@@ -280,7 +281,10 @@ private struct Rig {
             s.spark(p+simd_normalize(s.eye-p)*ball*0.4,0.026,l.pearl*(0.9*calm)+glow*2)
             if shine>0.004 {s.spark(p,ball*0.75,blend(halo,glow,0.35)*0.85);s.spark(p,0.27*l.soft,halo*(0.085/l.soft))}
             let gone=simd_length(p-was[i])
-            if gone>0.05 {s.beam(p,was[i],ball*0.30,0.006,(halo*0.9+l.halo*0.10)*min(1,gone*1.4),fade:1.6)}
+            if gone>0.05 {
+                let trail:V3=halo*0.9+l.halo*0.10
+                s.beam(p,was[i],ball*0.30,0.006,trail*min(1,gone*1.4),fade:1.6)
+            }
             // The line it hangs on, which only shows near the light.
             s.beam(p+V3(0,ball*1.2,0),p+V3(0,ball*1.2+2.2,0),0.0022,0.0022,l.rest*0.08+halo*0.20,fade:3.0)
         }
@@ -337,7 +341,8 @@ private struct Rig {
         s.add("helioyoke",(0..<mirrors).map{Prop(at:places[$0],size:mirrorSize,turn:fork($0))})
         for k in 0..<mirrors {
             let m=places[k]
-            s.beam(m+V3(0,0.80*mirrorSize,0),V3(m.x,max(ringAt-0.1,m.y+4),m.z),0.004,0.004,l.rest*0.10+l.air*0.10*spots[k],fade:0.4)
+            let rod:V3=l.rest*0.10+l.air*0.10*spots[k]
+            s.beam(m+V3(0,0.80*mirrorSize,0),V3(m.x,max(ringAt-0.1,m.y+4),m.z),0.004,0.004,rod,fade:0.4)
             if spots[k]>0.01 {
                 s.spark(m+faces[k]*0.03,0.075,l.beam*2.6*spots[k]);s.spark(m+faces[k]*0.03,0.34*l.soft,l.air*0.20*spots[k])
                 s.lamps.append(Lamp(at:m-V3(0,0.75,0),reach:3,color:l.air*0.5*spots[k],size:0.15))
@@ -412,7 +417,7 @@ private struct Rig {
             heart=max(heart,l.beam*(0.09*dim))
             var k=x.stops[0],a=lens(x.from,places[k]),b=places[k]
             // For as long as the note lasts, light reaches another mirror on every quarter of a beat. It runs there just before.
-            let run:Float=0.10,legs=min(13,1+Int((min(t,Float(n.long))+run)*4))
+            let run:Float=0.10,lit:Float=min(t,Float(n.long))+run,legs=min(13,1+Int(lit*4))
             for j in 0..<legs {
                 let left=t-Float(j)*0.25,fresh=max(0,left),far=j==0 ? 1:min(1,(left+run)/run)
                 ray(a,a+(b-a)*far,dim*pow(0.965,Float(j))*(0.80+1.0*exp(-fresh*7)))
@@ -454,7 +459,7 @@ private struct Rig {
     func foot(_ k:Int)->V3 {let a=(Float(k)+0.5)*Float(tau)/24;return V3(cos(a)*cageWide,0.02,sin(a)*cageWide)}
     mutating func cage() {
         for n in c.of(3) {
-            let t=Float(n.age),way:Float=n.luck(1)<0.5 ? -1.5:1.5,twist=way*(1-exp(-max(0,t-0.6)*0.22))
+            let t=Float(n.age),way:Float=n.luck(1)<0.5 ? -1.5:1.5,slow:Float=exp(-max(0,t-0.6)*0.22),twist=way*(1-slow)
             heart=max(heart,l.beam*(0.09*n.v*power*(1-smooth(0,1,Float(n.after/0.6)))))
             for k in 0..<24 {
                 let since=t-Float(k%6)*0.125
@@ -605,7 +610,7 @@ private struct Rig {
     // The strongest light in the room draws the edges of their coats, never two at once.
     mutating func people() {
         let shape=own.reduce(0,+)/Float(own.count),lines=max(cups.max()!,firing.max()!*0.4)
-        let some=[l.pearl*(0.026*shape),l.beam*(0.014*lines),heart*0.020].max{simd_reduce_max($0)<simd_reduce_max($1)}!
+        let lights:[V3]=[l.pearl*(0.026*shape),l.beam*(0.014*lines),heart*0.020],some=lights.max{simd_reduce_max($0)<simd_reduce_max($1)}!
         let calm=simd_reduce_max(l.rest)*0.012,bright=simd_reduce_max(some),edge=bright>calm ? some:l.rest*0.012,cloth=blend(pure*0.8,some*(0.8/max(1e-5,bright)),smooth(calm,calm*3,bright))
         s.add("helioguest",[(V3(-2.5,0,-6.4),Float(1),Float(0.90)),(V3(-1.9,0,-6.7),0.94,1.12)].map{at,size,way in
             var q=Prop(at:at,size:size,turn:spin(Float.pi*way),tint:V4(cloth,1));q.glow=V4(edge,1);q.run.w=0.8;return q

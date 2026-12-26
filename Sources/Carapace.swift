@@ -542,8 +542,9 @@ extension Diorama {
                 let hot=blend(fire,V3(1,1,1),0.35),out=face.act(V3(0,0,1))
                 s.spark(at-out*8.6,2.2,hot*(7*burn*shine));s.spark(at-out*2,7,fire*(0.9*burn*shine));s.spark(at+out*4,13,fire*(0.34*burn*shine))
                 s.lamps.append(Lamp(at:at+out*5,reach:26,color:fire*(9*burn*shine),size:2))
-                s.lamps.append(Lamp(at:at+line*(-7)-Y*4,reach:60,color:fire*(4*burn*shine),size:4))
-                s.lamps.append(Lamp(at:body+line*5+Y*2.4,reach:10,color:fire*(0.7*burn*shine),size:1.5))
+                let back:V3=at+line*(-7)-Y*4,front:V3=body+line*5+Y*2.4
+                s.lamps.append(Lamp(at:back,reach:60,color:fire*(4*burn*shine),size:4))
+                s.lamps.append(Lamp(at:front,reach:10,color:fire*(0.7*burn*shine),size:1.5))
                 s.cards.append(Card(way:line+Y*0.12,half:SIMD2(0.018,0.17),color:hot*(5.5*burn*shine),soft:0.045))
                 // Pollen comes down the road.
                 for i in 0..<70 {

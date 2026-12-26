@@ -21,7 +21,7 @@ cd cabin-studio
 open "build/Cabin Studio 2.17.app"
 ```
 
-The build takes a minute or two. To keep the app, drag it from `build` to your
+The build takes about two minutes. To keep the app, drag it from `build` to your
 Applications folder.
 
 ## First steps
@@ -117,7 +117,7 @@ so a pixel only walks through the balls its ray enters. A second pass looks
 again at edges only. Hilbert's curve is a table of which walls the pipe crosses
 in each cell. Above 1080 pixels the picture is traced at 1080 and scaled up.
 Pop.metal draws twelve flat shapes in six inks and steps them on the beat. Run
---solids-check for the tests and --solids-sheets for contact sheets.
+--solids-sheets for contact sheets.
 
 Passage.swift plays an endless tunnel and Tunnel.swift draws it. The outline,
 the walls and the light are three separate blends of four. Each outline is a
@@ -153,9 +153,8 @@ dials, looks and presets, and a function from a Cue to a Diorama. The Cue answer
 what the notes are doing, such as hold(pad) for something that opens and hit(pad)
 for a blow, always as a function of the beat, so playback, scrubbing and export
 agree. Add a row to `stagings` and the menus, library, device window, demos and
-checks have it. Run --staged-check NAME for what every one of them has to do,
---shot NAME at=1,2.5 to see moments, and --import-check to send one scene
-through every kind of file.
+checks have it. Run --staged-check NAME for what every one of them has to do and
+--shot NAME at=1,2.5 to see moments.
 
 Five instruments are made this way. Exhibit.swift shows any model and lets the
 notes act on it. Glade.swift is a garden at night, where a note wakes a plant or
@@ -197,7 +196,7 @@ Basics.swift has Place and Color. Place is the one effect that works without
 notes: stand() adds the moves that sound to the position on the dials, and the
 shader looks back through it. Scrolls end on a whole number of pictures, so a
 layer is back where it began. Color blends the palettes of the pads that sound
-into five colors on the processor. Run --basics-check for both.
+into five colors on the processor.
 
 Clones.swift builds copies of an instrument in 3D. A pad holds a chain of
 levels, each a shape with counts, depth, spacing, size and turn. Held pads are
@@ -256,11 +255,6 @@ that recording is about to make. Pitch.start is always the time that plays, and
 Pitch.feel is the distance back to where it was played, so readers and moves
 need no special case. All three are optional and older projects open unchanged.
 Run --screens --record-ui and --screens --quantize-ui for the tests.
-
-If a test build crashes, macOS asks about reopening windows at the next launch
-and the tests wait behind that question. Add -ApplePersistenceIgnoreState YES to
-skip it. Run --screens on its own, because its virtual MIDI kit reaches every
-open copy of the app.
 
 ## Menus, the library and buttons
 
@@ -405,56 +399,35 @@ whether the ends of the song join on the stage and in movies. Mixer.cpp jumps
 on the sample, releases notes that cross the end and restarts notes already
 sounding at the start. Movie.write takes a range in beats and runs the mixer
 for up to four silent seconds first, so an excerpt matches that part of the
-full movie. Run --screens --loop-ui for the tests.
+full movie.
 
-## Checks
+## Building while you work, and the checks
 
-From the source folder, after building, run these in a logged-in macOS session
-with audio output and access to system media services.
-These two need the private recording described above. The other checks run
-without it.
+`./build.sh --quick` compiles only what changed and adds the checks, which live
+in `Tests`. The first time takes under a minute, then one changed file takes
+about two seconds. It has a folder of its own, `build/Quick`, so the finished app
+stays as it is. It runs a little slower than the finished app, which is compiled
+as a whole and has no checks in it. `./build.sh --checked` makes that one with the
+checks, in `build/Checked`, to measure speed.
 
 ```sh
-"build/Cabin Studio 2.17.app/Contents/MacOS/CabinStudio" --test
-"build/Cabin Studio 2.17.app/Contents/MacOS/CabinStudio" --screens
+./check.sh            # builds, then runs every check, three at a time
+./check.sh rift menu  # only those with one of these words in their name
 ```
 
-The first exercises project round trips, MIDI parsing, transient analysis,
-offline rendering, and AVFoundation export of drums and backing music. The
-second opens a hidden AppKit window, mutes its own mixer, tests the transport,
-recording and edits, and captures the layouts. Generated files go into build/.
-For just the keyboard tests and screenshots use --screens --typing-ui.
-Use --screens --divider-ui for the Piano divider tests. They compare
-key and note geometry, pointer targets and lane height across three zoom
-settings, including fractional scroll positions and the MIDI limits.
-Use --screens --stage-ui for the picture on the stage and --screens --clips-ui
-for the clips above the keys of Musical Typing, their cards and the marked rows
-of the piano roll. The second one goes through every instrument and effect there
-is, checks that each pad shows something and that no two pads look the same.
-
-To render both eight-bar demos to build/ and check silence, MIDI mapping,
-project round trips and mirror symmetry, run the following after building. The Rosette lines check that every drum changes
-the page within one frame, and play a virtual CoreMIDI drum kit.
+What a check said is in `build/Quick/logs`, and pictures go to `build`. They need a
+logged-in Mac with audio output. Run the ones that belong to your change, and all
+of them once before it goes to main. Tests/Checks.swift lists the switches, for
+running one by hand:
 
 ```sh
-app="build/Cabin Studio 2.17.app/Contents/MacOS/CabinStudio"
-"$app" --helix-check --movie
-"$app" --helix-check --lattice --movie
-"$app" --rosette-check --movie
-"$app" --loom-check --movie
+app="build/Quick/Cabin Studio 2.17.app/Contents/MacOS/CabinStudio"
 "$app" --rift-check --movie
-"$app" --murmur-check --movie
-"$app" --passage-check --movie
-"$app" --masque-check --movie
-"$app" --solids-check --movie
-"$app" --screens --rosette-ui
-"$app" --screens --loom-ui
-"$app" --screens --rift-ui
-"$app" --screens --murmur-ui
-"$app" --screens --passage-ui
-"$app" --screens --masque-ui
-"$app" --screens --solids-ui
+"$app" --shot Lattice at=1,2.5
 ```
+
+A check earns its place by finding something that a person would have noticed.
+Leave out those that repeat numbers from the code or depend on exact timing.
 
 ## Design
 
@@ -491,12 +464,6 @@ Tempo.cpp measures positive multiband log-energy changes and tests autocorrelati
 at several beat multiples. Tempo.swift handles the estimate, user override and
 half/double choices. A weak or ambiguous onset train may require manual input.
 
-The integration tests include generated multichannel MIDI, recorded chords,
-a 19-track document, generated click and syncopated rhythms, quiet audio, a
-90 BPM WAV import, the supplied mix and short layered MP4 encoding. Pass
-`--legacy /path/to/original.cabin` after `--test` to compare a saved unedited
-version 1 Confluence Rush project to the bundled score.
-
 ## Arrangement, stacks and GPU rendering
 
 Arrangement.swift draws the full song on a cached shared beat axis and handles
@@ -510,8 +477,7 @@ pass integrates dust in the expanding volume. Metal Performance Shaders scale
 and blur floating-point radiance for bloom before compositing over the stage.
 The 18 strongest overlapping bursts are rendered. Each has a budget of up to
 86,000 point sprites. Metal is required for Supernova. No downloadable shader
-toolchain is needed. Run the app executable with --nova for sample frames
-and a standalone render benchmark. --test also writes the full demo MP4.
+toolchain is needed.
 
 
 ## Eventide
@@ -561,9 +527,7 @@ bed made with the optional Score.cpp generator invoked with --bed.
 
 Tide.metal varies intersection density with viewing angle and excited frequency.
 Four rotated samples per pixel and mip-filtered HDR reflection reduce stair
-steps and sparkling. Run --bass --film to export the demo and sweep. The
---screens test also renders an edited 440 Hz note to Audio-edited.mp4 and
-exercises resizing, selection, deletion, undo and project/MIDI round trips.
+steps and sparkling.
 
 ## Piano roll on every track
 
@@ -573,8 +537,6 @@ the calibrated Rush metadata and look-ahead hits beyond the audible timeline.
 Kit voices resample each drum around keys 36, 38 and 42. Note length changes
 the decay. Stacked lanes and the full roll share the same live notes, playhead
 and selection. The single-bar grid is only available via the View menu.
-Run --screens to test both editors, pixel comparisons at seven Rush frames,
-percussion edits and MIDI, project and movie exports.
 
 
 ## Continuous editing
@@ -587,8 +549,6 @@ uses velocity colors and per-note velocity lines.
 Track and pitch offsets are fractional. Trackpad deltas include native
 momentum. A timed decay smooths discrete mouse-wheel input. Playback renders
 at most one preview asynchronously while the editor navigates independently.
---screens exercises panning and zoom during playback, song end gestures,
-automatic extension while editing and recording, undo and the fixed score.
 
 
 ## MIDI editing
@@ -600,7 +560,7 @@ and does not erase existing notes. The upper-right arrow in Tracks loops.
 NoteEdit.swift uses note UUIDs to keep a selection stable through edits.
 An Option-drag allocates one new ID per selected note on the first movement.
 Undo snapshots store the document, active lane, note IDs, selected regions
-and keyboard focus. The --screens tests use native mouse and key events.
+and keyboard focus.
 `Editor.pickedPitches` holds the rows to mark for the selection. It is worked out
 once for each change of the notes or the selection, however many there are.
 
@@ -616,12 +576,7 @@ edit creates one undo entry. Piano defaults to box selection with Command
 as a temporary pencil on blank cells.
 NoteGrid.swift holds the snap grid, an editor preference stored outside the
 project. Positions are whole steps divided by steps per beat, and edits settle
-onto 1/48 beat, so triplets end exactly on bar lines. Run --screens --grid-ui
-to test every subdivision.
-The --screens suite drives AppKit pointer events through box selection in
-both panes, Command drawing, multi-lane move and copy, deletion, single moves,
-transfer and loop handles, then checks note edits, undo, a saved project,
-reimported MIDI and an exported movie.
+onto 1/48 beat, so triplets end exactly on bar lines.
 
 
 ## Live display
@@ -654,7 +609,7 @@ of our own first and asks for a place last. SongClock.swift tells the beat. The
 mixer only knows where its last block of sound ends, which jumps by 10 ms and more,
 so this clock runs evenly and is pulled gently towards the mixer.
 
-From the source directory, run the built executable with --latency for a muted,
+From the source directory, run the quick build with --latency for a muted,
 windowed playback test. It exercises Seismic, Supernova and the mapped Rush score.
 The log includes the work to scroll and display a pane, the interval between input
 callbacks, and completed preview counts. --latency --photo photographs the window
@@ -668,6 +623,4 @@ go on working, but the screen has to be on and unlocked. Add --file for your own
 projects, at=40 to start at that beat, --rounds for the number of turns, --now to
 leave out the old way, and --whole-screen to use the real full screen. --latency
 --live plays songs with and without clips of keys to draw in turns and compares
-the frame rates, with --giant or --file for large projects. Run --screens for the
-repeatable offscreen editor and export suite. Its captured still frames are
-rendered synchronously for pixel comparison.
+the frame rates, with --giant or --file for large projects.

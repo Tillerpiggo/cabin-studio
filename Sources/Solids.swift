@@ -80,9 +80,10 @@ extension Scene {
         // The newest paper lies on top.
         voices.sort{$0.age>$1.age}
         let part=1.35-0.35*spread
-        let rows=[SIMD4(0,Float(clock),Float(voices.count),0),
-                  SIMD4(Float(clamp(detail/total,0.35,2)),Float(clamp(part,0.45,1.35)),Float(look),Float(min(1.6,gain))),
-                  SIMD4(Float(tone.x),Float(tone.y),Float(tone.z),Float(first)),SIMD4<Float>.zero]+voices.flatMap(\.rows)
+        let count=SIMD4<Float>(0,Float(clock),Float(voices.count),0)
+        let shape=SIMD4<Float>(Float(clamp(detail/total,0.35,2)),Float(clamp(part,0.45,1.35)),Float(look),Float(min(1.6,gain)))
+        let color=SIMD4<Float>(Float(tone.x),Float(tone.y),Float(tone.z),Float(first))
+        let rows:[SIMD4<Float>]=[count,shape,color,.zero]+voices.flatMap(\.rows)
         return ShapeStage(rows:rows,count:voices.count)
     }
 }

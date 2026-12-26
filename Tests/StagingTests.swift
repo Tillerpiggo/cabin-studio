@@ -13,7 +13,6 @@ func checkStaged()throws {
     guard !list.isEmpty else{throw Problem("There is no model instrument with that name")}
     guard Backlot.engine != nil else{throw Problem("The model shaders do not compile")}
     func pixels(_ s:Scene,_ t:Double,_ midi:[UUID:[Pitch]]=[:],size:Int=240)->[UInt8] {Array(s.render(t,size:size,midi:midi).dataProvider!.data! as Data)}
-    func change(_ a:[UInt8],_ b:[UInt8])->Double {Double(zip(a,b).reduce(0){$0+abs(Int($1.0)-Int($1.1))})/Double(a.count)}
     for s in list {
         func check(_ ok:Bool,_ what:String)throws {if !ok {throw Problem(s.name+": "+what)};print("ok  "+s.name+" "+what)}
         let whole=s.demo().forEditing();try whole.validate()

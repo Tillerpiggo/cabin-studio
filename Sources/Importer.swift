@@ -52,7 +52,11 @@ final class Importer {
             let p=Process(),pen=try FileHandle(forWritingTo:log)
             p.executableURL=tool;p.currentDirectoryURL=desk;p.standardOutput=pen;p.standardError=pen;p.standardInput=FileHandle.nullDevice
             // -Y keeps scripts inside the file from running.
-            p.arguments=["-b","-Y","--factory-startup","--python-exit-code","4"]+(own ? [url.path]:[])+["--python",script.path,"--",out.path,"name="+name]+(own ? []:["in="+url.path])
+            var words=["-b","-Y","--factory-startup","--python-exit-code","4"]
+            if own {words.append(url.path)}
+            words+=["--python",script.path,"--",out.path,"name="+name]
+            if !own {words.append("in="+url.path)}
+            p.arguments=words
             try lock.withLock{
                 if stopped {throw Problem("Import cancelled")}
                 try p.run();task=p

@@ -91,11 +91,14 @@ extension Editor {
     func addAtEnd(_ i:Int) {addTrack(i,in:nil,before:nil)}
     func trackAdder(_ at:P,_ event:NSEvent?=nil) {
         let gone=p.tracks.prefix(3).enumerated().filter{$1.gone==true}.map{drumNames[$0.offset]}
-        showMenu([MenuItem("Add a track")]+instrumentItems(models:modelItems{self.place($0,on:nil)}){self.addAtEnd($0)}+[.line,
-            MenuItem("Plain MIDI Track",art:.symbol("pianokeys"),shortcut:"⌥⌘N"){self.addPart()}]+(gone.isEmpty ? []:[
-            MenuItem("Drum Tracks",gone.joined(separator:", "),art:.symbol("square.grid.4x3.fill")){self.addDrums()}])+[
-            MenuItem("Audio or MIDI File…",art:.symbol("square.and.arrow.down"),shortcut:"⌘I"){self.open(true)},
-            MenuItem("3D Model…",art:.symbol("shippingbox"),shortcut:"⌥⌘I"){self.chooseModel()}],event,self,at,search:true)
+        var items=[MenuItem("Add a track")]
+        items+=instrumentItems(models:modelItems{self.place($0,on:nil)}){self.addAtEnd($0)}
+        items.append(.line)
+        items.append(MenuItem("Plain MIDI Track",art:.symbol("pianokeys"),shortcut:"⌥⌘N"){self.addPart()})
+        if !gone.isEmpty {items.append(MenuItem("Drum Tracks",gone.joined(separator:", "),art:.symbol("square.grid.4x3.fill")){self.addDrums()})}
+        items.append(MenuItem("Audio or MIDI File…",art:.symbol("square.and.arrow.down"),shortcut:"⌘I"){self.open(true)})
+        items.append(MenuItem("3D Model…",art:.symbol("shippingbox"),shortcut:"⌥⌘I"){self.chooseModel()})
+        showMenu(items,event,self,at,search:true)
     }
     func effectAdder(_ r:Int,_ view:NSView,_ at:P) {
         showMenu([MenuItem("Add an effect")]+effectItems{self.addEffect($0,on:r,preset:$1)},nil,view,at,search:true)

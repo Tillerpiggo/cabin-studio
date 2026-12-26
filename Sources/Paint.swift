@@ -323,15 +323,18 @@ final class Sketch {
         guard c>>24 != 0,!bounds.isNull else{return}
         // Sharp corners of a stroke reach further out than its width.
         let out=(line ?? 0)*(cap == .round ? 0.5:5)+1/s
-        let all=Cut(x0:Int32(clamp(floor(s*(bounds.minX-out)+tx),-1e6,1e6)),y0:Int32(clamp(floor(s*(bounds.minY-out)+ty),-1e6,1e6)),
-                    x1:Int32(clamp(ceil(s*(bounds.maxX+out)+tx),-1e6,1e6)),y1:Int32(clamp(ceil(s*(bounds.maxY+out)+ty),-1e6,1e6)))
+        let left:Double=s*(Double(bounds.minX)-out)+tx,top:Double=s*(Double(bounds.minY)-out)+ty
+        let right:Double=s*(Double(bounds.maxX)+out)+tx,foot:Double=s*(Double(bounds.maxY)+out)+ty
+        func whole(_ v:Double)->Int32 {Int32(clamp(v,-1e6,1e6))}
+        let all=Cut(x0:whole(floor(left)),y0:whole(floor(top)),x1:whole(ceil(right)),y1:whole(ceil(foot)))
         let area=all.met(edge.touched)
         guard !area.isEmpty else{return}
         let x=tx-Double(area.x0),y=ty-Double(area.y0),scale=s
         var key=mixed(mixed(mixed(mixed(14,line ?? -1),flat ?? -1),scale),UInt64(cap.rawValue))
         key=mixed(key,UInt64(area.x1-area.x0)<<32 | UInt64(area.y1-area.y0))
         func add(_ p:P){
-            key=mixed(mixed(key,UInt64(bitPattern:Int64((scale*p.x+x)*65536))),UInt64(bitPattern:Int64((scale*p.y+y)*65536)))
+            let u:Double=(scale*Double(p.x)+x)*65536,v:Double=(scale*Double(p.y)+y)*65536
+            key=mixed(mixed(key,UInt64(bitPattern:Int64(u))),UInt64(bitPattern:Int64(v)))
         }
         path.applyWithBlock{e in
             key=mixed(key,UInt64(e.pointee.type.rawValue)+1)

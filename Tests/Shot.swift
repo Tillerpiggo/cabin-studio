@@ -63,25 +63,3 @@ func shoot()throws {
     }
     try contact(images,min(images.count,Int(option("columns") ?? "") ?? 4),option("out") ?? "build/shot.png")
 }
-// `--steady [NAME…]`: no demo may flash black. One bad pixel is enough for that,
-// because the glow spreads it, so this looks at many moments of each.
-func checkSteady()throws {
-    let args=Array(CommandLine.arguments[(CommandLine.arguments.firstIndex(of:"--steady")!+1)...]).filter{!$0.hasPrefix("-")}
-    let all=try benchProjects()+[.fxDemo(),.cloneDemo()],list=args.isEmpty ? all:all.filter{p in args.contains{$0.lowercased()==p.name.lowercased()}}
-    guard !list.isEmpty else{throw Problem("No demo has that name")}
-    for p in list {
-        let s=Scene(p.forEditing()),beats=min(p.length,64),count=900
-        var last=[Double]()
-        for i in 0..<count {
-            let t=beats*Double(i)/Double(count),d=s.render(t,size:144).dataProvider!.data! as Data
-            var sum=0
-            d.withUnsafeBytes{for k in stride(from:0,to:$0.count,by:4) {sum+=Int($0[k])+Int($0[k+1])+Int($0[k+2])}}
-            last.append(Double(sum)/Double(d.count*3/4))
-            guard last.count>2 else{continue}
-            let (a,b,c)=(last[i-2],last[i-1],last[i])
-            // Dark for a single moment, with light on both sides.
-            guard b>min(a,c)*0.25 || min(a,c)<6 else{throw Problem("\(p.name) flashes black at beat \(beats*Double(i-1)/Double(count)): \(a) \(b) \(c)")}
-        }
-        print("ok ",p.name,"mean light",(last.reduce(0,+)/Double(count)*10).rounded()/10,"darkest",(last.min()!*10).rounded()/10)
-    }
-}

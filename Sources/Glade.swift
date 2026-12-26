@@ -130,13 +130,15 @@ extension Diorama {
             var p=Prop(at:r.0,size:Float(r.1),turn:spin(Float(r.2)))
             p.move.y=sway(r.0.x,r.0.z)*1.5+gust*(1.1+0.5*Played.luck(Double(i)));p.glow=V4(m.reed*3.2*seed,0.08+0.95*seed)
             // Light shoots up from the roots and sets the seeds alight.
-            if let n=c.of(4).last {let a=Float(max(0,n.age-0.06*Double(i)));p.run=V4(a*2.6,0.06,9*exp(-a*1.3),0)}
+            if let n=c.of(4).last {let a=Float(max(0,n.age-0.06*Double(i))),lit:Float=9*exp(-a*1.3);p.run=V4(a*2.6,0.06,lit,0)}
             return p})
         for n in c.of(4) where n.after<4 {
             for i in 0..<34 {
                 let l=(0..<5).map{Played.luck(n.start*3.1+Double(i),$0)},age=Float(n.age),root=[V3(-2.45,1.2,-1.1),V3(2.55,1.3,-1.5),V3(-0.75,1.2,-3.6),V3(2.05,1.0,2.1)][i%4]
                 let go=max(0,age-0.35)*(0.35+0.5*l[0]),up=root+V3((l[1]-0.5)*0.3+go*(0.8+0.5*sin(age*2+l[2]*6)),(l[3]-0.5)*0.5+0.30*go*(0.4+l[4])+0.06*sin(age*5+l[0]*9),(l[2]-0.5)*0.3+0.25*go)
-                s.spark(up,0.014+0.012*l[4],m.reed*3.2*n.v*shine*smooth(0.35,0.42,age)*exp(-max(0,age-0.35)*0.75))
+                let seen:Float=smooth(0.35,0.42,age),fade:Float=exp(-max(0,age-0.35)*0.75)
+                let glow:V3=m.reed*3.2*n.v*shine
+                s.spark(up,0.014+0.012*l[4],glow*seen*fade)
             }
         }
 
@@ -156,7 +158,9 @@ extension Diorama {
                 let l=(0..<5).map{Played.luck(n.start*5.7+Double(i),$0)},a=Float(i)*2.39996,age=Float(n.age),first=i%4 != 3
                 let root=first ? V3(-1.58,0.30+0.84*(0.60+0.85*up),-0.60):V3(1.98,0.24+0.46*(0.60+0.85*up),-0.62),wide=(first ? 0.34:0.20)*(0.7+0.5*l[0]),out=wide+0.55*(1-exp(-age*1.6))*(0.3+l[1])
                 let p=root+V3(cos(a)*out,-0.10+0.9*l[2]*age*0.5-0.05*age*age+0.05*sin(age*3+l[3]*6),sin(a)*out)
-                s.spark(p,0.009+0.010*l[4],blend(m.cap,V3(1,0.9,1),0.35)*3.0*n.v*shine*exp(-age*1.0)*smooth(0,0.06,age))
+                let cap:V3=blend(m.cap,V3(1,0.9,1),0.35),fade:Float=exp(-age*1.0),seen:Float=smooth(0,0.06,age)
+                let glow:V3=cap*3.0*n.v*shine
+                s.spark(p,0.009+0.010*l[4],glow*fade*seen)
             }
         }
 
@@ -166,7 +170,7 @@ extension Diorama {
             var q=Prop(at:p,size:size*(0.74+0.50*open),turn:spin(turn))
             q.move=V4(0.5*(0.06+0.94*open),sway(p.x,p.z)*0.6+0.10*open,0,0)
             q.glow=V4(m.fern*2.6*on,0.09+0.75*on)
-            if let n=c.of(1).last {q.run=V4(Float(max(0,n.age-late))*2.0,0.10,1.8*Float(exp(-max(0,n.age-late)*0.9)),0)}
+            if let n=c.of(1).last {let a:Double=max(0,n.age-late),lit:Float=1.8*Float(exp(-a*0.9));q.run=V4(Float(a)*2.0,0.10,lit,0)}
             s.add("fern",[q])
             if on>0.02,i<2 {s.lamps.append(Lamp(at:p+V3(0.10,0.85*size,0.20),reach:2.4,color:m.fern*0.42*on,size:0.15))}
         }
@@ -239,12 +243,19 @@ extension Diorama {
             let at=path(v),way=simd_normalize(path(v+0.02)-at),turn=(v-0.48)/0.24,bank=side*(0.15+1.05*exp(-turn*turn))
             let q0=simd_quatf(from:V3(0,0,-1),to:way)
             var q=Prop(at:at,size:1.25*(0.8+0.25*grow),turn:q0*spin(bank,V3(0,0,1)))
-            q.move.x=(age*0.55).truncatingRemainder(dividingBy:1);q.glow=V4(m.manta*2.8*n.v*shine*(1-smooth(0.8,1,u)),1)
+            let left:Float=1-smooth(0.8,1,u)
+            q.move.x=(age*0.55).truncatingRemainder(dividingBy:1);q.glow=V4(m.manta*2.8*n.v*shine*left,1)
             rays.append(q)
-            s.lamps.append(Lamp(at:at+V3(0,-0.1,0),reach:3,color:m.manta*0.9*n.v*shine*smooth(0,0.1,u)*(1-smooth(0.75,1,u)),size:0.4))
+            let come:Float=smooth(0,0.1,u),go:Float=1-smooth(0.75,1,u)
+            let below:V3=at+V3(0,-0.1,0),glow:V3=m.manta*0.9*n.v*shine
+            s.lamps.append(Lamp(at:below,reach:3,color:glow*come*go,size:0.4))
             for i in 0..<40 {
                 let back=Float(i)*0.012,l=Played.luck(n.start+Double(i),3),w=v-back
-                if w>0 {s.spark(path(w)+V3((l-0.5)*1.3,(Played.luck(n.start+Double(i),4)-0.5)*0.25,0.2),0.010+0.012*l,m.manta*2.2*n.v*shine*exp(-Float(i)*0.07)*(1-u))}
+                if w>0 {
+                    let off=V3((l-0.5)*1.3,(Played.luck(n.start+Double(i),4)-0.5)*0.25,0.2),fade:Float=exp(-Float(i)*0.07)
+                    let glow:V3=m.manta*2.2*n.v*shine
+                    s.spark(path(w)+off,0.010+0.012*l,glow*fade*(1-u))
+                }
             }
         }
         s.add("ray",rays)
@@ -277,13 +288,15 @@ extension Diorama {
                 for k in 0..<5 {
                     let back=Float(k)*0.045,t=lead-lag-back,b=t*6.5+Float(i%2)*Float.pi,ring=0.03+0.17*apart
                     if t<0 || age<back*0.6 && lag>0.55 {continue}
-                    let p=way(t)+V3(cos(b)*ring,sin(b)*ring,sin(b)*ring*0.6)+(V3(l[1],l[2],l[4])-0.5)*2*loose
+                    let round=V3(cos(b)*ring,sin(b)*ring,sin(b)*ring*0.6),off:V3=V3(l[1],l[2],l[4])-0.5,p=way(t)+round+off*2*loose
                     s.spark(V3(p.x,max(0.03,p.y),p.z),(0.013+0.010*l[3])*(1-0.15*Float(k)),blend(m.fly,V3(1,0.42,0.12),Float(k)*0.2)*(4.6*n.v*shine*shimmer*gone*exp(-age*0.30)*pow(0.55,Float(k))))
                 }
             }
             let heart=way(lead-0.12)
-            s.spark(heart,0.11,m.fly*1.5*n.v*shine*exp(-age*2.4))
-            s.lamps.append(Lamp(at:heart,reach:3.2,color:m.fly*1.0*n.v*shine*exp(-age*0.75)*gone,size:0.3))
+            let quick:Float=exp(-age*2.4),slow:Float=exp(-age*0.75)
+            let near:V3=m.fly*1.5*n.v*shine,broad:V3=m.fly*1.0*n.v*shine
+            s.spark(heart,0.11,near*quick)
+            s.lamps.append(Lamp(at:heart,reach:3.2,color:broad*slow*gone,size:0.3))
         }
 
         // Rain: the first drop of every note lands exactly on it, and a slanting

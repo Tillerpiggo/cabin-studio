@@ -373,7 +373,7 @@ final class StudioMenu {
         let view=panels[focus].view,list=view.items.indices.filter{view.items[$0].usable}
         guard !list.isEmpty else{return}
         let at=(view.lit ?? view.open).flatMap{list.firstIndex(of:$0)}
-        let next=list[at.map{($0+by+list.count)%list.count} ?? (by>0 ? 0:list.count-1)]
+        let first=by>0 ? 0:list.count-1,next=list[at.map{(i:Int)->Int in (i+by+list.count)%list.count} ?? first]
         trim(focus+1);view.lit=next;view.reveal(next)
     }
     private func enter(_ inside:Bool) {

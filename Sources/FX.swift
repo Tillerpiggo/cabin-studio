@@ -666,3 +666,28 @@ final class FXFrame {
         return out
     }
 }
+
+extension Project {
+    // Four bars of Helix through a rack: echoes answer the first half of each
+    // phrase, mirrors open in the second, and a color flip marks the turn.
+    static func fxDemo()->Project {
+        var p=Project.helixDemo().forEditing()
+        p.name="Afterimage";p.version=5
+        let host=p.tracks.firstIndex{$0.instrument==helixID}!
+        p.tracks[host].name="Helix"
+        let end=p.length
+        func part(_ kind:Int,_ notes:[(Int,Double,Double)]) {
+            let r=p.insertEffect(kind,on:host)
+            p.tracks[r].midi?.notes=notes.filter{$0.1<end}.map{Pitch(pitch:$0.0,start:$0.1,duration:min($0.2,end-$0.1),velocity:0.95)}
+        }
+        var echo=[(Int,Double,Double)](),fold=[(Int,Double,Double)](),flip=[(Int,Double,Double)]()
+        for bar in 0..<p.bars {
+            let t=Double(bar*4)
+            echo.append((60+[0,3,1,5,2,11,4,6][bar%8],t,3))
+            if bar%2==1 {fold.append(([64,74,66,87][(bar/2)%4],t+2,1.9))}
+            if bar%4==3 {flip.append((60+[0,3,5,2][(bar/4)%4],t+3,0.9))}
+        }
+        part(echoFX,echo);part(symmetryFX,fold);part(invertFX,flip)
+        return p
+    }
+}

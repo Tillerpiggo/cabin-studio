@@ -148,7 +148,7 @@ struct KeyHunt {
         // that way, a lamp in the corner gets a frame around itself.
         var best=(worth:0.0,x:1,y:1,w:n-2)
         for w in [9,11,13,16,19,22] {
-            let lean=(0..<w).map{i in let u=(Double(i)+0.5)/Double(w)*2-1;return 1-u*u},less=1/pow(Double(w),1.25)
+            let lean=(0..<w).map{(i:Int)->Double in let u:Double=(Double(i)+0.5)/Double(w)*2-1;return 1-u*u},less=1/pow(Double(w),1.25)
             for y in 0...n-w {
                 for x in 0...n-w {
                     var sum=0.0
@@ -270,7 +270,7 @@ final class KeySheet {
         }
         let first=dots(0),last=dots(16),turn=zip(first,last).map{abs($0-$1)},whole=turn.reduce(0,+)
         let all=(3...16).map{ i -> (i:Int,change:Int,shape:Int,half:Int) in
-            let d=dots(i),mean=(0..<3).map{ k in stride(from:k,to:d.count,by:3).reduce(0){$0+d[$1]}*3/d.count}
+            let d=dots(i),mean=(0..<3).map{(k:Int)->Int in stride(from:k,to:d.count,by:3).reduce(0){$0+d[$1]}*3/d.count}
             var change=0,shape=0,neither=0,old=0
             for k in d.indices {
                 let a=abs(d[k]-first[k]),b=abs(d[k]-last[k])

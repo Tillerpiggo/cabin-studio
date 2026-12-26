@@ -66,6 +66,8 @@ private func wrap(_ x:Double)->Double {x-floor(x)}
 func formation(_ j:Int,_ t:Double,reach:Double,count:Double,stagger:Double)->[Pose] {
     let more=0.35+0.65*count,far=0.25+0.75*reach
     func ring(_ n:Int,_ body:(Int,Double)->Pose)->[Pose] {(0..<n).map{body($0,Double($0)/Double(n))}}
+    // The middle of one of n equal parts between -1 and 1.
+    func middle(_ i:Int,_ n:Int)->Double {(Double(i)+0.5)/Double(n)*2-1}
     func many(_ base:Double,_ least:Int)->Int {clamp(Int((base*more).rounded()),least,crowdLimit)}
     switch j {
     case 0:
@@ -80,7 +82,7 @@ func formation(_ j:Int,_ t:Double,reach:Double,count:Double,stagger:Double)->[Po
         // A floor of copies. Every beat drops a stone in the middle.
         let n=clamp(Int((6*more.squareRoot()).rounded()),3,8)
         return (0..<n*n).map{i in
-            let a=(Double(i%n)+0.5)/Double(n)*2-1,b=(Double(i/n)+0.5)/Double(n)*2-1,r=(a*a+b*b).squareRoot()
+            let a=middle(i%n,n),b=middle(i/n,n),r=(a*a+b*b).squareRoot()
             let age=wrap(t)-r*0.42*(0.3+stagger),front=age>0 ? exp(-age*3.2)*sin(age*13):0
             return Pose(x:a*1.12,y:b*1.12,z:0.95*far*front,roll:0.5*front,tilt:-0.55*b*front,turn:0.55*a*front,scale:(1.12/Double(n))*(1+0.45*front),place:r/1.42)
         }
@@ -109,7 +111,7 @@ func formation(_ j:Int,_ t:Double,reach:Double,count:Double,stagger:Double)->[Po
         // A roundabout seen from a little above. Horses bob out of step.
         let n=many(8,3)
         return ring(n){_,u in
-            let a=tau*u+t*0.4,bob=sin(tau*(t*0.5-u*2*(0.3+stagger)))
+            let a=tau*u+t*0.4,swing:Double=t*0.5-u*2*(0.3+stagger),bob:Double=sin(tau*swing)
             return Pose(x:0.92*far*sin(a),y:-0.28*cos(a)*far+0.13*bob,z:0.95*far*cos(a),tilt:0.10*bob,turn:0.9*sin(a),scale:0.40,place:u)
         }
     case 6:
@@ -137,7 +139,7 @@ func formation(_ j:Int,_ t:Double,reach:Double,count:Double,stagger:Double)->[Po
         // A wall of tiles. A diagonal wind turns them over, a new axis each beat.
         let n=clamp(Int((4*more.squareRoot()).rounded()),2,7)
         return (0..<n*n).map{i in
-            let a=(Double(i%n)+0.5)/Double(n)*2-1,b=(Double(i/n)+0.5)/Double(n)*2-1,u=(a+b+2)/4
+            let a=middle(i%n,n),b=middle(i/n,n),u=(a+b+2)/4
             let late=t-u*(0.2+0.5*stagger),s=strut(late),flip=Double.pi*s,level=Int(floor(late))%2==0,lift=sin(Double.pi*min(1,wrap(late)/0.55))
             return Pose(x:a*0.98,y:b*0.98,z:0.55*far*lift,tilt:level ? flip:0,turn:level ? 0:flip,scale:0.96/Double(n),place:u)
         }
@@ -158,8 +160,9 @@ func formation(_ j:Int,_ t:Double,reach:Double,count:Double,stagger:Double)->[Po
         let n=many(22,5)
         return ring(n){i,u in
             let k=Double(i),a=t*0.42-u*2.4*(0.35+0.65*stagger),stray=0.20+0.10*sin(k*7.7)
-            let x=0.78*far*sin(a)+stray*sin(t*0.71+k*2.4),y=0.66*far*sin(a*1.7+0.6)+stray*cos(t*0.83+k*1.9)
-            return Pose(x:x,y:y,z:0.75*far*sin(a*0.8+k*0.13),roll:0.7*cos(a*1.7+0.6),tilt:0.45*sin(t*1.9+k),turn:0.6*cos(a),scale:0.21+0.06*sin(k*3.1),place:u)
+            let lean:Double=a*1.7+0.6,aside:Double=sin(t*0.71+k*2.4),up:Double=cos(t*0.83+k*1.9)
+            let x:Double=0.78*far*sin(a)+stray*aside,y:Double=0.66*far*sin(lean)+stray*up
+            return Pose(x:x,y:y,z:0.75*far*sin(a*0.8+k*0.13),roll:0.7*cos(lean),tilt:0.45*sin(t*1.9+k),turn:0.6*cos(a),scale:0.21+0.06*sin(k*3.1),place:u)
         }
     }
 }

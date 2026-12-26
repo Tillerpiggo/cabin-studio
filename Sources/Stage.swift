@@ -45,7 +45,7 @@ final class Stage {
             let a=UInt16(9*j-9+k-1),b=a+9
             net+=[a,a+1,b+1,a,b+1,b]
         }}
-        let row=(0..<840).flatMap{i in [0,1,2,2,1,3].map{UInt16(4*i+$0)}}
+        let corners:[UInt16]=[0,1,2,2,1,3],row:[UInt16]=(0..<840).flatMap{(i:Int)->[UInt16] in corners.map{UInt16(4*i)+$0}}
         arch=gpu.makeBuffer(bytes:net,length:net.count*2)!;quads=gpu.makeBuffer(bytes:row,length:row.count*2)!
     }
     // `night` is the dark blue behind the tubes. Without it they stand on black.

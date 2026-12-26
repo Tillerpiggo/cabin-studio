@@ -220,7 +220,8 @@ extension Part {
         notes.removeAll{$0.start>=a && $0.start<b}
         regions=regions?.flatMap{c -> [MIDIRegion] in
             guard c.start<b,c.end>a else{return [c]}
-            return [(c.start,a),(b,c.end)].compactMap{x,y in y-x>=0.25 ? MIDIRegion(start:x,cycle:y-x,length:y-x,quantize:c.quantize):nil}
+            func part(_ x:Double,_ y:Double)->MIDIRegion? {y-x>=0.25 ? MIDIRegion(start:x,cycle:y-x,length:y-x,quantize:c.quantize):nil}
+            return [part(c.start,a),part(b,c.end)].compactMap{$0}
         }
     }
 }

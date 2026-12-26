@@ -15,7 +15,8 @@ enum Clipping {
 func mix(_ a:Int,_ b:Int,_ t:Double)->Int {
     [16,8,0].reduce(0){sum,shift in
         let x=Double((a>>shift)&255),y=Double((b>>shift)&255)
-        return sum|Int((x+(y-x)*t).rounded())<<shift
+        let part=Int((x+(y-x)*t).rounded())
+        return sum|part<<shift
     }
 }
 extension Project {
@@ -365,7 +366,10 @@ extension Editor {
 
     // MARK: Velocity lane
     // On a visual track it only comes when twelve rows still have room for names.
-    var velocityHeight:Double {velocityLane && dockHeight>=(p.tracks[selected].visualFX ? 93+12*15+50:280) ? 50:0}
+    var velocityHeight:Double {
+        let least:Double=p.tracks[selected].visualFX ? 93+12*15+50:280
+        return velocityLane && dockHeight>=least ? 50:0
+    }
     func drawVelocities(_ grid:R) {
         let h=velocityHeight
         guard h>0,let m=p.tracks[selected].midi else{return}

@@ -220,32 +220,3 @@ extension Editor {
         }
     }
 }
-
-func testBass() throws {
-    guard Tide.engine != nil else{throw Problem("Metal unavailable")}
-    verifySynth()
-    try verifySpectrum()
-    let p=Project.seismic(),scene=Scene(p)
-    try p.validate()
-    let serial=try JSONEncoder().encode(p)
-    try serial.write(to:URL(fileURLWithPath:"build/Seismic.cabin"))
-    let restored=try JSONDecoder().decode(Project.self,from:serial)
-    precondition(restored==p)
-    for i in [0,14,23,37,72,420,860,1850,2690] {
-        try png(scene.render(Double(i)/100,size:1080),"build/Bass\(i).png")
-    }
-    let start=ProcessInfo.processInfo.systemUptime
-    for i in 0..<120 {autoreleasepool{_ = scene.render(Double(i)/40+5.5,size:720)}}
-    print("Seismic 720 fps",120/(ProcessInfo.processInfo.systemUptime-start))
-    print("Pitches")
-    for key in [24,36,48] {
-        var q=Project(name:"Test",tempo:96)
-        q.tracks.append(Track(name:"Bass",color:0,instrument:8,height:1.23,midi:Part(notes:[Pitch(pitch:key,start:0,duration:2,velocity:1)])))
-        let s=Scene(q),b=s.bassAt(0.18,[:],[:])
-        print(key,b.hz,b.uniforms.map{$0.x})
-        try png(s.render(0.18,size:1080),"build/Shake\(key).png")
-    }
-    if CommandLine.arguments.contains("--film") {
-        try Movie().write(scene,nil,to:URL(fileURLWithPath:"build/Seismic.mp4")){_ in}
-    }
-}
