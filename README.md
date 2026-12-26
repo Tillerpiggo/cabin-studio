@@ -3,7 +3,7 @@
 A visual sequencer for the Mac. Play drums, pads and MIDI notes, and every hit
 drives an animated picture. Arrange a whole song, add effects, bring your own
 3D models from Blender, perform it fullscreen and export it as a 1080 × 1080
-movie at 60 fps.
+movie at 60 or 120 fps.
 
 ![Cabin Studio with the Contraption demo open](docs/screenshot.png)
 
@@ -333,18 +333,23 @@ on all cores. Foundation does the rest of the file, and all of it when they
 find anything unusual.
 
 Movies are encoded on two hardware encoders where the Mac has them. Movie.swift
-cuts the song into runs of about two seconds that each begin on a key frame,
-deals them to the encoders in turn and writes the packets in order, without
-encoding twice. If the encoders disagree on the stream format, the export
-starts over on one. Seismic is limited by its water, whose ray march in
-Tide.metal skips steps that the steepest possible wave could not reach and
-lands on the same step as before.
+cuts the song into runs of about two seconds that each begin on a key frame, deals
+them to the encoders in turn and writes the packets in order, without encoding
+twice. If the encoders disagree on the stream format, the export starts over on
+one. At the end it reads the file once more and only saves it with every frame in
+its place. A movie at 120 fps is also marked for full speed, because QuickTime
+Player and Photos take one with 85 frames a second or more for slow motion.
+Seismic is limited by its water, whose ray march in Tide.metal skips steps that
+the steepest possible wave could not reach and lands on the same step as before.
 
-`--bench --parallel` checks that frames made side by side equal frames made
-alone. `--bench --faults` and `--bench --cancel` check that a failed or
-cancelled export leaves no file. `--bench --fidelity build` compares the movies
-left by `--bench --only export` with their source frames, and `--bench --only
-frames` times drawing without encoding.
+`--bench --parallel` checks that frames made side by side equal frames made alone.
+`--bench --even` checks at 60 and 120 fps that no frame of a song repeats the one
+before it, that a movie holds the right picture at every time, and that an export
+slowed down on purpose gives the same movie. Add `--file` for your own songs.
+`--bench --faults` and `--bench --cancel` check that a failed or cancelled export
+leaves no file. `--bench --fidelity build` compares the movies left by `--bench
+--only export` with their source frames, and `--bench --only frames` times drawing
+without encoding.
 
 `--bench [--only load,render,edit,export] [--project "Helix"]` prints timings,
 `--bench --dump DIR` writes raw frames for comparing builds, with all kernels in

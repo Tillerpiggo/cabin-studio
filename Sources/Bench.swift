@@ -183,6 +183,89 @@ func bench()throws {
         }
         return
     }
+    // Every frame has to show a moment of its own. One like the frame before it,
+    // while the picture moves on both sides, would look as if frames were skipped.
+    if args.contains("--even") {
+        let size=240,n=args.firstIndex(of:"--frames").flatMap{Int(args[$0+1])} ?? 132,pool=framePool(size)!
+        func bytes(_ b:CVPixelBuffer)->[UInt8] {
+            CVPixelBufferLockBaseAddress(b,.readOnly);defer{CVPixelBufferUnlockBaseAddress(b,.readOnly)}
+            let from=CVPixelBufferGetBaseAddress(b)!,row=CVPixelBufferGetBytesPerRow(b),w=CVPixelBufferGetWidth(b)*4
+            return (0..<CVPixelBufferGetHeight(b)).flatMap{Array(UnsafeRawBufferPointer(start:from+$0*row,count:w))}
+        }
+        func apart(_ a:[UInt8],_ b:[UInt8])->Double {
+            var sum=0
+            a.withUnsafeBufferPointer{x in b.withUnsafeBufferPointer{y in for i in 0..<x.count {sum+=abs(Int(x[i])-Int(y[i]))}}}
+            return Double(sum)/Double(a.count)
+        }
+        var bad=0
+        for p in projects {
+            let s=try benchMovie(p),q=s.project
+            for fps in Movie.rates {
+                var shots=[[UInt8]](repeating:[],count:n);let gate=NSLock()
+                DispatchQueue.concurrentPerform(iterations:n){ i in autoreleasepool {
+                    let shot=bytes(s.frame(min(4,q.length/4)+Double(i)/Double(fps)*q.tempo/60,size,pool)!)
+                    gate.withLock{shots[i]=shot}
+                }}
+                let steps=(1..<n).map{apart(shots[$0-1],shots[$0])}
+                let same=(1..<steps.count-1).filter{let least=min(steps[$0-1],steps[$0+1]);return least>0.02 && steps[$0]<0.1*least}
+                bad+=same.count
+                print(String(format:"%-18@ %3d fps   a frame changes by %6.3f of 255   repeats %d %@",p.name as NSString,fps,steps.sorted()[steps.count/2],same.count,same.prefix(8).map{"\($0+1)"}.joined(separator:" ") as NSString));fflush(stdout)
+            }
+        }
+        // What arrives in the file is the right picture at the right time.
+        var short=Project.riftDemo().forEditing();short.bars=2
+        let s=Scene(short),url=URL(fileURLWithPath:"build/bench-even.mp4")
+        for fps in Movie.rates {
+            var made=[Int:[UInt8]]();let gate=NSLock(),job=Movie()
+            job.seen={i,b in let x=bytes(b);gate.withLock{made[i]=x}}
+            let frames=try job.write(s,nil,to:url,size:size,fps:fps){_ in}
+            let asset=AVURLAsset(url:url),track=asset.tracks(withMediaType:.video)[0]
+            let reader=try AVAssetReader(asset:asset),out=AVAssetReaderTrackOutput(track:track,outputSettings:[kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA])
+            reader.add(out);reader.startReading()
+            var i=0,off=0
+            while let sample=out.copyNextSampleBuffer() {
+                guard let b=CMSampleBufferGetImageBuffer(sample) else{continue}
+                autoreleasepool {
+                    let shot=bytes(b),own=apart(shot,made[i]!)
+                    for k in [i-1,i+1] {if let other=made[k],apart(shot,other)<own {off+=1}}
+                    if CMSampleBufferGetPresentationTimeStamp(sample) != CMTime(value:Int64(i),timescale:Int32(fps)) {off+=1}
+                }
+                i+=1
+            }
+            let long=Double(frames)/Double(fps),ends=asset.tracks.map{$0.timeRange.end.seconds}
+            print("Movie at",fps,"fps:",frames,"frames drawn,",i,"in the file,",off,"out of place, tracks end at",ends.map{String(format:"%.3f",$0)}.joined(separator:" and "),"of",String(format:"%.3f",long),"s")
+            guard made.count==frames,i==frames,off==0,ends.count==2,ends.allSatisfy({abs($0-long)<0.03}) else{throw Problem("The movie at \(fps) fps is not even")}
+            let marks=AVMetadataItem.metadataItems(from:asset.metadata(forFormat:.quickTimeMetadata),filteredByIdentifier:AVMetadataIdentifier("mdta/"+Movie.fullSpeed)).map{$0.numberValue?.intValue ?? 0}
+            guard marks==(fps>60 ? [1]:[]) else{throw Problem("QuickTime Player would take the movie at \(fps) fps for slow motion")}
+            // A movie that lost a frame, or says so, must not pass.
+            for wrong in [(frames+1,fps),(frames,fps/2)] {
+                do {try Movie.count(url,wrong.0,wrong.1)}catch{continue}
+                throw Problem("A movie with a missing frame was let through")
+            }
+        }
+        // Speed must not matter. The same movie again, while frames are held up for
+        // up to half a second, overtake each other and now and then fail.
+        func movie(_ held:((Int,Int)->Bool)?)throws->(pictures:[Int:[UInt8]],seconds:Double) {
+            var made=[Int:[UInt8]]();let gate=NSLock(),job=Movie(),t=benchClock()
+            job.fault=held;job.seen={i,b in let x=bytes(b);gate.withLock{made[i]=x}}
+            try job.write(s,nil,to:url,size:size,fps:120){_ in}
+            return (made,benchClock()-t)
+        }
+        let quick=try movie(nil),slow=try movie{ i,k in
+            Thread.sleep(forTimeInterval:i%50==7 ? 0.5:Double(i*7919%41)/1000)
+            return i%60==11 && k==0
+        }
+        var unlike=0
+        for (i,a) in quick.pictures {
+            // Some instruments round a few bytes one level differently from run to run.
+            guard let b=slow.pictures[i],zip(a,b).allSatisfy({abs(Int($0)-Int($1))<2}),zip(a,b).lazy.filter({$0 != $1}).count<=a.count/1000 else{unlike+=1;continue}
+        }
+        print("The same movie made in",String(format:"%.1f and in %.1f s:",quick.seconds,slow.seconds),quick.pictures.count,"and",slow.pictures.count,"frames,",unlike,"of them unlike")
+        guard unlike==0,quick.pictures.count==slow.pictures.count,slow.seconds>quick.seconds else{throw Problem("A slow export must give the same movie")}
+        guard bad==0 else{throw Problem("\(bad) frames repeat the one before them")}
+        print("Every frame shows its own moment, at 60 and at 120 fps")
+        return
+    }
     if args.contains("--loop") {
         let p=projects[0],s=Scene(p.forEditing()),end=benchClock()+8
         var i=0
@@ -468,16 +551,14 @@ func bench()throws {
         }
     }
     if on("export") {
-        print("— export 1080p60")
-        for p in projects {
+        print("— export 1080 × 1080")
+        for p in projects {for fps in Movie.rates {
             let q=try benchMovie(p)
-            let frames=ceil(q.project.length*60/q.project.tempo*60)
-            let url=URL(fileURLWithPath:"build/bench-\(p.name).mp4")
+            let url=URL(fileURLWithPath:"build/bench-\(p.name)\(fps==60 ? "":"-\(fps)").mp4")
             let clip=try p.audioURL.map{try Clip($0)}
             let t=benchClock()
-            try Movie().write(q,clip,to:url){_ in}
-            let d=benchClock()-t
-            print(String(format:"%-34@ %7.2f s for %5.0f frames  %7.1f fps",p.name as NSString,d,frames,frames/d));fflush(stdout)
-        }
+            let frames=Double(try Movie().write(q,clip,to:url,fps:fps){_ in}),d=benchClock()-t
+            print(String(format:"%-22@ at %3d fps %7.2f s for %5.0f frames  %7.1f fps",p.name as NSString,fps,d,frames,frames/d));fflush(stdout)
+        }}
     }
 }

@@ -127,8 +127,8 @@ extension Editor {
 
 // The part of the song an export covers, chosen in the save panel.
 final class ExportArea:NSObject,NSOpenSavePanelDelegate {
-    let project:Project,view=NSView(frame:R(x:0,y:0,width:480,height:74))
-    let menu=NSPopUpButton(frame:R(x:112,y:38,width:348,height:26)),first=NSTextField(),last=NSTextField()
+    let project:Project,view=NSView(frame:R(x:0,y:0,width:480,height:108))
+    let menu=NSPopUpButton(frame:R(x:112,y:72,width:348,height:26)),rate=NSPopUpButton(frame:R(x:112,y:4,width:348,height:26)),first=NSTextField(),last=NSTextField()
     let detail=NSTextField(labelWithString:"")
     init(_ p:Project){
         project=p
@@ -136,21 +136,25 @@ final class ExportArea:NSObject,NSOpenSavePanelDelegate {
         func label(_ s:String,_ x:Double,_ y:Double,_ w:Double,_ align:NSTextAlignment = .right){
             let t=NSTextField(labelWithString:s);t.frame=R(x:x,y:y,width:w,height:18);t.alignment=align;view.addSubview(t)
         }
-        label("Export area:",8,42,98)
+        label("Export area:",8,76,98)
         menu.addItem(withTitle:"Whole song")
         if let a=p.loopArea {menu.addItem(withTitle:"Loop area · "+p.rangeLabel(a.start,a.end));menu.lastItem?.tag=1}
         menu.addItem(withTitle:"Choose bars…");menu.lastItem?.tag=2
         menu.target=self;menu.action=#selector(choose)
         view.addSubview(menu)
-        label("Bars:",8,11,98);label("to",172,11,28,.center)
+        label("Bars:",8,45,98);label("to",172,45,28,.center)
         for (field,x) in [(first,114.0),(last,202.0)] {
-            field.frame=R(x:x,y:8,width:56,height:23);field.alignment = .center
+            field.frame=R(x:x,y:42,width:56,height:23);field.alignment = .center
             field.target=self;field.action=#selector(refresh)
             NotificationCenter.default.addObserver(self,selector:#selector(refresh),name:NSControl.textDidChangeNotification,object:field)
             view.addSubview(field)
         }
-        detail.frame=R(x:274,y:11,width:196,height:18);detail.textColor = .secondaryLabelColor
+        detail.frame=R(x:274,y:45,width:196,height:18);detail.textColor = .secondaryLabelColor
         view.addSubview(detail)
+        label("Frame rate:",8,8,98)
+        for n in Movie.rates {rate.addItem(withTitle:n==60 ? "60 fps · plays everywhere":"\(n) fps · smoother, for \(n) Hz screens");rate.lastItem?.tag=n}
+        if !rate.selectItem(withTag:UserDefaults.standard.integer(forKey:"ExportRate")) {rate.selectItem(at:0)}
+        view.addSubview(rate)
         // An active loop area is the likely target. Otherwise export everything.
         menu.selectItem(withTag:p.cycle==nil ? 0:1)
         fill(p.cycle);refresh()
@@ -172,6 +176,7 @@ final class ExportArea:NSObject,NSOpenSavePanelDelegate {
         let seconds=(r.upperBound-r.lowerBound)*60/project.tempo
         detail.stringValue=seconds<60 ? String(format:"%.1f seconds",seconds):String(format:"%d:%02d",Int(seconds)/60,Int(seconds)%60)
     }
+    var fps:Int {rate.selectedTag()}
     // Beats, or nil when the typed bars do not fit the song.
     var range:ClosedRange<Double>? {
         switch menu.selectedTag() {
@@ -272,8 +277,11 @@ func loopUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     transport(m,31,true);advance(2);precondition(close(positionOf(m),32))
     // Editor playback starts inside, wraps, and joins an area drawn while playing.
     e.seek(2);e.play();e.tick();precondition(e.pos>=8 && e.pos<9);e.play()
-    e.seek(15.7);e.play();Thread.sleep(forTimeInterval:0.5);e.tick()
-    precondition(e.playing && e.pos>=8 && e.pos<10)
+    // On a busy Mac it can take a while until the sound device starts.
+    let limit=e.now+8
+    e.seek(15.7);e.play()
+    repeat {Thread.sleep(forTimeInterval:0.05);e.tick();precondition(e.playing && e.pos>=8 && e.pos<16)} while e.pos>12 && e.now<limit
+    precondition(e.pos<12)
     drag(ruler(20),ruler(24));e.tick();precondition(e.pos>=20 && e.pos<21)
     e.stop();e.restore()
     print("Loop playback, held notes and song end passed")
@@ -316,6 +324,7 @@ func loopUI(_ e:Editor,_ capture:(String)throws->Void)throws {
         do{try area.panel(area,validate:part);preconditionFailure()}catch{}
     }
     area.first.stringValue="2";area.last.stringValue="5";area.refresh()
+    precondition(Movie.rates.allSatisfy{area.rate.selectItem(withTag:$0) && area.fps==$0},"the frame rate can be chosen")
     let host=NSWindow(contentRect:area.view.bounds,styleMask:[.titled],backing:.buffered,defer:false)
     let back=NSBox(frame:area.view.bounds)
     back.boxType = .custom;back.borderWidth=0;back.contentViewMargins = .zero;back.fillColor = .windowBackgroundColor

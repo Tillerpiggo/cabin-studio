@@ -499,12 +499,13 @@ final class Editor:NSView {
         let area=ExportArea(p)
         panel.accessoryView=area.view;panel.delegate=area
         guard panel.runModal() == .OK,let url=panel.url,let range=area.range else{return}
-        let job=Movie(),snap=scene,clip=audio.clip
+        let job=Movie(),snap=scene,clip=audio.clip,fps=area.fps
+        UserDefaults.standard.set(fps,forKey:"ExportRate")
         movie=job;progress=0;redraw()
         DispatchQueue.global(qos:.userInitiated).async{
             do {
-                try job.write(snap,clip,to:url,range:range){ v in DispatchQueue.main.async{self.progress=v;self.redraw()} }
-                DispatchQueue.main.async{self.message("Exported \(url.lastPathComponent)")}
+                let n=try job.write(snap,clip,to:url,fps:fps,range:range){ v in DispatchQueue.main.async{self.progress=v;self.redraw()} }
+                DispatchQueue.main.async{self.message("Exported \(url.lastPathComponent) · all \(n) frames at \(fps) fps")}
             }catch{
                 DispatchQueue.main.async{if !job.cancelled{self.errorPanel(error)}else{self.message("Export cancelled")}}
             }

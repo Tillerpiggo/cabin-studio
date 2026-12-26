@@ -1119,12 +1119,20 @@ quitting.
 Export area in the save panel chooses the whole song, the loop area or a range
 of bars. An active loop area is chosen for you. An excerpt keeps the sound and
 light of notes that began before it.
-⌘E renders the chosen area once to an MP4 with 1080 × 1080 H.264 video
-at 60 fps. With only Helix or Lattice active and no backing file, the MP4
-contains video alone. Other projects include stereo AAC audio.
+⌘E renders the chosen area once to an MP4 with 1080 × 1080 H.264 video.
+Frame rate chooses 60 fps, which plays everywhere, or 120 fps, which moves
+more smoothly on a 120 Hz screen. A movie at 120 fps tells QuickTime Player and
+Photos that it is no slow motion, so they play it at its real speed. With only
+Helix or Lattice active and no backing file, the MP4 contains video alone. Other
+projects include stereo AAC audio.
+An export is no recording of the stage. It draws every frame, however long
+that takes, and at the end it checks the file. A movie with a missing frame is
+never saved. If one still looks jerky, the Mac is too busy to play it evenly.
+Pause the other work, or watch it on another device.
 The renderer takes a snapshot at the start.
 Live taps must be recorded to appear in the movie. Click the progress button
-to cancel. Export needs free disk space, roughly 120 MB per minute or 240 MB for the Metal instruments.
+to cancel. Export needs free disk space, roughly 120 MB per minute or 240 MB
+for the Metal instruments, and 1.6 times that at 120 fps.
 
 Space   Play / pause              Enter   Return to start
 Esc     Stop and rewind           L       Loop the song or loop area

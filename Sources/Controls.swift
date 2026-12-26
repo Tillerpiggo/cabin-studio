@@ -258,6 +258,6 @@ extension Editor {
             box(r,violet,7);ctx.restoreGState()
             text("×  \(Int(progress*100))%",r.midX,31,13,ground,.semibold,0.5)
         }
-        tap(r,movie==nil ? (scene.visualOnly && audio.clip==nil ? "Export silent MP4":"Export MP4 with stereo audio")+"  ·  1080 × 1080 at 60 fps":"Click to cancel export"){self.export()}
+        tap(r,movie==nil ? (scene.visualOnly && audio.clip==nil ? "Export silent MP4":"Export MP4 with stereo audio")+"  ·  1080 × 1080 at 60 or 120 fps":"Click to cancel export"){self.export()}
     }
 }
