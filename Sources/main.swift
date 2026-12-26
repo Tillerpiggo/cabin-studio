@@ -194,7 +194,8 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         window.colorSpace = .sRGB
         window.backgroundColor=ink(panelFill)
         window.titlebarAppearsTransparent=true;window.titlebarSeparatorStyle = .none
-        window.setFrameAutosaveName(test ? "CabinStudio.tests":"CabinStudio.editor")
+        // A check always starts at the same size, whatever ran before it.
+        if !test {window.setFrameAutosaveName("CabinStudio.editor")}
         window.contentMinSize=NSSize(width:1024,height:704);window.center()
         window.isReleasedWhenClosed=false;window.delegate=self
         editor=Editor(frame:rect);window.contentView=editor;editor.wantsLayer=true

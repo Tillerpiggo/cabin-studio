@@ -12,10 +12,22 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
         switch type {case .leftMouseDown:v.mouseDown(with:event);case .leftMouseDragged:v.mouseDragged(with:event);default:v.mouseUp(with:event)}
         paint()
     }
+    @discardableResult func press(_ menu:NSMenu,_ s:String,_ flags:NSEvent.ModifierFlags)->Bool {
+        for item in menu.items {
+            if let inner=item.submenu {if press(inner,s,flags) {return true};continue}
+            var asks=item.keyEquivalentModifierMask,name=item.keyEquivalent
+            if name != name.lowercased() {asks.insert(.shift);name=name.lowercased()}
+            guard !name.isEmpty,name==s.lowercased(),asks==flags,let action=item.action else{continue}
+            if (item.target as? NSMenuItemValidation)?.validateMenuItem(item) != false {NSApp.sendAction(action,to:item.target,from:item)}
+            return true
+        }
+        return false
+    }
     func key(_ code:UInt16,_ s:String,_ flags:NSEvent.ModifierFlags=[]) {
         let event=NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:flags,timestamp:e.now,windowNumber:e.window!.windowNumber,context:nil,characters:s,charactersIgnoringModifiers:s,isARepeat:false,keyCode:code)!
-        // Commands go through the menu bar, as they do in the app.
-        if flags.contains(.command) {_=NSApp.mainMenu!.performKeyEquivalent(with:event)}else{e.keyDown(with:event)}
+        // Commands go to the item in the menu bar, as they do in the app, but without
+        // lighting up its title. For that macOS draws the whole window every time.
+        if flags.contains(.command) {press(NSApp.mainMenu!,s,flags)}else{e.keyDown(with:event)}
         paint()
     }
     func option(_ down:Bool,_ view:NSView?=nil) {
