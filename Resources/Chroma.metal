@@ -271,6 +271,8 @@ static Wet refract(constant Layer &l,thread Spot &at,texture2d<float> picture) {
         c.lit+=mix(l.ink[a].xyz,l.ink[b].xyz,x-i0)*g;c.dark+=mix(l.ink[a+4].xyz,l.ink[b+4].xyz,x-i0)*g;all+=g;most=max(most,v);
     }
     c.lit/=all;c.dark/=all;
+    // Around a single track the light falls on its neighbors, which stay visible.
+    if(at.ground<0.5 && !at.paper) most*=mix(0.5,1.0,smoothstep(0.02,0.30,at.s));
     float own=at.paper ? 0:smoothstep(0.72,1.0,at.s);
     Wet w;w.cover=1;
     w.color=at.paper ? mix(blend(at.own,wear(l,c,0.68),smoothstep(0.06,0.50,most)),night(l),0.85*at.figure):blend(wear(l,c,most),mix(cream(l),at.own,0.2),own);
