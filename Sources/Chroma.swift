@@ -182,7 +182,7 @@ extension Scene {
             let still=then.clock==nil && coast==0 && touches.isEmpty && input.live.allSatisfy{$0>=10} && then.midi.values.allSatisfy(\.isEmpty) && then.pads.values.allSatisfy(\.isEmpty)
             guard still,!bare else{return take.scope(draw)}
             let reel=cast.once("stage"){Reel.of((cast.players.filter{$0.track.instrument != chromaID} as [AnyObject])+inserts.sorted{$0.key<$1.key}.flatMap{$0.value.map{$0 as AnyObject}},project,spectrum)}
-            return take.recall(Reel.Key(reel:reel.id,size:size,depth:0,time:beat),draw)
+            return take.recall(Reel.Key(reel:reel.id,size:size,depth:0,time:beat,ground:0),draw)
         }
         // Silk is so smooth that 8 bits would show their steps.
         var under=bare ? take.light(n,.mips):take.picture(n,.mips)
@@ -229,11 +229,11 @@ final class Chroma {
         take.enter("chroma \(n)"){take.mips(picture);take.compute(kernels[Int(rows[0].y)==1 ? coat.pads.first!:12],[out,picture]+old,rows)}
     }
     // The layer of one track with the color of a lane, as the last insert.
-    func layer(_ take:Take,_ coat:ChromaCoat?,_ dry:MTLTexture,paper:Bool,_ past:(Double,Int)->MTLTexture)->MTLTexture {
+    func layer(_ take:Take,_ coat:ChromaCoat?,_ dry:MTLTexture,_ past:(Double,Int)->MTLTexture)->MTLTexture {
         guard let coat else{return dry}
         let source=take.light(dry.width,.mips),out=take.light(dry.width)
         take.shrink(dry,source)
-        paint(take,coat,source,paper:paper,alone:true,out,past)
+        paint(take,coat,source,paper:false,alone:true,out,past)
         return out
     }
     func silk(_ take:Take,_ unit:FXUnit,_ clock:Double,_ level:Double,_ out:MTLTexture) {
@@ -330,7 +330,7 @@ extension Project {
         func notes(_ all:[(Int,Double,Double)],_ low:Int=60)->[Pitch] {all.map{Pitch(pitch:low+$0.0,start:$0.1*4,duration:$0.2*4-0.001,velocity:1)}}
         let front=p.tracks.count
         var solid=Track.visual(solidsID)
-        solid.midi?.notes=notes([(3,4,2),(10,6,2),(2,8,2),(7,10,1),(5,11,1),(0,12,2),(11,14,1),(4,15,1)])
+        solid.midi?.notes=notes([(3,4,2),(10,6,2),(2,8,2),(7,10,1),(5,11,1),(11,12,2),(0,14,1),(4,15,1)])
         p.tracks.append(solid)
         func color(_ name:String,_ on:[Int]?,_ all:[(Int,Int,Double,Double)]) {
             var t=Track.visual(chromaID)

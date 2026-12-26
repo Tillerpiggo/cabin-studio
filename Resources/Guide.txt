@@ -358,6 +358,49 @@ between steps, Carry how far it takes the picture along, and Mix blends with
 the untouched picture. Put Rift in the same project to break the masks too.
 Cut, and fast steps, flash the whole stage. Take care with sensitive viewers.
 
+COLOR WHATEVER IS PLAYING    /    CHROMA
+
+Choose File → Load Chroma · Played Color, or File → Add Chroma Visual Track in
+your own project. Chroma is silent and draws nothing of its own. Each pad gives
+new colors to what the other tracks draw, in its own way. Shapes stay readable
+and tracks stay as solid as they were. With nothing else on stage, the colors
+play on folds of white silk.
+
+Pad  Note   How the color comes
+ Z    C     Ripple. A ring leaves the middle on every step, and the stage
+            keeps its color.
+ X    C♯    Flip. Two flat tones trade places across a line that turns.
+ C    D     Gels. Colored lamps above the stage swing to a new place.
+ V    D♯    Flood. Paint wells up from below and covers all that is dark.
+ B    E     Oil. A thin film whose colors follow the light in the picture.
+ N    F     Trails. What moves leaves prints behind in other colors.
+ M    F♯    Recast. Every hue on stage becomes one of four colors that go
+            together, and they change parts on every step.
+ ,    G     Refract. Light bursts out of everything bright, falls apart into
+            colors and is back before the next step.
+ .    G♯    Aura. Bands of color stand around every shape and walk away.
+ /    A     Sunrise. The sun comes up over the length of the note, and what
+            stands before it turns dark.
+ Q    A♯    Ink. A drop falls into water on every step and spreads.
+ W    B     Glass. A window of colored panes with black lead between them.
+
+The octave chooses the palette: Carnival below C4, then Neon, Canyon, Lagoon,
+Sorbet and Gilt. Hold a note to keep its colors moving. Play it softly to let
+the picture's own colors through. Up to four notes mix like paint.
+
+To color only some tracks, open Chroma's window, click the button beside Colors
+and pick them. Each keeps its place in the picture and everything else keeps its
+own colors. Recast gives every picked track a different one of its four colors.
+Whole Stage goes back to the finished picture. Use a second Chroma track to
+color something else in another way at the same time.
+
+Step sets how often the next color comes while a note is held, from 1/16 to a
+bar, always on the grid. Strength sets how vivid the colors are, Detail how fine
+the rings, bands and panes are, Motion how fast and how far they travel, Linger
+how long they stay after a note, and Mix blends with the untouched picture.
+Masque and Rift work on the colored picture. Flip and fast steps flash the whole
+stage. Take care with sensitive viewers.
+
 SEE WHAT A KEY DOES BEFORE YOU PLAY IT
 
 Press ⌘K for Musical Typing. Above its keys runs a strip with a small screen for
@@ -1053,6 +1096,7 @@ FX  Loom               String art that retracts and turns on the beat
 FX  Rift               Sucks in, blows up, twists and shatters the stage
 FX  Murmur             A million particles that fly from shape to shape
 FX  Masque             Dancing masks that restyle the stage under them
+FX  Chroma             Colors played over the stage, or only the tracks you pick
 FX  Solids             Ray-traced objects, one for each note
 FX  Pop                Flat, loud shapes that step on the beat
 FX  Exhibit            Any 3D model, yours or the studio's, played with pads

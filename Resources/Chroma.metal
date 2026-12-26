@@ -309,7 +309,7 @@ static Wet aura(constant Layer &l,thread Spot &at,texture2d<float> picture) {
 }
 // The sun comes up over the length of the note, and what stands before it is
 // dark where it was bright.
-static Wet sunrise(constant Layer &l,thread Spot &at) {
+static Wet sunrise(constant Layer &l,thread Spot &at,texture2d<float> picture) {
     float up=ease(l.time.x/max(0.5,l.more.y)),sun=mix(1.30,-0.12,up),size=0.52,dawn=0.35+0.65*up;
     float2 q=at.p-float2(0,sun);
     float d=length(q)/size,disc=smoothstep(at.px/size,-at.px/size,d-1),above=saturate((sun+0.25-at.p.y)/1.9);
@@ -322,7 +322,11 @@ static Wet sunrise(constant Layer &l,thread Spot &at) {
     float3 c=blend(air*at.ground,lit,at.paper ? 1:max(1-at.ground,smoothstep(0.05,0.5,at.figure)));
     // On a full stage only what is brighter than the rest casts a shadow.
     float rest=pow(at.usual,at.dim)*mix(0.3,0.95,smoothstep(0.35,0.70,at.usual)),dark=smoothstep(0.10,0.72,(at.s-rest)/(1-rest*0.8));
-    float3 before=at.ground>0 ? blend(ball.lit,mix(gold.dark,night(l),0.6*smoothstep(0.55,1.0,at.s)),at.paper ? at.figure:dark):wear(l,ball,at.s);
+    // A thing with dark places of its own is told from the empty stage by the
+    // light around them, and keeps a little of its shape.
+    float thing=at.paper ? 0:smoothstep(0.05,0.20,seen(picture,at.p,log2(0.045/at.px),at)-max(0.10,1.15*pow(at.usual,at.dim)));
+    float3 shadow=mix(mix(gold.dark,night(l),0.6*smoothstep(0.55,1.0,at.s)),wear(l,sky,at.s*0.62),thing);
+    float3 before=at.ground>0 ? blend(ball.lit,shadow,at.paper ? at.figure:max(dark,thing)):wear(l,ball,at.s);
     Wet w;w.color=blend(c,before,disc);w.cover=1;
     return w;
 }
@@ -383,8 +387,9 @@ kernel void chromaPicture(texture2d<float,access::write> out [[texture(0)]],text
     float3 plain=saturate(was.rgb);
     constant Layer *layers=(constant Layer *)(u+3);
     Spot at;
-    // Loom can turn its paper negative, so the smallest copy has the last word.
-    at.paper=u[0].z>0.5 && dot(picture.sample(film,float2(0.5),level(12)).rgb,grey)>0.42;
+    // The alpha of a layer says where it is paper. Loom can turn its own
+    // negative, so the smallest copy has the last word.
+    at.paper=(u[0].w>0.5 ? was.a:u[0].z)>0.5 && dot(picture.sample(film,float2(0.5),level(12)).rgb,grey)>0.42;
     at.p=(float2(tid)+0.5)*2/u[0].x-1;at.px=2/u[0].x;at.own=lab(linear(plain));
     float v=bright(saturate(plain+(chance(int(tid.x),int(tid.y),3)-0.5)/255*step(0.004,peak(plain))));
     at.fine=u[1].y;at.pace=u[1].z;at.turn=u[2].x;
@@ -406,7 +411,7 @@ kernel void chromaPicture(texture2d<float,access::write> out [[texture(0)]],text
         case 6:w=recast(l,at,picture);break;
         case 7:w=refract(l,at,picture);break;
         case 8:w=aura(l,at,picture);break;
-        case 9:w=sunrise(l,at);break;
+        case 9:w=sunrise(l,at,picture);break;
         case 10:w=drops(l,at);break;
         default:w=glass(l,at,picture);break;
         }

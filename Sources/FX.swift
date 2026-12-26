@@ -631,7 +631,7 @@ final class FXFrame {
         let unit=layer.units[k]
         if unit.kind==chromaCoat {
             let dry=signal(layer,k-1,t,input,n,depth),part=scene.painted(by:unit.row).firstIndex(of:layer.host) ?? 0
-            return Chroma.engine?.layer(take,unit.coat(t,input,part:part),dry,paper:layer.paper){self.past(layer,k-1,t,$0,input,$1,depth+1)} ?? dry
+            return Chroma.engine?.layer(take,unit.coat(t,input,part:part),dry){self.past(layer,k-1,t,$0,input,$1,depth+1)} ?? dry
         }
         let hits=unit.hits(t,input,ahead:unit.kind==reverbFX ? 1.5:0)
         let (held,again)=unit.remap(hits,t)
