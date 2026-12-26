@@ -17,6 +17,7 @@ extension Editor {
             MenuItem("Instrument",t.instrumentName,art:.instrument(t.instrument),children:instrumentItems(t.instrument){self.load($0,on:r)}),
             bends ? MenuItem("Add Effect","Not on \(t.instrumentName)",art:.symbol("plus.circle"),enabled:false){}:
                 MenuItem("Add Effect",art:.symbol("plus.circle"),children:effectItems{self.addEffect($0,on:r,preset:$1)}),preset]
+        if t.instrument==chromaID,!t.isFX,let id=t.midi?.id {list.append(MenuItem("Colors",p.paintLabel(r),art:.symbol("paintpalette"),children:paintItems(id)))}
         list+=[MenuItem("Automation",art:.symbol("chart.xyaxis.line"),children:automationItems(r)),.line,
                MenuItem("Open \(t.instrumentName) Window",art:.symbol("macwindow"),shortcut:"⇧⌘E"){self.openPlugin(r)},
                MenuItem("Open in Piano Roll",art:.symbol("pianokeys")){self.openDock(r)}]

@@ -22,7 +22,7 @@ extension Project {
         func plain(_ i:Int,_ id:UUID)->Track {
             var t=tracks[i]
             t.name="";t.mute=false;t.solo=false;t.hits=[:];t.envelope=[:];t.curves=nil
-            t.parent=nil;t.laneOrder=nil;t.pan=nil;t.shapeMap=nil;t.host=nil;t.gone=nil
+            t.parent=nil;t.laneOrder=nil;t.pan=nil;t.shapeMap=nil;t.host=nil;t.gone=nil;t.paints=nil
             t.extra?["octave"]=nil;if t.extra?.isEmpty==true {t.extra=nil}
             // The level says how much of it there is, not what it does.
             t.volume=t.isFX ? max(0.35,t.volume):1

@@ -400,7 +400,8 @@ extension Editor:Board {
             if j+rackTop<inserts.count {
                 slot(inserts[j+rackTop],b,inserts[j+rackTop]==selected)
             }else if overlays.contains(tr.instrument) {
-                text(tr.instrument==riftID ? "Bends every other track":tr.instrument==chromaID ? "Colors other tracks":"Restyles every other track",b.minX+2,b.midY,11,dim,.medium)
+                text(tr.instrument==riftID ? "Bends every other track":tr.instrument==chromaID ? p.paintLine(r)+"  ⌄":"Restyles every other track",b.minX+2,b.midY,11,tr.instrument==chromaID && hot(b) ? white:dim,.medium,0,false,b.width-4)
+                if tr.instrument==chromaID,let id=tr.midi?.id {tap(b,"Choose what it colors"){self.showMenu(self.paintItems(id),nil,self,P(x:b.minX,y:b.maxY+2))}}
             }else{
                 box(b,ground,5,0.55)
                 if hot(b) {box(b,violet,5,0.13)}

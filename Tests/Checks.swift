@@ -23,6 +23,8 @@ private let checks:[(String,()throws->Void)]=[
     ("--passage-check",checkPassage),
     ("--masque-check",checkMasque),
     ("--masque-sheets",masqueSheets),
+    ("--chroma-check",checkChroma),
+    ("--chroma-sheets",chromaSheets),
     ("--rift-check",checkRift),
     ("--solids-sheets",solidsSheets),
     ("--bench",bench),

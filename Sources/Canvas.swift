@@ -48,7 +48,12 @@ extension Scene {
         }
         engine.encode(take,masque,masque.bare ? nil:{self.gather(take,time,input,$0)},out)
     }
+    // The instruments through their inserts, then the colors of Chroma over all
+    // of them.
     private func gather(_ take:Take,_ time:Double,_ input:FXInput,_ out:MTLTexture) {
+        if !wash(take,time,input,out) {plain(take,time,input,out)}
+    }
+    func plain(_ take:Take,_ time:Double,_ input:FXInput,_ out:MTLTexture) {
         if !stackLayers(take,time,input,out) {ensemble(take,time,input,out)}
     }
     // Every instrument, before inserts, Rift and the master effects.
