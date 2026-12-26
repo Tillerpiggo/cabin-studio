@@ -73,7 +73,7 @@ extension Track {
             look.edge=look.edge==look.ink ? v:beside(v,look.ink,look.edge)
             look.ink=v;look.recolor=true
         }
-        if let v=s.size {look.size*=v}
+        if let v=s.size {look.size*=clamp(v,0.1,3)}
         if let v=s.layout {look.layout=v}
         return look
     }

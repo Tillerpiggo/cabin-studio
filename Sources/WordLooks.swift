@@ -70,12 +70,14 @@ struct WordPainter {
         grow=Float(word.face.grow(c.weight))
     }
     // MARK: Colours
-    // Light words turn into dark ink on a sheet of paper.
+    // On a sheet of paper white words turn into dark ink, and light colours get as
+    // deep as they have to. Window and Block stand out by themselves.
     func tone(_ hex:Int,_ alpha:Double=1)->SIMD4<Float> {
         var v=SIMD3(Float(hex>>16&255),Float(hex>>8&255),Float(hex&255))/255
-        if c.paper {
-            let light=simd_dot(v,SIMD3(0.3,0.6,0.1))
-            if light>0.45 {v=simd_mix(v*0.28,SIMD3(0.09,0.08,0.1),SIMD3(repeating:max(0,(light-0.6)*2.2)))}
+        if c.paper,c.kind != 8,c.kind != 9 {
+            let light=simd_dot(v,SIMD3(0.3,0.6,0.1)),vivid=v.max()-v.min()>0.4
+            if vivid {v*=min(1,0.5/max(light,0.1))}
+            else if light>0.45 {v=simd_mix(v*0.28,SIMD3(0.09,0.08,0.1),SIMD3(repeating:max(0,(light-0.6)*2.2)))}
         }
         return SIMD4(v,Float(clamp(alpha*c.level,0,1)))
     }

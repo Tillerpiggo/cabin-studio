@@ -50,7 +50,10 @@ final class WordField:NSView,NSTextFieldDelegate {
         editor.redraw()
         if next,let c=editor.regionRows[r].first(where:{$0.start>=clip.end-1e-6}) {_=editor.editWords(r,c)}
     }
-    func controlTextDidChange(_ n:Notification) {fit()}
+    func controlTextDidChange(_ n:Notification) {
+        // Nothing but a space is somebody who wants to hear the song.
+        if field.stringValue==" " {close(false);editor.play()}else{fit()}
+    }
     func controlTextDidEndEditing(_ n:Notification) {close(true)}
     func control(_ c:NSControl,textView:NSTextView,doCommandBy s:Selector)->Bool {
         switch s {

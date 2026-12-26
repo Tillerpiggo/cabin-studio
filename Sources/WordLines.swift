@@ -174,7 +174,8 @@ final class WordLines {
         func look(_ s:Spoken,_ others:ArraySlice<Spoken>=[]) {
             for clock in lap.map({[t,t+$0]}) ?? [t] {
                 let age=clock-s.start
-                guard age>=0 else{continue}
+                // What stands after the end of the song never plays.
+                guard age>=0,s.start<(lap ?? .infinity) else{continue}
                 // Whoever makes way is gone when the next one lands.
                 let from=s.cut ? max(s.start+(s.until-s.start)*0.6,s.until-Self.fade*0.8):s.until,gone=(clock-from)/(s.cut ? s.until-from:Self.fade)
                 guard gone<1 else{continue}

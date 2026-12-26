@@ -297,9 +297,10 @@ func fxChecks()throws {
                 guard x.0==y.0 else{throw Problem("\(name): a shared picture is another one at \(t), by \(change(x.0,y.0))")}
                 guard x.1<y.1 || y.1==0 else{throw Problem("\(name): drawn \(x.1) times for two copies, \(y.1) times apart")}
             }
-            // Hands on one of them must not show on the other.
-            let live=pixels(a.render(1.3,size:n,midi:[ids[1]:[Pitch(pitch:63,start:1,duration:1,velocity:1)]]))
-            guard live==pixels(b.render(1.3,size:n,midi:[ids[1]:[Pitch(pitch:63,start:1,duration:1,velocity:1)]])) else{throw Problem("\(name): playing one copy changes the other")}
+            // Hands on one of them must not show on the other. It is one strike for
+            // both, because its number says which word it brings.
+            let hand=[ids[1]:[Pitch(id:strikeID(1),pitch:63,start:1,duration:1,velocity:1)]]
+            guard pixels(a.render(1.3,size:n,midi:hand))==pixels(b.render(1.3,size:n,midi:hand)) else{throw Problem("\(name): playing one copy changes the other")}
             print("ok  \(instruments[kind]): two copies are drawn once and look the same")
         }
     }
