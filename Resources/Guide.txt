@@ -594,7 +594,7 @@ effects, regions or notes.
 
 Drag a track by its name: between two rows to move it, onto a folder to put it
 in that stack, or onto another track to group the two. Drag an effect to
-another track to move it there, in the track list or in the panel on the right.
+another track to move it there, in the track list or in the panel beside the library.
 Deleting a stack deletes its tracks. Copying the loop area copies its music on
 every track, in place of what was there.
 
@@ -635,8 +635,8 @@ EXTEND THE TIMELINE
 
 Drag the gold End marker in either ruler. Hold near the edge to keep
 scrolling, then release to set the new length. Double-click End to type
-a bar count. The bars menu to the left of the ruler adds 1, 4, 8, 16 or
-32 bars. The + Bar button adds one bar, or four with Shift.
+a bar count, or choose Edit → Set Project Length…. The + Bar button adds one
+bar, or four with Shift.
 
 Fit leaves a fifth of each expandable grid beyond End. ⌘-click a MIDI
 lane there to add a blank region and extend the song in one edit. In the piano roll, draw, move or
@@ -707,7 +707,7 @@ mirror and press Return. The arrow keys, Return and Esc work in every menu.
 ADD EFFECTS TO A TRACK
 
 Open File → Load Afterimage · Effects Rack for Echo, Symmetry and Invert on a
-Helix track. Click + Add effect in the panel on the right. Effects are sorted
+Helix track. Click + Add effect in the panel beside the library. Effects are sorted
 by what they do. Click one to add it, or rest on it and choose a preset to add
 it with those settings. The panel has the instrument at the top, its effects
 below in order, and a level fader. Drag an effect to change the order or to
@@ -1082,8 +1082,8 @@ WRITE A PART
   current bar at the end. Edit → Copy Bar and Paste Bar work on whole bars. Use ⌘[ or ⌘] to rotate the current voice
   one step within the bar. Edit → Clear Selected Lane in Bar removes
   the notes beginning in that bar. Edit → Delete Bar removes a bar and closes the gap.
-• Use the pattern name above the grid for four starting rhythms, the song or
-  a blank session. The song has a fixed 159-bar grid ending partway through
+• The File menu has four starting rhythms, the demos, the song and a blank
+  session. The song has a fixed 159-bar grid ending partway through
   the last bar, with the original tail and fade. To return to its original state,
   reload Confluence Rush from File.
 

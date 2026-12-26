@@ -147,7 +147,7 @@ extension Editor {
         tap(r,help,action)
     }
     var cursorLayout:[Double] {
-        perform ? []:[bottom,side,width-right,docked ? dockY:0,arranging && !p.score ? endX:0,docked && !p.score ? pianoEndX:0]
+        perform ? []:[bottom,side,side+right,docked ? dockY:0,arranging && !p.score ? endX:0,docked && !p.score ? pianoEndX:0]
     }
     func drawEditor(_ dirty:R){
         let layout=cursorLayout

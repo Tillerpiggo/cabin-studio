@@ -12,7 +12,7 @@ extension Project {
             return Int(state>>33)%n
         }
         p.name="Giant";p.tempo=128;p.bars=bars;p.version=5;p.looping=false
-        let sections=max(1,bars/8),kinds=(0..<kinds).filter{$0 != riftID && $0 != masqueID}
+        let sections=max(1,bars/8),kinds=(0..<kinds).filter{!overlays.contains($0)}
         for k in 0..<count {
             let i=kinds[k%kinds.count],pads=i>=helixID
             // Each track plays in about half of the eight-bar sections.

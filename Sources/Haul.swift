@@ -57,7 +57,7 @@ extension Editor {
         let kids=p.children(folder),at=(kids.firstIndex(of:n) ?? kids.count-1)+1
         return .gap(folder,at<kids.count ? kids[at]:nil,line:rowTop(after(head)),depth:depth)
     }
-    func takesQuietly(_ host:Int)->Bool {p.tracks[host].midi != nil && p.tracks[host].instrument != riftID && p.tracks[host].instrument != masqueID}
+    func takesQuietly(_ host:Int)->Bool {p.tracks[host].midi != nil && !overlays.contains(p.tracks[host].instrument)}
     // A moved effect goes above or below the one under the pointer. One from
     // the library goes after it, unless the pointer is at its upper edge.
     func effectLanding(_ pt:P,_ split:Double)->Landing? {

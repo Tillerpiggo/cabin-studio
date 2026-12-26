@@ -9,12 +9,6 @@ extension Editor {
         box(R(x:0,y:y,width:width,height:h),panelFill)
         box(R(x:0,y:y,width:width,height:1),border)
         let a=y+22
-        let label=R(x:12,y:y+8,width:side-24,height:28)
-        box(label,button,6)
-        symbol("rectangle.stack",27,a,13,violet)
-        text(p.name,43,a,12,white,.semibold,0,false,side-87)
-        symbol("chevron.down",side-29,a,10,dim)
-        tap(label,"Choose a pattern or open the full mapped song"){self.presets()}
         pill(R(x:x,y:y+9,width:64,height:26),"Tracks","Fit the entire arrangement",arranging){
             if !self.arranging {self.openDock(self.selected)}
             self.fitSong()

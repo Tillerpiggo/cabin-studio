@@ -8,7 +8,7 @@ extension Editor {
     // The same rows wherever a track or an effect appears: its name in Tracks,
     // the inspector, a slot of the rack and the mixer.
     func laneItems(_ r:Int)->[MenuItem] {
-        let t=p.tracks[r],bends=t.instrument==riftID || t.instrument==masqueID
+        let t=p.tracks[r],bends=overlays.contains(t.instrument)
         // Several chosen tracks are copied, colored and deleted together.
         let rows=rows(at:r)
         let preset=MenuItem("Preset",t.factory.first{$0.state==t.device}?.name,art:.symbol("slider.horizontal.3"),children:presetItems(r))
@@ -278,11 +278,6 @@ extension Editor {
     }
 
     // MARK: Song
-    func lengthMenu(_ at:P) {
-        showMenu([1,4,8,16,32].map{n in
-            MenuItem("Add \(n) Bar"+(n==1 ? "":"s"),enabled:p.bars+n<=512){self.changeLength(self.p.bars+n)}
-        }+[.line,MenuItem("Set Length…"){self.setLength()}],nil,self,at)
-    }
     var tempoItems:[MenuItem] {
         let list=[MenuItem("Set BPM…",art:.symbol("number")){self.askTempo()},
                   MenuItem("Tap Tempo",art:.symbol("hand.tap"),shortcut:"T"){self.tapTempo()},
@@ -295,26 +290,6 @@ extension Editor {
         return list
     }
     func tempoMenu() {showMenu(tempoItems,nil,self,P(x:width/2+115,y:51))}
-    func presets() {
-        func load(_ title:String,_ detail:String?=nil,_ i:Int?=nil,_ make:@escaping ()->Project)->MenuItem {
-            MenuItem(title,detail,art:i.map{.instrument($0)}){self.replace(make())}
-        }
-        func demo(_ i:Int,_ make:@escaping ()->Project)->MenuItem {load(instruments[i],Catalog.about(i),i,make)}
-        showMenu([MenuItem("Start with a beat")]+(0..<4).map{i in load(Project.beat(i).name){.beat(i)}}+[.line,
-            load("Empty Project"){Project(name:"Untitled")},.line,MenuItem("Demos"),
-            MenuItem("Instruments",art:.symbol("sparkles"),children:[
-                demo(6){.supernova()},demo(7){.eventide()},demo(8){.seismic()},demo(helixID){.helixDemo()},demo(latticeID){.latticeDemo()},
-                demo(rosetteID){.rosetteDemo()},demo(loomID){.loomDemo()},demo(riftID){.riftDemo()},demo(murmurID){.murmurDemo()},
-                demo(masqueID){.masqueDemo()},demo(solidsID){.solidsDemo()},demo(popID){.popDemo()},demo(passageID){.passageDemo()}]+stagings.map{demo($0.id,$0.demo)}),
-            MenuItem("Effects",art:.symbol("circle.hexagongrid"),children:[
-                load("Afterimage","Echo, Symmetry and Invert",helixID){.fxDemo()},
-                load("Hyperspace","Light, Motion, Tunnel and Texture",solidsID){.hyperspace()},
-                load("Hall of Copies","Clones and Mute",latticeID){.cloneDemo()}]),
-            MenuItem("Songs",art:.symbol("music.note.list"),children:[
-                MenuItem("Confluence Rush","The full song",art:.instrument(0)){self.demo()},
-                load("Glass Garden","Two MIDI parts over drums",3){.glassGarden()},
-                load("Afterglow","Track stacks and automation",4){.stackedDemo()}])],nil,self,P(x:12,y:bottom+39))
-    }
 }
 extension NoteGrid {
     // For menus, where there is room to say it.

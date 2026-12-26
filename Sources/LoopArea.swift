@@ -113,7 +113,6 @@ extension Editor {
         guard !area.isEmpty else{return}
         box(area,a.on ? violet:dim,4,a.on ? hot(area) ? 1:0.9:0.45)
         for grip in [whole.minX+4,whole.maxX-5.5] where area.width>20 && grip>=area.minX && grip<area.maxX {box(R(x:grip,y:y+4,width:1.5,height:bar.height-8),ground,0.75,0.6)}
-        if area.width>90 {text(p.rangeLabel(a.start,a.end),area.midX,area.midY,10,a.on ? ground:white,.semibold,0.5,false,area.width-24)}
     }
     func drawLoopArea(_ y:Double,_ ruler:Double,_ base:Double,_ piano:Bool=false){
         guard let a=loopDrag?.area ?? p.loopArea else{return}

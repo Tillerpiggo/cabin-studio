@@ -21,7 +21,9 @@ extension Track {
     func parameterTitle(_ key:String)->String {
         if instrument==riftID {return ["Height":"Force","Weight":"Color","Bounce":"Spring","Travel":"Reach"][key] ?? "Mix"}
         if instrument==masqueID {return ["Height":"Punch","Weight":"Detail","Bounce":"Drift","Travel":"Carry"][key] ?? "Mix"}
+        if instrument==chromaID,let i=parameters.firstIndex(of:key) {return chromaDials[i]}
         if key=="Level" {return kind?.labels[4] ?? key}
+        if instrument==textID,let i=parameters.firstIndex(of:key) {return textDials[i]}
         if let kind,let i=parameters.firstIndex(of:key) {return kind.labels[i]}
         if oneShape,let i=parameters.firstIndex(of:key) {return ["Size",instrument==popID ? "Count":"Detail","Motion","Spread"][i]}
         if instrument==passageID,let i=parameters.firstIndex(of:key) {return ["Size","Weight","Speed","Twist"][i]}

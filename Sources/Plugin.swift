@@ -126,6 +126,8 @@ extension Track {
                 return DevicePreset(name:$0.0,state:d)
             }
         }
+        if instrument==chromaID {return chromaPresets}
+        if instrument==textID {return textPresets}
         if instrument==passageID {
             // Shape, walls, light, morph length, then the knobs.
             return [("Default",[0,0,0,3],[1,1,1,1,1]),("Infinity mirror",[1,0,0,3],[1.1,0.5,1,0,1]),("Cloister at dawn",[2,3,1,4],[1.2,1,0.5,0.3,1]),
@@ -414,6 +416,8 @@ final class PluginView:Desk {
             })
             menus(y+27,"Morph",[("start",passageArrivals,t.passageLands ? 0:1,"When a written note changes the look: finish on it, or begin on it. Pads always begin at once",{$0.set("start",$1==0 ? nil:1)}),
                                 ("morph",passageMorphs.map(\.0),t.passageMorph,"How long a change takes",{$0.set("morph",$1==3 ? nil:Double($1))})])
+        }else if t.instrument==chromaID {chromaOptions(x,y,w)
+        }else if t.instrument==textID {textOptions(x,y,w)
         }else if t.instrument==masqueID {
             row(y,"Ink",masqueInks,"",t.octave,["The octave you play chooses the ink. Below C4: a color negative","From C4: a new palette on every beat","From C5: halftone dots on paper","From C6: black lines that swell with the light","From C7: the stage from the other side, its colors rolled"]){j in self.change{$0.set("octave",j==1 ? nil:Double(j))}}
             row(y+27,"Step",masqueSteps.map(\.0),"How often the patterns move",t.masqueChoice("step",5)){j in self.change{$0.set("step",j==0 ? nil:Double(j))}}

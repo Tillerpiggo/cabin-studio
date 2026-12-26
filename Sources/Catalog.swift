@@ -10,11 +10,12 @@ enum Catalog {
     }
     static let visuals=sort([
         Group("Shapes","seal",[0,1,2,3,4,5,popID]),
+        Group("Words","textformat",[textID]),
         Group("3D","cube.transparent",[helixID,latticeID,solidsID,passageID]),
         Group("Drum-Played","metronome",[rosetteID,loomID,murmurID]),
         Group("Scenes","moon.stars",[6,7,8]),
         Group("Models","shippingbox",stagings.map(\.id)),
-        Group("Whole Stage","rectangle.inset.filled",[riftID,masqueID])],instruments.count)
+        Group("Whole Stage","rectangle.inset.filled",[riftID,masqueID,chromaID])],instruments.count)
     static let effects=sort([
         Group("Duplicate","square.on.square",[echoFX,symmetryFX,motionFX,clonesFX]),
         Group("Look","paintpalette",[lightFX,textureFX,invertFX,distortFX]),
@@ -45,7 +46,9 @@ enum Catalog {
         masqueID:"Masks that restyle it all",
         solidsID:"Ray-traced, one per note",
         popID:"Loud shapes on the beat",
-        passageID:"A tunnel without end"]
+        passageID:"A tunnel without end",
+        chromaID:"Colors tracks or it all",
+        textID:"Words, one for each note"]
     private static let effectNotes:[Int:String]=[
         echoFX:"Repeats that drift and turn",
         invertFX:"Flips the colors",

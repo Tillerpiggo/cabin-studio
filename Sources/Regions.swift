@@ -5,6 +5,8 @@ import AppKit
 struct MIDIRegion:Codable,Hashable {
     var start:Double,cycle:Double,length:Double
     var quantize:Quantize?
+    // The phrase of a block on a Text track. Its notes take the words in turn.
+    var words:String?
     var end:Double {start+length}
     var sourceEnd:Double {start+cycle}
     var repeats:Bool {length>cycle}
@@ -187,7 +189,7 @@ extension Editor {
         let t=piano ? rollStart+(pt.x-timelineX)/rollScale:viewStart+(pt.x-timelineX)/beatScale
         if clicks==2 && !sizing && !option {
             drag=nil
-            if loop {stopLoop(r,c)}else{
+            if loop {stopLoop(r,c)}else if !editWords(r,c) {
                 openDock(r);rollStart=c.start;rollLength=c.length;rollFollow=false;constrainWindow()
             }
             return
@@ -332,7 +334,7 @@ extension Editor {
             let limit=min(180,rect.maxX-label-33)
             if limit>30 {
                 box(R(x:label+6,y:Double(rect.minY)+band/2-3,width:6,height:6),active ? ground:tone,3)
-                text(p.tracks[r].name+(c.quantize.map{"  ·  Q "+$0.title} ?? ""),label+17,rect.minY+band/2,band>14 ? 11:10,active ? ground:white,.semibold,0,false,limit)
+                text((c.words ?? p.tracks[r].name)+(c.quantize.map{"  ·  Q "+$0.title} ?? ""),label+17,rect.minY+band/2,band>14 ? 11:10,active ? ground:white,.semibold,0,false,limit)
             }
         }
         if ghost {outline(rect,white,4,0.95,2)}

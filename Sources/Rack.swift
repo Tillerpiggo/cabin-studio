@@ -26,7 +26,7 @@ let masterHints=["Add soft light around bright shapes","Rotate and crop the whol
 
 extension Track {
     func knobTitle(_ j:Int,_ row:Int)->String {
-        if j<4 || instrument==riftID || instrument==masqueID {return parameterTitle(parameters[j])}
+        if j<4 || overlays.contains(instrument) {return parameterTitle(parameters[j])}
         if let kind {return kind.labels[4]}
         if instrument==8 {return ["Volume","Intensity","Input"][bassSource]}
         return row<3 || patch>=0 ? "Level":"Intensity"
@@ -40,6 +40,8 @@ extension Track {
         case murmurID:return ["Size of the swarm","Particle size","How fast the swarm turns, flows and changes shape","How far particles stray from the shape, and the length of their wakes","Brightness"][j]
         case passageID:return ["How wide the tunnel is","How heavy the walls and light tubes are","How fast you fly · At 1 a hoop of light passes on every beat","How far the tunnel winds and sways","Brightness"][j]
         case masqueID:return ["How hard patterns jump and overshoot on each step","How fine the patterns are","How much patterns move between steps","How far a pattern carries the picture along with it","Blend with the untouched picture"][j]
+        case chromaID:return chromaHints[j]
+        case textID:return textHints[j]
         case loomID:return ["Size of the figure","Thread thickness","Number of threads in each corner","How far the edges swing in and out","Thread opacity"][j]
         case rosetteID:return ["Size of every figure","Pen width","How fast finished figures turn","How far the pens fan apart","Ink density"][j]
         case latticeID:return ["Effect sensitivity","Line weight","Motion speed","Spacing of mirrored centers","Visual brightness"][j]
@@ -297,7 +299,7 @@ extension Editor:Board {
     var desk:Editor {self}
     // Rift draws nothing itself. It bends what the other tracks have drawn.
     func takesEffects(_ host:Int)->Bool {
-        if p.tracks[host].instrument != riftID && p.tracks[host].instrument != masqueID {return true}
+        if !overlays.contains(p.tracks[host].instrument) {return true}
         message(instruments[p.tracks[host].instrument]+" changes the finished picture · Add effects to the instruments under it");redraw()
         return false
     }
@@ -353,10 +355,10 @@ extension Editor:Board {
     // The channel strip: instrument, inserts, the device in focus, a fader, and
     // the master controls.
     func inspector(){
-        let x=width-right,h=bottom-top,r=stripTrack,tr=p.tracks[r],tint=tones[tr.color]
+        let x=side,h=bottom-top,r=stripTrack,tr=p.tracks[r],tint=tones[tr.color]
         meterSpots=[];slotRects=[]
-        box(R(x:x,y:top,width:right,height:h),panelFill);box(R(x:x,y:top,width:1,height:h),border)
-        let left=x+13,edge=width-12,columns=edge-52-left
+        box(R(x:x,y:top,width:right,height:h),panelFill);box(R(x:x+right-1,y:top,width:1,height:h),border)
+        let left=x+13,edge=x+right-12,columns=edge-52-left
         // Name, mute and solo.
         let name=R(x:left,y:top+9,width:edge-left-82,height:24)
         if hot(name) {box(name,white,5,0.05)}
@@ -397,8 +399,8 @@ extension Editor:Board {
             let b=R(x:left,y:first+Double(j)*23,width:columns,height:21)
             if j+rackTop<inserts.count {
                 slot(inserts[j+rackTop],b,inserts[j+rackTop]==selected)
-            }else if tr.instrument==riftID || tr.instrument==masqueID {
-                text(tr.instrument==riftID ? "Bends every other track":"Restyles every other track",b.minX+2,b.midY,11,dim,.medium)
+            }else if overlays.contains(tr.instrument) {
+                text(tr.instrument==riftID ? "Bends every other track":tr.instrument==chromaID ? "Colors other tracks":"Restyles every other track",b.minX+2,b.midY,11,dim,.medium)
             }else{
                 box(b,ground,5,0.55)
                 if hot(b) {box(b,violet,5,0.13)}
@@ -419,7 +421,7 @@ extension Editor:Board {
             fader(.track(id,4),R(x:edge-42,y:top+42,width:42,height:master-top-64),r,tr.knobHint(4,r),tint)
             text(knobText(.track(id,4)),edge-21,master-12,10.5,soft,.medium,0.5,true)
         }
-        box(R(x:x+1,y:master,width:right-1,height:64),0x14161c);box(R(x:x,y:master,width:right,height:1),border)
+        box(R(x:x,y:master,width:right-1,height:64),0x14161c);box(R(x:x,y:master,width:right-1,height:1),border)
         let step=(right-52)/4
         for j in 0..<4 {dial(.master(j),P(x:x+8+step*(Double(j)+0.5),y:master+20),14,masterNames[j],masterHints[j],violet,9.5)}
         for j in 0...1 {

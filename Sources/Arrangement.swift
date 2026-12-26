@@ -121,12 +121,9 @@ extension Editor {
             icon("plus.rectangle",x+560,y,"Append an empty bar",p.score ? dim:soft,button,26){self.addBar(false)}
             icon("square.on.square",x+592,y,"Duplicate current bar",p.score ? dim:soft,button,26){self.addBar(true)}
         }
-        if timelineWidth>1050 {
-            text("Bars \(Int(viewStart/4)+1)–\(min(displayedBars,Int(ceil((viewStart+visibleBeats)/4)))) / \(displayedBars)",x+625,y,11,soft,.medium,0,true)
-        }
     }
     func addTrackButton(_ y:Double){
-        let r=R(x:side-70,y:y-13,width:62,height:26)
+        let r=R(x:12,y:y-13,width:78,height:26)
         primary(r)
         text("＋ Track",r.midX,r.midY,11.5,ground,.bold,0.5)
         tap(r,"Add a track · Pick an instrument, a plain MIDI track or a file"){self.trackAdder(P(x:r.minX,y:r.maxY))}
@@ -155,19 +152,7 @@ extension Editor {
         }
         drawLoopBar(y)
         drawLoopArea(y,Self.ruler,base)
-        title("Loop",17,y+8)
-        title("Bars",17,y+25)
-        title("Time",17,y+41)
-        if p.score {
-            text("\(p.bars) bars",side-80,y+25,11,soft,.medium,1,true)
-        }else{
-            let field=R(x:side-161,y:y+13,width:86,height:21)
-            pill(field,lengthLabel+" ⌄","Extend the song or type its exact length",true){
-                self.lengthMenu(P(x:field.minX,y:field.maxY))
-            }
-        }
-        text(timeLabel(endPreview.map{Double($0)*4} ?? p.length),side-80,y+41,11,dim,.medium,1,true)
-        addTrackButton(y+32)
+        addTrackButton(bottom+22)
         if audio.clip != nil {
             let cy=top-audioHeight/2-2
             audioHandle()
@@ -258,9 +243,6 @@ extension Editor {
                 if first {self.startValue=(y...y+size).contains(pt.y) ? pt.y-y:size/2}
                 self.positionTracks((pt.y-rail.minY-self.startValue)*distance/(rail.height-size))
             }
-        }
-        if !regionKeys.isEmpty && !noteFocus {
-            text("\(regionKeys.count) region"+(regionKeys.count==1 ? "":"s")+" selected",18,base+9,11,accentColor,.semibold)
         }
     }
     func timeLabel(_ beat:Double)->String {

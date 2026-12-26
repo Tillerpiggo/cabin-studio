@@ -189,7 +189,7 @@ extension Project {
     // A copy for the eye. Its effect does nothing until a pad plays it, so one
     // is held down. The original already plays these notes, so the copy is silent.
     mutating func dress(_ r:Int,_ kind:Int,_ preset:Int,_ pad:Int?=nil) {
-        guard !tracks[r].isFX,tracks[r].instrument != riftID,tracks[r].instrument != masqueID else{return}
+        guard !tracks[r].isFX,!overlays.contains(tracks[r].instrument) else{return}
         let lane=insertEffect(kind,on:r)
         tracks[lane].device=tracks[lane].factory[preset].state
         tracks[lane].set("always",Double((pad ?? Self.showcasePad(kind,preset))+1))

@@ -130,7 +130,7 @@ final class Editor:NSView {
         }
         if let y=stageSplit {return clamp(y,stageMin,stageLimit)}
         return p.tracks.count>3 ? max(442,height-clamp(round(height*0.39),280,430)):height-clamp(round(height*0.315),236,322)}
-    var stage:R{R(x:side,y:top,width:width-side-right,height:bottom-top)}
+    var stage:R{R(x:side+right,y:top,width:width-side-right,height:bottom-top)}
     func setup(_ startAudio:Bool=true){
         installDisplay()
         p=p.forEditing();saved=p
@@ -342,9 +342,9 @@ final class Editor:NSView {
         invalidate()
     }
     func choose(_ i:Int){
-        // Rift and Masque change the other instruments, so they join them instead
-        // of taking their place. Selected still turns a single lane into one.
-        let over=i==riftID || i==masqueID
+        // Rift, Masque and Chroma change the other instruments, so they join them
+        // instead of taking their place. Selected still turns a single lane into one.
+        let over=overlays.contains(i)
         if over && all {
             if let r=p.tracks.firstIndex(where:{$0.instrument==i}) {openDock(r);redraw()}else{addHelix(i)}
             return
@@ -352,7 +352,7 @@ final class Editor:NSView {
         guard !over || p.rack(stripTrack).isEmpty else{message("Move or remove the effects on \(p.tracks[stripTrack].name) before turning it into \(instruments[i])");return}
         let rows=all ? p.shown.filter{!p.tracks[$0].isFX}:[stripTrack]
         edit {q in for r in rows {q.tracks[r].instrument=i}}
-        if i==helixID || i==latticeID || i==rosetteID || i==loomID || i==murmurID || i==solidsID || i==popID || i==passageID || Staging.of(i) != nil || over {
+        if i==helixID || i==latticeID || i==rosetteID || i==loomID || i==murmurID || i==solidsID || i==popID || i==passageID || i==textID || Staging.of(i) != nil || over {
             openDock(stripTrack)
             message(p.tracks[stripTrack].drumPads || over ? instruments[i]+" · Silent · Play a drum kit or the pads · Click a row label to remap":instruments[i]+" · Silent · Hold pads to combine effects · Click a row label to remap")
         }

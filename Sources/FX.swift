@@ -420,7 +420,7 @@ extension Scene {
         cast.once("backstage") {
             var made=Stagehand()
             guard cast.only==nil else{return made}
-            let hosts=inserts.keys.sorted().filter{project.tracks[$0].instrument != riftID && project.tracks[$0].instrument != masqueID}
+            let hosts=inserts.keys.sorted().filter{!overlays.contains(project.tracks[$0].instrument)}
             if hosts.isEmpty {return made}
             // Copies of a track differ in their effects, not in what they play.
             var looks=[[Int]:[(host:Int,look:Track,notes:Notes)]]()

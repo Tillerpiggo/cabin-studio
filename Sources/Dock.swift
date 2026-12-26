@@ -135,13 +135,13 @@ extension Editor {
         }
         if !tracksOnly {
             for left in [true,false] {
-                let edge=left ? side:width-right
+                let edge=left ? side:side+right
                 let rect=R(x:edge-3,y:top,width:7,height:bottom-top)
                 box(R(x:edge-1,y:stage.midY-19,width:3,height:38),hot(rect) ? white:dim,1.5,0.6)
                 zone(rect,"Drag to resize sidebar · Double-click to reset"){pt,first in
                     let reset=first && self.clicks==2
                     if left {self.libraryWidth=reset ? nil:clamp(pt.x,216,342)}
-                    else {self.inspectorWidth=reset ? nil:clamp(self.width-pt.x,245,365)}
+                    else {self.inspectorWidth=reset ? nil:clamp(pt.x-self.side,245,365)}
                     if reset {self.drag=nil}
                     self.overviewCache=nil
                     self.invalidate()
@@ -158,7 +158,7 @@ extension Editor {
             addCursorRect(endHandle,cursor:.resizeLeftRight)
         }
         if !tracksOnly {
-            for x in [side,width-right] {addCursorRect(R(x:x-3,y:top,width:7,height:bottom-top),cursor:.resizeLeftRight)}
+            for x in [side,side+right] {addCursorRect(R(x:x-3,y:top,width:7,height:bottom-top),cursor:.resizeLeftRight)}
         }
         addCursorRect(R(x:0,y:bottom-4,width:width,height:9),cursor:.resizeUpDown)
         if docked {
@@ -192,12 +192,9 @@ extension Editor {
         pill(sound,tr.visualFX ? "Map rows  ⌄":"Sound · "+tr.soundTitle+" ⌄",tr.visualFX ? "Assign visual effects by MIDI pitch":"Set note playback for this track",tr.visualFX || tr.sounding,c){self.soundMenu(P(x:x,y:y+34))}
         pill(R(x:x+144,y:y+9,width:61,height:24),"Select","Drag to select · ⌘-click to draw a note",selectTool){self.selectTool=true}
         pill(R(x:x+208,y:y+9,width:66,height:24),selectTool ? "⌘ Draw":"Draw","Switch to continuous drawing · Shift-drag to select",!selectTool){self.selectTool=false}
-        let count=selection.count,wide=timelineWidth>1010
+        let wide=timelineWidth>1010
         quantizeControl(x+283,wide ? 150:82)
-        if count>0 {
-            if wide {text("\(count) selected",x+445,y+21,11,c,.medium,0,true)}
-            icon("trash",wide ? x+547:x+382,y+21,"Delete selected notes · ⌫",red,button,23){self.deleteNotes()}
-        }
+        if !selection.isEmpty {icon("trash",wide ? x+455:x+382,y+21,"Delete selected notes · ⌫",red,button,23){self.deleteNotes()}}
         let z=width-326
         text("Pitch",z+5,y+21,11,dim,.medium)
         icon("minus",z+54,y+21,"Show more pitches · ⌘ scroll",soft,button,21){self.pitchZoom(0.75)}

@@ -160,7 +160,7 @@ extension Editor {
         text(fx ? Catalog.about(effect:i):Catalog.about(i),x,r.midY+8.5,10.5,on ? soft:dim,.medium,0,false,r.maxX-x-6)
         // A click loads. A drag carries the item to the tracks.
         if fx {source(r,"Insert \(name) on \(p.tracks[r0].name)  ·  Drag onto any track",Carry(kind:i,effect:true))}
-        else {source(r,(i==riftID && all ? "Rift · Visual only · Adds a track that warps everything else on stage":i==masqueID && all ? "Masque · Visual only · Adds a track of dancing masks that restyle everything else on stage":(i>=helixID ? name+" · Visual only · Load on ":"Load \(name) on ")+(all ? "all tracks":p.tracks[r0].name))+"  ·  Drag to add a track",Carry(kind:i,effect:false))}
+        else {source(r,(i==riftID && all ? "Rift · Visual only · Adds a track that warps everything else on stage":i==masqueID && all ? "Masque · Visual only · Adds a track of dancing masks that restyle everything else on stage":i==chromaID && all ? "Chroma · Visual only · Adds a track that colors the others, or the whole stage":(i>=helixID ? name+" · Visual only · Load on ":"Load \(name) on ")+(all ? "all tracks":p.tracks[r0].name))+"  ·  Drag to add a track",Carry(kind:i,effect:false))}
         if hover {
             // Beside the name, so the line below keeps its full width.
             let b=R(x:r.maxX-25,y:r.midY-19,width:20,height:20),over=b.contains(pointer) && !fx

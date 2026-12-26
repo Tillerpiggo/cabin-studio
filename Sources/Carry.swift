@@ -11,7 +11,7 @@ struct Carry {
 extension Track {
     // The silent instruments that are played with pads.
     static func visual(_ i:Int)->Track {
-        Track(name:instruments[i],color:Staging.of(i)?.color ?? (i==helixID || i==riftID || i==masqueID || i==solidsID ? 4:i==loomID ? 6:i==popID ? 3:0),instrument:i,volume:1,midi:Part(sound:-1))
+        Track(name:instruments[i],color:Staging.of(i)?.color ?? (i==helixID || overlays.contains(i) || i==solidsID ? 4:i==loomID || i==textID ? 6:i==popID ? 3:0),instrument:i,volume:1,midi:Part(sound:-1))
     }
     // Nobody named it, so it goes by its instrument or by the model it shows.
     var unnamed:Bool {name==instrumentName || (fx==nil && instrument==exhibitID && name==Models.title(modelID))}
@@ -66,7 +66,7 @@ extension Editor {
     }
     // The track keeps its notes, color, sound, knobs and effects.
     func swapInstrument(_ r:Int,_ i:Int){
-        let old=p.tracks[r],over=i==riftID || i==masqueID
+        let old=p.tracks[r],over=overlays.contains(i)
         if i==riftID,let other=p.tracks.firstIndex(where:{$0.instrument==riftID}) {
             openDock(other);message("Rift is already in this project");return
         }

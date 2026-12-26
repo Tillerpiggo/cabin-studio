@@ -56,6 +56,8 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         add(file,"Add Murmur Drum Visual Track","I"){e.addHelix(murmurID)}
         add(file,"Add Passage Visual Track"){e.addHelix(passageID)}
         add(file,"Add Masque Visual Track"){e.addHelix(masqueID)}
+        add(file,"Add Chroma Visual Track"){e.addHelix(chromaID)}
+        add(file,"Add Text Visual Track"){e.addHelix(textID)}
         add(file,"Add Rift Drum Visual Track","W"){e.addHelix(riftID)}
         add(file,"Add Loom Drum Visual Track","L"){e.addHelix(loomID)}
         add(file,"Add Rosette Drum Visual Track","R"){e.addHelix(rosetteID)}
@@ -80,6 +82,8 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         add(file,"Load Murmur · A Million Particles"){e.replace(.murmurDemo())}
         add(file,"Load Passage · Endless Tunnel"){e.replace(.passageDemo())}
         add(file,"Load Masque · Dancing Masks"){e.replace(.masqueDemo())}
+        add(file,"Load Chroma · Played Color"){e.replace(.chromaDemo())}
+        add(file,"Load Text · A Word for Every Note"){e.replace(.textDemo())}
         add(file,"Load Rift · Drum-Played Damage"){e.replace(.riftDemo())}
         add(file,"Load Afterimage · Effects Rack"){e.replace(.fxDemo())}
         add(file,"Load Hall of Copies · Clones and Mute"){e.replace(.cloneDemo())}
@@ -204,7 +208,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         #if CHECKS
         if runWindowChecks(window,editor) {return}
         #endif
-        if let initialFile {editor.load(initialFile)}else if args.contains("--rush") {editor.demo()}else if args.contains("--stacks") {editor.replace(.stackedDemo());editor.seek(10.42)}else if args.contains("--rosette"){editor.replace(.rosetteDemo())}else if args.contains("--rift"){editor.replace(.riftDemo())}else if args.contains("--masque"){editor.replace(.masqueDemo())}else if args.contains("--solids"){editor.replace(.solidsDemo())}else if args.contains("--pop"){editor.replace(.popDemo())}else if args.contains("--hyperspace"){editor.replace(.hyperspace())}else if args.contains("--passage"){editor.replace(.passageDemo())}else if args.contains("--murmur"){editor.replace(.murmurDemo())}else if args.contains("--loom"){editor.replace(.loomDemo())}else if args.contains("--helix"){editor.replace(.helixDemo())}else{editor.replace(.latticeDemo())}
+        if let initialFile {editor.load(initialFile)}else if args.contains("--rush") {editor.demo()}else if args.contains("--stacks") {editor.replace(.stackedDemo());editor.seek(10.42)}else if args.contains("--rosette"){editor.replace(.rosetteDemo())}else if args.contains("--rift"){editor.replace(.riftDemo())}else if args.contains("--masque"){editor.replace(.masqueDemo())}else if args.contains("--chroma"){editor.replace(.chromaDemo())}else if args.contains("--text"){editor.replace(.textDemo())}else if args.contains("--solids"){editor.replace(.solidsDemo())}else if args.contains("--pop"){editor.replace(.popDemo())}else if args.contains("--hyperspace"){editor.replace(.hyperspace())}else if args.contains("--passage"){editor.replace(.passageDemo())}else if args.contains("--murmur"){editor.replace(.murmurDemo())}else if args.contains("--loom"){editor.replace(.loomDemo())}else if args.contains("--helix"){editor.replace(.helixDemo())}else{editor.replace(.latticeDemo())}
         trace("project loaded")
         if tracing {window.order(.below,relativeTo:0)}else{window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)}
         trace("window ordered in")
@@ -244,7 +248,7 @@ let windowed=["--trace"]
 #endif
 // A misspelled check must not open the app's window.
 if !CommandLine.arguments.contains(where:windowed.contains) {
-    let opens=["--rush","--stacks","--rosette","--rift","--masque","--solids","--pop","--hyperspace","--passage","--murmur","--loom","--helix","--lattice"]
+    let opens=["--rush","--stacks","--rosette","--rift","--masque","--chroma","--text","--solids","--pop","--hyperspace","--passage","--murmur","--loom","--helix","--lattice"]
     if let odd=CommandLine.arguments.dropFirst().first(where:{$0.hasPrefix("--") && !opens.contains($0)}) {print("There is no switch called \(odd). Checks are only in the app that ./build.sh --quick makes.");exit(2)}
 }
 trace("main")

@@ -279,7 +279,7 @@ extension MenuHand {
         let before=e.p,count=before.tracks.count
         click(try find("Add a track",e.zones),e)
         try check(menu!.items.leaves().filter{if case .instrument=$0.item.art {return true};return false}.count==instruments.count,"+ Track lists every instrument")
-        try check(top(menu!.items).count<=9,"in \(top(menu!.items).count) rows")
+        try check(top(menu!.items).count<=10,"in \(top(menu!.items).count) rows")
         try check(e.pick("Scenes",instruments[6]) && e.p.tracks.count==count+1 && e.selected==count && e.p.tracks[count].instrument==6 && e.p.children(nil).last==Node.lane(count),"it adds the track below the others and selects it")
         e.restore();try check(e.p==before,"in one undo step")
         click(try find("Add a track",e.zones),e);menu!.search("orb");try check(menu!.panels[0].view.items.contains{$0.title==instruments[helixID] || $0.title==instruments[murmurID] || $0.title==instruments[2]},"the search knows what they look like");menu!.close()
@@ -434,10 +434,8 @@ extension MenuHand {
             rightClick(P(x:e.timelineX+300,y:e.bottom+50),e);try show("MenuRuler")
             click(try find("Assign visual effects",e.zones),e);try show("MenuMap","E4")
             click(try find("Set BPM",e.zones),e);try show("MenuTempo","Metronome")
-            click(try find("Choose a pattern",e.zones),e);try show("MenuDemos","Instruments")
             click(try find("MIDI grid · Notes snap",e.zones),e);try show("MenuGrid","1/8 Triplet")
             rightClick(P(x:e.keyArea.maxX-40,y:e.keyArea.midY),e);try show("MenuBlank","Grid")
-            e.lengthMenu(P(x:60,y:e.bottom+70));try show("MenuLength","Add 4 Bars")
             e.toggleControls(host);e.redraw();paint(e)
             if let i=e.strips.firstIndex(where:{$0.track==host && $0.parameter != nil}) {
                 rightClick(P(x:90,y:e.laneStart+(Double(i-e.trackTop)-e.trackFraction+0.5)*e.arrangementRow),e);try show("MenuCurve")
