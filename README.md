@@ -273,11 +273,10 @@ Catalog.swift sorts instruments and effects into groups, with one line about
 each. The + Track and Add effect menus and the library (Shelf.swift) all read it.
 Something new is listed under More until it has a place and a line there.
 
-Galaxy.swift is behind every lit button. It computes one patch of night sky
-when the app opens, and each button shows the part of it at its own position.
-Finished patches are kept, so drawing a button is one image copy. Use `glow` or
-the `on` state of pill, chip and icon, and leave flat colors to things that mean
-something, such as tracks and recording.
+The accent is one flat pink, `violet` in Controls.swift. A primary button is solid
+with dark words (`primary`). Something switched on has a faint tint of the accent
+or of its track (`pill`, `chip`), or `plum` behind an icon. Red is only for
+recording and trouble.
 
 Run --screens --menu-ui for the tests. It opens the menus and the library with
 real events, measures the contrast of text on every kind of button, and writes

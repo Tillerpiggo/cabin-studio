@@ -669,8 +669,8 @@ to load it everywhere. Point at a row and click ＋ to add a track with it.
 DRAG FROM THE LIBRARY
 
 Drag an instrument from the library between two rows to add a new track there.
-A violet line shows the place. Drop it on the middle of a track to give that
-track the new instrument. A violet frame shows which one, and its notes stay.
+A pink line shows the place. Drop it on the middle of a track to give that
+track the new instrument. A pink frame shows which one, and its notes stay.
 Dropping on a folder puts a new track inside. Clicking an instrument still
 loads it. Drag an effect onto a track to add it at the end, or onto one of
 its effects to put it right after that one. Esc cancels.

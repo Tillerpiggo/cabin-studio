@@ -1,7 +1,10 @@
 import AppKit
 
 let panelFill=0x17191f, ground=0x101116, border=0x2c2e37, button=0x252831, stackFill=0x353845
-let white=0xf0f2f8, soft=0xb9bfce, dim=0x8c93a6, violet=0xb6abff, red=0xff657d
+let white=0xf0f2f8, soft=0xb9bfce, dim=0x8c93a6, violet=0xff79c6, red=0xff657d
+// `violet` is the accent, now a flat pink. Red is only for recording and trouble.
+// Behind the accent-colored symbol of something that is switched on.
+let plum=0x46263a
 func ink(_ c:Int,_ a:Double=1)->NSColor {NSColor(cgColor:rgb(c,a))!}
 private struct Paint:Hashable {let color:Int,opacity:Double}
 private var paints=[Paint:CGColor]()
@@ -133,18 +136,14 @@ extension Editor {
     }
     func icon(_ name:String,_ x:Double,_ y:Double,_ help:String,_ tint:Int=soft,_ bg:Int?=nil,_ n:Double=30,_ action:@escaping Action){
         let r=R(x:x-n/2,y:y-n/2,width:n,height:n)
-        if bg==starlit {glow(r,n>32 ? 9:7,n>32 ? .lit:.on)}else{
-            if let bg{box(r,bg,7)}
-            sheen(r,7,0.09)
-        }
+        if let bg{box(r,bg,7)}
+        sheen(r,7,0.09)
         symbol(name,x,y,n>32 ? 16:13,tint)
         tap(r,help,action)
     }
     func pill(_ r:R,_ label:String,_ help:String,_ active:Bool=false,_ tint:Int=violet,_ action:@escaping Action){
-        // A pill with a color of its own keeps it, sky and words.
-        let own=tint==violet ? nil:tint
-        if active {glow(r,6,.on,own)}else{box(r,button,6);sheen(r,6)}
-        text(label,r.midX,r.midY,11.5,active ? own.map{mix($0,white,0.35)} ?? white:soft,.semibold,0.5)
+        box(r,active ? tint:button,6,active ? 0.17:1);sheen(r,6)
+        text(label,r.midX,r.midY,11.5,active ? tint:soft,.semibold,0.5)
         tap(r,help,action)
     }
     var cursorLayout:[Double] {
@@ -225,13 +224,13 @@ extension Editor {
         drawLogo()
         tap(Editor.logoArea,"All projects"){self.toggleHome()}
         let x=round(width/2)-201.0
-        icon("slider.vertical.3",x-62,31,"Mixer  ·  ⇧⌘X",mixerPanel==nil ? soft:white,mixerPanel==nil ? nil:starlit){self.toggleMixer()}
-        icon("metronome",x-24,31,"Metronome  ·  K  ·  Recording countdown is in the tempo menu",clickOn ? white:soft,clickOn ? starlit:nil){self.toggleClick()}
+        icon("slider.vertical.3",x-62,31,"Mixer  ·  ⇧⌘X",mixerPanel==nil ? soft:violet,mixerPanel==nil ? nil:plum){self.toggleMixer()}
+        icon("metronome",x-24,31,"Metronome  ·  K  ·  Recording countdown is in the tempo menu",clickOn ? violet:soft,clickOn ? plum:nil){self.toggleClick()}
         icon("backward.end.fill",x+15,31,"Return to the first beat  ·  Enter"){self.seek(0)}
-        icon(playing ? "pause.fill":"play.fill",x+57,31,"Play / pause  ·  Space",white,starlit,38){self.play()}
+        icon(playing ? "pause.fill":"play.fill",x+57,31,"Play / pause  ·  Space",ground,violet,38){self.play()}
         icon("stop.fill",x+98,31,"Stop and rewind  ·  Esc"){self.stop()}
         icon(record ? "record.circle.fill":"circle.fill",x+133,31,"Record on the selected track  ·  R",red,record ? 0x492832:nil){self.arm()}
-        icon("repeat",x+170,31,(p.loopArea==nil ? "Loop arrangement":"Loop the highlighted area")+"  ·  L  ·  Drag along the top of the ruler to choose an area",p.loops ? white:dim,p.loops ? starlit:nil){self.toggleLoop()}
+        icon("repeat",x+170,31,(p.loopArea==nil ? "Loop arrangement":"Loop the highlighted area")+"  ·  L  ·  Drag along the top of the ruler to choose an area",p.loops ? violet:dim,p.loops ? plum:nil){self.toggleLoop()}
         let time=R(x:x+201,y:12,width:212,height:38)
         box(time,ground,7);outline(time,border,7)
         let step=Int(pos*4+0.0001)
@@ -247,16 +246,17 @@ extension Editor {
         icon("folder",width-180,31,"Open project  ·  ⌘O"){self.open()}
         icon("square.and.arrow.down",width-146,31,"Save project  ·  ⌘S"){self.save()}
         let r=R(x:width-119,y:14,width:101,height:34)
-        glow(r,8,movie==nil ? .lit:.on)
         if movie==nil {
-            symbol("square.and.arrow.up",r.minX+22,30,13,white)
-            text("Export",r.minX+39,31,13,white,.semibold)
+            primary(r,7)
+            symbol("square.and.arrow.up",r.minX+22,30,13,ground)
+            text("Export",r.minX+39,31,13,ground,.semibold)
         }else{
-            // The same sky lights up from the left as the movie is written.
+            // It fills from the left as the movie is written.
+            box(r,mix(violet,ground,0.26),7)
             let ctx=NSGraphicsContext.current!.cgContext
             ctx.saveGState();ctx.clip(to:R(x:r.minX,y:r.minY,width:r.width*clamp(progress,0,1),height:r.height))
-            Galaxy.draw(r,8,.lit,.hover);ctx.restoreGState()
-            text("×  \(Int(progress*100))%",r.midX,31,13,white,.semibold,0.5)
+            box(r,violet,7);ctx.restoreGState()
+            text("×  \(Int(progress*100))%",r.midX,31,13,ground,.semibold,0.5)
         }
         tap(r,movie==nil ? (scene.visualOnly && audio.clip==nil ? "Export silent MP4":"Export MP4 with stereo audio")+"  ·  1080 × 1080 at 60 fps":"Click to cancel export"){self.export()}
     }

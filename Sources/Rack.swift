@@ -167,12 +167,25 @@ func arc(_ c:P,_ radius:Double,_ from:Double,_ to:Double,_ color:Int,_ line:Doub
     path.addArc(center:c,radius:radius,startAngle:a,endAngle:b,clockwise:false)
     trace(path,color,alpha,line:line,cap:.round)
 }
+// Whether the mouse button is down. The tests say so themselves.
+enum Mouse {
+    static var held:Bool?
+    static var down:Bool {held ?? (NSEvent.pressedMouseButtons & 1==1)}
+}
 extension Board {
+    // One of the few primary actions. Its words are dark.
+    func primary(_ r:R,_ radius:Double=6) {box(r,violet,radius,hot(r) ? 1:0.9)}
+    // A quiet button brightens under the pointer and darkens while it is held.
+    func sheen(_ r:R,_ radius:Double,_ light:Double=0.07) {
+        guard hot(r) else{return}
+        if Mouse.down {box(r,ground,radius,0.42)}else{box(r,white,radius,light)}
+    }
     func press(_ r:R,_ help:String,_ action:@escaping Action) {
         zone(r,help,resizeAt:nil){_,first in if first {action()}}
     }
     func chip(_ r:R,_ label:String,_ help:String,_ on:Bool=false,_ tint:Int=violet,_ size:Double=11,_ action:@escaping Action) {
-        if on {glow(r,5,.on,tint==violet ? nil:tint)}else{box(r,button,5);sheen(r,5)}
+        box(r,on ? tint:button,5,on ? 0.20:1);sheen(r,5)
+        if on {outline(r,tint,5,0.55)}
         text(label,r.midX,r.midY,size,on ? white:soft,.semibold,0.5,false,r.width-8)
         press(r,help,action)
     }
@@ -239,11 +252,9 @@ extension Board {
     // One device in the rack: power, name, and an arrow that opens its window.
     func slot(_ r:Int,_ rect:R,_ focus:Bool) {
         let e=desk,tr=e.p.tracks[r],on = !tr.mute,tint=tones[tr.color]
-        if focus {glow(rect,5,.on,tint);outline(rect,tint,5,0.6)}else{
-            box(rect,0x262934,5)
-            if hot(rect) {box(rect,white,5,0.06)}
-            outline(rect,border,5)
-        }
+        box(rect,focus ? tint:0x262934,5,focus ? 0.20:1)
+        if hot(rect) {box(rect,white,5,0.06)}
+        outline(rect,focus ? tint:border,5,focus ? 0.75:1)
         let open=e.plugins[tr.midi?.id ?? UUID()]?.isVisible==true
         let small=rect.width<118
         symbol("power",rect.minX+12,rect.midY,small ? 9:10,on ? tint:dim)
@@ -389,7 +400,8 @@ extension Editor:Board {
                 text(tr.instrument==riftID ? "Bends every other track":"Restyles every other track",b.minX+2,b.midY,11,dim,.medium)
             }else{
                 box(b,ground,5,0.55)
-                if hot(b) {glow(b,5)}else{outline(b,border,5)}
+                if hot(b) {box(b,violet,5,0.13)}
+                outline(b,border,5)
                 text("＋  Add effect",b.midX,b.midY,11.5,hot(b) ? white:soft,.semibold,0.5)
                 tap(b,"Insert an effect after this instrument"){self.effectAdder(r,self,P(x:b.minX,y:b.maxY+2))}
             }

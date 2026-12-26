@@ -43,8 +43,8 @@ extension Editor {
         }
         if !arranging {
             let add=R(x:width-270,y:y+9,width:126,height:26)
-            glow(add,6,.lit)
-            text("＋ MIDI Track",add.midX,add.midY,12,white,.bold,0.5)
+            primary(add)
+            text("＋ MIDI Track",add.midX,add.midY,12,ground,.bold,0.5)
             tap(add,"Add an independent visual MIDI track · ⌘T"){self.addPart()}
         }
         pill(R(x:width-137,y:y+9,width:114,height:26),"＋  Audio / MIDI","Import audio or a MIDI file  ·  ⌘I"){self.open(true)}

@@ -92,7 +92,7 @@ extension Editor {
             box(R(x:r.minX,y:r.minY,width:1.5,height:max(0,dockY-21-r.minY)),violet,0,0.38)
             let tag=r.intersection(grid)
             if picked == .marker(m) {box(tag.insetBy(dx:-2,dy:-2),white,4.5)}
-            glow(tag,3);text(m.name,r.minX+6,r.midY,10,white,.bold,0,false,tag.width-9)
+            primary(tag,3);text(m.name,r.minX+6,r.midY,10,ground,.bold,0,false,tag.width-9)
             zone(tag,"Marker · Click to go there · Drag to move, ⌥ drag to copy · Double-click to rename · Delete removes it"){pt,first in
                 if first {self.pressMarker(m,pt)}else{self.dragMarker(pt)}
             }

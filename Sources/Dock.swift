@@ -206,7 +206,7 @@ extension Editor {
         let tight=x-12-Self.gridControlWidth<154
         if !(kitOff && tight) {text("PIANO ROLL",16,y+47,10,dim,.bold,0,true)}
         if timelineWidth>950 {
-            icon("arrow.right.to.line.compact",width-458,y+21,"Follow playhead in Piano",rollFollow ? white:dim,rollFollow ? starlit:button,22){
+            icon("arrow.right.to.line.compact",width-458,y+21,"Follow playhead in Piano",rollFollow ? violet:dim,rollFollow ? plum:button,22){
                 self.rollFollow.toggle();if self.rollFollow {self.revealPlayhead(following:true)}
             }
         }
