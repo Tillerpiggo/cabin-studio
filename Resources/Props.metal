@@ -21,7 +21,7 @@ struct World {
     float4 stars;                  // stars, how they twinkle, clouds of dust, water rings in use
     float4 aurora,veil;            // its lower color and how strong; its upper color and how it waves
     float4 moon,halo;              // towards the moon, its size; its color, the glow around it
-    float4 wire,drift;             // the color of wire; how far the water has moved
+    float4 wire,drift;             // the color of wire; how far the water has moved, 1 if the picture is a layer, 1 if its floor is already there
     float4 rings[16];              // on the water: place, how far it has spread, height
     float4 cards[24];              // softboxes: towards + half width, up + half height, color + softness, below 0 if the floor does not show it
     float4 lamps[48];              // small lights: place + reach, color + size
@@ -713,7 +713,10 @@ kernel void develop(texture2d<float,access::write> out [[texture(0)]],texture2d<
         c.rgb+=(dapple(float2(tid)+floor(w.clock.y*24+1e-3)*float2(37,83))-0.5)*(w.count.z*0.035+1.0/255);
         out.write(float4(saturate(c.rgb),1),tid);return;
     }
-    // Over the other instruments.
+    // Over the other instruments, or as a layer that says what it hides.
     float3 mine=printed(toned((c.rgb+glow*w.lens.z*0.14)*w.clock.z)),back=under.read(tid).rgb*(1-c.a);
-    out.write(float4(saturate(mine+back*(1-0.6*mine)),1),tid);
+    float hides=saturate(c.a),down=-looking(w,float2(p.x,-p.y)).y;
+    // Models drawn apart stand on one floor, which hides nothing a second time.
+    if(w.drift.w>0.5 && down>1e-4) hides*=1-smoothstep(0.97,0.995,deep.read(tid).r*down/(w.eye.y-w.air.z));
+    out.write(float4(saturate(mine+back*(1-0.6*mine)),w.drift.z>0.5 ? -hides:1),tid);
 }

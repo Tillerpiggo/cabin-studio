@@ -49,10 +49,10 @@ final class Stage {
         arch=gpu.makeBuffer(bytes:net,length:net.count*2)!;quads=gpu.makeBuffer(bytes:row,length:row.count*2)!
     }
     // `night` is the dark blue behind the tubes. Without it they stand on black.
-    func rush(_ take:Take,_ arcs:[Arc],night:Bool,_ out:MTLTexture) {
-        let n=out.width,u=[SIMD4(Float(n),night ? 1:0,0,0)],half=(n/2,n/2)
+    func rush(_ take:Take,_ arcs:[Arc],night:Bool,layer:Bool=false,_ out:MTLTexture) {
+        let n=out.width,u=[SIMD4(Float(n),night ? 1:0,layer ? 1:0,0)],half=(n/2,n/2)
         if arcs.isEmpty {
-            if night {take.compute(sky,[out],u,grid:half)}else{take.clear(out)}
+            if night {take.compute(sky,[out],u,grid:half)}else{take.clear(out,layer ? 0:1)}
             return
         }
         let skin=take.light(n,.ink),depth=take.light(n,.ink,.depth32Float),(list,at)=take.store(arcs)

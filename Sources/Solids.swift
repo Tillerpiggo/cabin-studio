@@ -155,9 +155,9 @@ final class Solids {
         guard let buffer=gpu.makeBuffer(bytes:cells,length:cells.count*4,options:.storageModeShared) else{throw Problem("Missing Metal memory")}
         path=buffer
     }
-    func encode(_ take:Take,_ stage:ShapeStage,pop:Bool,_ base:MTLTexture?,_ out:MTLTexture) {
+    func encode(_ take:Take,_ stage:ShapeStage,pop:Bool,_ base:MTLTexture?,_ out:MTLTexture,layer:Bool=false) {
         let n=out.width
-        var rows=stage.rows;rows[0].x=Float(n);rows[0].w=base==nil ? 0:1
+        var rows=stage.rows;rows[0].x=Float(n);rows[0].w=layer ? 2:base==nil ? 0:1
         func run(_ state:Gpu.Kernel,_ images:[MTLTexture]) {
             take.compute(state,images,rows){$0.setBuffer(self.path,offset:0,index:1)}
         }

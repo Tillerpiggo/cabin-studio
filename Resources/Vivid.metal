@@ -4,7 +4,8 @@
 //
 // A layer has no depth, so these effects read its brightness as height. Bright
 // lines become ridges, soft shapes become domes, and light can fall on them.
-// `mass` is how much of the layer is there: light on black, or ink on paper.
+// `mass` is how much of the layer is there: light on black, ink on paper, or
+// anything solid.
 //
 // u[0] size, beat, mix, clones    u[1] the first four knobs
 // u[2] lane color                 u[4...15] one action each: level, open, shut, age
@@ -42,7 +43,7 @@ kernel void light(texture2d<float,access::write> out [[texture(0)]],texture2d<fl
     Ground bed={now.a>0.5 ? ground(dry):float3(0),now.a};
     float e=2.2/n+0.0022;
     float3 grad=slope(dry,near,wide,p,e,bed);
-    float h=relief(dry,near,wide,p,bed),mass=smoothstep(0.03,0.30,body(now,bed)+0.35*body(near.sample(soft,uv(p)),bed));
+    float h=relief(dry,near,wide,p,bed),mass=max(solid(now),smoothstep(0.03,0.30,body(now,bed)+0.35*body(near.sample(soft,uv(p)),bed)));
     float3 N=normalize(float3(-grad.xy*0.085*depth,1)),V=float3(0,0,1),c=now.rgb,add=0;
     float3 lamp=mix(float3(1),saturate(u[2].rgb*1.25),min(1.0,0.35+0.4*color)),cool=hue(lamp,0.42);
     // On paper, shade by multiplying: ink must stay ink.
@@ -184,7 +185,7 @@ kernel void motion(texture2d<float,access::write> out [[texture(0)]],texture2d<f
     float2 p=(float2(tid)+0.5)/u[0].x*2-1;
     float4 now=dry.sample(soft,uv(p));
     float3 base=now.a>0.5 ? ground(dry):float3(0),c=base;
-    float formed=u[3].x;
+    float formed=u[3].x,held=0;
     int count=int(u[0].w);
     for(int k=0;k<count;k++) {
         constant Clone &m=clones[k];
@@ -194,17 +195,19 @@ kernel void motion(texture2d<float,access::write> out [[texture(0)]],texture2d<f
         float r=dot(q,q);
         if(r>1.21) continue;
         float fade=mix(1.0,smoothstep(1.05,0.93,sqrt(r)),formed);
-        float3 s=past[int(m.look.z)].sample(soft,uv(q)).rgb;
+        float4 shot=past[int(m.look.z)].sample(soft,uv(q));
+        float3 s=shot.rgb;float thing=solid(shot);
         if(now.a>0.5) {c+=(s-base)*fade*(m.look.y*0.8+0.2);continue;}
         // Dim air thins out well before the rim, or each copy would sit on a disc.
-        fade*=mix(1.0,mix(smoothstep(0.95,0.40,sqrt(r)),1.0,smoothstep(0.28,0.70,peak(s))),formed);
+        fade*=mix(1.0,mix(smoothstep(0.95,0.40,sqrt(r)),1.0,max(thing,smoothstep(0.28,0.70,peak(s)))),formed);
         s=mix(s,hue(s,m.look.x),step(0.002,abs(m.look.x)))*m.look.y*fade;
         // Solid where the copy is bright, clear where it is dark.
         float cover=smoothstep(0.03,0.42,peak(s))*m.look.w*fade;
-        c=mix(max(c,s),s,cover);
+        thing*=fade;held+=(1-held)*thing;
+        c=mix(mix(max(c,s),s,cover),s+c*(1-thing),smoothstep(0.0,0.1,thing));
     }
-    c=mix(now.rgb,saturate(c),smoothstep(0.0,0.10,formed));
-    out.write(float4(mix(now.rgb,c,min(1.0,u[0].z)),now.a),tid);
+    float4 all=mix(now,float4(saturate(c),now.a>0 ? now.a:-held),smoothstep(0.0,0.10,formed));
+    out.write(mix(now,all,min(1.0,u[0].z)),tid);
 }
 
 // Endless rooms. Each action says where on the layer a screen point looks.
@@ -396,15 +399,16 @@ kernel void tunnel(texture2d<float,access::write> out [[texture(0)]],texture2d<f
     float n=u[0].x;
     float2 p=(float2(tid)+0.5)/n*2-1;
     float4 now=dry.sample(soft,uv(p));
-    float3 base=now.a>0.5 ? ground(dry):float3(0),c=now.rgb,tint=mix(u[2].rgb,float3(1),0.25);
+    float3 base=now.a>0.5 ? ground(dry):float3(0),tint=mix(u[2].rgb,float3(1),0.25);
+    float4 c=now;
     const float2 grid[4]={float2(-0.375,-0.125),float2(0.125,-0.375),float2(0.375,0.125),float2(-0.125,0.375)};
     for(int j=0;j<12;j++) {
         float g=u[4+j].x;
         if(g<=0.002) continue;
-        float3 sum=0;
+        float4 sum=0;
         for(int k=0;k<4;k++) {
             float2 q=p+grid[k]*2/n;
-            float3 s;float shade=1,glow=0;
+            float4 s;float shade=1,glow=0;
             if(j==0) {
                 // Droste: the picture holds itself, one turn further in. Two
                 // neighbours cross-fade, so the frame between them never shows.
@@ -413,25 +417,28 @@ kernel void tunnel(texture2d<float,access::write> out [[texture(0)]],texture2d<f
                 float turned=a+0.14*spin,out_r=exp((f-1)*span)*1.35;
                 float2 dir=float2(cos(turned),sin(turned)),inner=dir*out_r,outer=dir*out_r*exp(span);
                 float far=2.0*max(1.0,out_r/r);
-                float3 first=mix(dry.sample(folded,uv(inner)).rgb,near.sample(folded,uv(inner)).rgb,smoothstep(2.5,9.0,far));
-                float3 next=dry.sample(folded,uv(outer*0.7)).rgb;
+                float4 first=mix(dry.sample(folded,uv(inner)),near.sample(folded,uv(inner)),smoothstep(2.5,9.0,far));
+                float4 next=dry.sample(folded,uv(outer*0.7));
                 s=mix(first,next,smoothstep(0.32,0.0,f));
                 shade=smoothstep(0.0,0.10,r);glow=0;
             }else{
                 Look v=dive(j,q,u,n);
-                float3 fine=dry.sample(folded,uv(v.q)).rgb,blurred=near.sample(folded,uv(v.q)).rgb;
+                float4 fine=dry.sample(folded,uv(v.q)),blurred=near.sample(folded,uv(v.q));
                 s=mix(fine,blurred,smoothstep(3.0,11.0,v.foot));
                 shade=v.shade;glow=min(1.3,v.glow);
             }
-            sum+=base+(s-base)*saturate(shade)+(now.a>0.5 ? -0.35:0.55)*glow*tint*min(1.0,0.15+0.4*peak(wide.sample(soft,uv(q*0.5)).rgb)*3);
+            sum.rgb+=base+(s.rgb-base)*saturate(shade)+(now.a>0.5 ? -0.35:0.55)*glow*tint*min(1.0,0.15+0.4*peak(wide.sample(soft,uv(q*0.5)).rgb)*3);
+            // Walls stay solid in the dark, and where there is no wall there is nothing.
+            sum.a+=s.a>0 ? s.a:s.a*smoothstep(0.0,0.03,shade);
         }
         sum/=4;
         // Opens like an iris from the middle.
         float r=length(p),gate=saturate(smoothstep(0.0,0.22,u[4+j].y*1.75-r)*(1-u[4+j].z));
         c=mix(c,sum,gate*min(1.0,g*1.5));
-        c+=(now.a>0.5 ? -0.25:0.55)*tint*exp(-pow((u[4+j].y*1.75-r-0.1)*18,2.0))*step(u[4+j].y,0.99)*0.6;
+        c.rgb+=(now.a>0.5 ? -0.25:0.55)*tint*exp(-pow((u[4+j].y*1.75-r-0.1)*18,2.0))*step(u[4+j].y,0.99)*0.6;
     }
-    out.write(float4(mix(now.rgb,saturate(c),min(1.0,u[0].z)),now.a),tid);
+    c.rgb=saturate(c.rgb);
+    out.write(mix(now,c,min(1.0,u[0].z)),tid);
 }
 
 // Position on a Hilbert curve of 2^order cells, and back.
@@ -461,12 +468,12 @@ kernel void surface(texture2d<float,access::write> out [[texture(0)]],texture2d<
     float2 p=(float2(tid)+0.5)/n*2-1;
     float4 now=dry.sample(soft,uv(p));
     Ground bed={now.a>0.5 ? ground(dry):float3(0),now.a};
-    float h=relief(dry,near,wide,p,bed),mass=smoothstep(0.02,0.24,body(now,bed)+0.55*body(near.sample(soft,uv(p)),bed));
+    float h=relief(dry,near,wide,p,bed),mass=max(solid(now),smoothstep(0.02,0.24,body(now,bed)+0.55*body(near.sample(soft,uv(p)),bed)));
     float3 grad=slope(dry,near,wide,p,2.2/n+0.003,bed),N=normalize(float3(-grad.xy*0.06*depth,1));
     // The pattern climbs over the shapes, so flat lines show their volume.
     float2 s=p+float2(0.10,0.17)*depth*(h-0.3)+N.xy*0.05*depth;
     float3 c=now.rgb,ownhue=normalize(c+0.03)*1.55;
-    float px=2/n;
+    float px=2/n,a=now.a;
     // Lay lines over the layer: dark gaps, lit lines, a rainbow by Color.
     #define ETCH(ink,run) {float k=saturate(ink);float3 neon=mix(ownhue,spectrum(run)*1.25,min(1.0,0.55*color));\
         float3 lit=bed.paper>0.5 ? mix(c,mix(bed.base,c,0.25),1-k):c*(0.16+0.95*k)+neon*k*mass*(0.30+0.32*luma(now.rgb));\
@@ -523,7 +530,8 @@ kernel void surface(texture2d<float,access::write> out [[texture(0)]],texture2d<
         // Dots: raised beads, large where the picture is bright.
         float cells=15*scale;float2 q=s*cells,b=float2(q.x+0.5*fmod(floor(q.y/0.866)+200,2),q.y/0.866),id=floor(b);
         float2 f=(fract(b)-0.5)*float2(1,0.866),at=p-f/cells;
-        float3 tone=near.sample(soft,uv(at)).rgb;float size=clamp(0.13+0.42*body(float4(tone,now.a),bed),0.0,0.47);
+        float4 from=near.sample(soft,uv(at));float3 tone=from.rgb;float size=clamp(0.13+0.42*body(from,bed),0.0,0.47);
+        a=mix(a,from.a,min(1.0,g));
         float r=length(f),aa=px*cells*0.8,disc=smoothstep(size+aa,size-aa,r);
         float z=sqrt(saturate(1-r*r/(size*size))),shade=0.35+0.65*saturate(dot(normalize(float3(f/size,z+0.05)),normalize(float3(-0.5,-0.7,0.8))));
         float spec=pow(saturate(dot(normalize(float3(f/size,z+0.05)),normalize(float3(-0.35,-0.5,1)))),28.0);
@@ -564,7 +572,8 @@ kernel void surface(texture2d<float,access::write> out [[texture(0)]],texture2d<
         // Hexes: columns pushed out as far as the picture is bright.
         float cells=9.5*scale;const float2 k=float2(1,1.7320508);
         float2 q=p*cells,a0=fmod(q+400*k,k)-k*0.5,b0=fmod(q+400*k+k*0.5,k)-k*0.5,f=dot(a0,a0)<dot(b0,b0) ? a0:b0,at=(q-f)/cells;
-        float3 tone=near.sample(soft,uv(at)).rgb;float lift=body(float4(tone,now.a),bed);
+        float4 from=near.sample(soft,uv(at));float3 tone=from.rgb;float lift=body(from,bed);
+        a=mix(a,from.a,min(1.0,g));
         lift*=0.8+0.2*sin(t*1.5*flow+dot(at,float2(3,5)));
         float2 fs=f-float2(0.13,0.21)*lift*depth;
         float2 e=abs(fs),e2=abs(f);float hex=max(dot(e,normalize(k)),e.x),foot=max(dot(e2,normalize(k)),e2.x);
@@ -597,11 +606,12 @@ kernel void surface(texture2d<float,access::write> out [[texture(0)]],texture2d<
         float2 w=float2(cloud(q+up),cloud(q+up+5.2))-0.5,w2=float2(cloud(q*1.7+w*3+up*1.6),cloud(q*1.7+w*3+up*1.6+8.1))-0.5;
         float2 at=p+(w*0.34+w2*0.22)*depth;
         float3 puff=near.sample(soft,uv(at)).rgb*0.75+wide.sample(soft,uv(at)).rgb*0.85;
+        a=mix(a,near.sample(soft,uv(at)).a,min(1.0,g));
         float body_=0.30+1.35*smoothstep(0.30,0.72,cloud(q*1.3+w2*2.6+up));
         float3 fume=mix(puff,peak(puff)*spectrum(w2.x*1.2+0.05*t),min(0.8,0.3*color));
         c=mix(c,bed.paper>0.5 ? mix(c,near.sample(soft,uv(at)).rgb,0.8):fume*body_*0.62+now.rgb*0.10,min(1.0,g));
     }
-    out.write(float4(mix(now.rgb,bright(max(0.0,c)),min(1.0,u[0].z)),now.a),tid);
+    out.write(mix(now,float4(bright(max(0.0,c)),a),min(1.0,u[0].z)),tid);
 }
 
 // Moves the layer as a whole. A screen point goes back through where it stands,
@@ -610,7 +620,7 @@ kernel void place(texture2d<float,access::write> out [[texture(0)]],texture2d<fl
     float n=u[0].x;int edges=int(u[0].w);
     float2 at=float2(tid)+0.5;
     float4 now=dry.sample(soft,at/n);
-    float3 base=now.a>0.5 ? ground(dry):float3(0),sum=0;
+    float4 base=float4(now.a>0.5 ? ground(dry):float3(0),max(0.0,now.a)),sum=0;
     for(int k=0;k<4;k++) {
         // Up is up here, and down in the picture's rows.
         float2 p=(at+float2(k&1 ? 0.375:-0.125,k&2 ? -0.375:0.125)*(k==0||k==3 ? 1:-1))/n*2-1;
@@ -623,12 +633,12 @@ kernel void place(texture2d<float,access::write> out [[texture(0)]],texture2d<fl
         else if(max(abs(q.x),abs(q.y))>1) {sum+=base;continue;}
         // The mirror folds every second picture over.
         if(edges==2) q=-q;
-        float3 s=dry.sample(soft,q*0.5+0.5).rgb;
+        float4 s=dry.sample(soft,q*0.5+0.5);
         // Light has no border of its own, so it thins out there. Paper keeps its edge.
         if(edges==0 && now.a<0.5) s*=mix(1.0,smoothstep(1.0,0.84,max(abs(q.x),abs(q.y))),u[1].w);
         sum+=s;
     }
-    out.write(float4(mix(now.rgb,sum*0.25,saturate(u[0].z)),now.a),tid);
+    out.write(mix(now,sum*0.25,saturate(u[0].z)),tid);
 }
 
 // Gives the layer the colors of a palette of five, from dark to bright.

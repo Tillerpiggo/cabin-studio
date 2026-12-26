@@ -164,10 +164,29 @@ final class Cast {
     let only:Set<Int>?
     private let gate=NSRecursiveLock()
     private var kept=[String:Any](),lanes:(all:[Player],by:[Int:[Player]])?
-    init(_ project:Project,only:Set<Int>?=nil) {self.project=project;self.only=only}
-    // Works something out the first time a frame needs it.
-    func once<T>(_ name:String,_ make:()->T)->T {
+    private let whole:Cast?,gone:Set<Int>
+    private var less=[Set<Int>:Cast]()
+    init(_ project:Project,only:Set<Int>?=nil) {self.project=project;self.only=only;whole=nil;gone=[]}
+    private init(_ whole:Cast,without out:Set<Int>) {
+        project=whole.project;only=Set(whole.players.map(\.row)).subtracting(out)
+        self.whole=whole;gone=Set(out.map{whole.project.tracks[$0].instrument})
+    }
+    // The same stage without these lanes. Effects come and go all the time, so
+    // the last few of them are kept.
+    func without(_ out:Set<Int>)->Cast {
         gate.withLock {
+            if let ready=less[out] {return ready}
+            if less.count>=24 {less=[:]}
+            let made=Cast(self,without:out);less[out]=made
+            return made
+        }
+    }
+    // Works something out the first time a frame needs it. What only depends on
+    // the lanes of one instrument is shared with the whole stage, as long as
+    // none of those lanes is missing.
+    func once<T>(_ name:String,of instrument:Int?=nil,_ make:()->T)->T {
+        if let whole,let instrument,!gone.contains(instrument) {return whole.once(name,of:instrument,make)}
+        return gate.withLock {
             if let ready=kept[name] as? T {return ready}
             let made=make();kept[name]=made
             return made

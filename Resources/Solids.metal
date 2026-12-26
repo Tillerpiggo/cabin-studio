@@ -292,6 +292,7 @@ kernel void develop(texture2d<float,access::write> out [[texture(0)]],texture2d<
     // Bright light runs to white instead of clipping one channel at a time.
     float top=max(light.r,max(light.g,light.b)),roll=top<0.7 ? 1.0:(0.7+0.3*(1-exp(-(top-0.7)/0.3*0.8)))/top;
     light=light*roll+max(0.0,top-1)*0.10;
-    float3 base=u[0].w>0.5 ? under.read(id).rgb*(1-cover):float3(0);
-    out.write(float4(saturate(base+light),1),id);
+    // u[0].w: 0 alone, 1 over a picture, 2 as a layer that says what it hides.
+    float3 base=u[0].w>0.5 && u[0].w<1.5 ? under.read(id).rgb*(1-cover):float3(0);
+    out.write(float4(saturate(base+light),u[0].w>1.5 ? -cover:1),id);
 }

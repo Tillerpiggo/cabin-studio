@@ -94,7 +94,7 @@ private func click(_ age:Double)->Double {age<=0 ? 0:1-exp(-11*age)*cos(15*age)}
 extension Scene {
     // When each kind of figure is struck in the whole song.
     private func strikeTimes(_ lanes:[Player])->[[Double]] {
-        cast.once("rosette "+lanes.map{"\($0.row)"}.joined(separator:" ")) {
+        cast.once("rosette "+lanes.map{"\($0.row)"}.joined(separator:" "),of:rosetteID) {
             var starts=[[Double]](repeating:[],count:12)
             for player in lanes {
                 for n in player.notes.all where n.start<project.length {

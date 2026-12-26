@@ -64,7 +64,7 @@ func shoot()throws {
     try contact(images,min(images.count,Int(option("columns") ?? "") ?? 4),option("out") ?? "build/shot.png")
 }
 
-// `--screens --window NAME [at=2.5] [track=3] [loop=8-24] [from=0] [bars=8] [size=1400x900]`
+// `--screens --window NAME [at=2.5] [track=3] [loop=8-24] [from=0] [bars=8] [pick=4] [size=1400x900]`
 // is a picture of the whole window with a demo in it, in build/window.png.
 func windowPicture(_ e:Editor,_ capture:(String)throws->Void)throws {
     let args=Array(CommandLine.arguments[(CommandLine.arguments.firstIndex(of:"--window")!+1)...])
@@ -78,6 +78,7 @@ func windowPicture(_ e:Editor,_ capture:(String)throws->Void)throws {
     if let r=option("track").flatMap({Int($0)}) {e.openDock(r)}
     if let b=option("bars").flatMap({Double($0)}) {e.viewLength=b*4;e.rollLength=b*4}
     if let f=option("from").flatMap({Double($0)}) {e.viewStart=f;e.rollStart=f;e.follow=false;e.rollFollow=false}
+    if let n=option("pick").flatMap({Int($0)}) {e.selection=Set((e.p.tracks[e.selected].midi?.notes ?? []).filter{$0.start>=e.viewStart+8 && $0.pitch>60 && $0.pitch<71}.sorted{$0.start<$1.start}.prefix(n).map(\.id))}
     e.seek(Double(option("at") ?? "2.5")!);e.constrainWindow()
     for _ in 0..<3 {e.redraw();e.displayIfNeeded();RunLoop.main.run(until:Date(timeIntervalSinceNow:0.05))}
     try capture("window")

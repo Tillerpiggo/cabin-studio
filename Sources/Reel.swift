@@ -32,7 +32,7 @@ final class Lasting<Key:Hashable,Value:AnyObject> {
 // What a layer shows after some of its inserts. It stays the same reel while
 // nobody changes the instrument, those inserts or the length of the song.
 final class Reel {
-    struct Key:Hashable {var reel:Int,size:Int,depth:Int,time:Double}
+    struct Key:Hashable {var reel:Int,size:Int,depth:Int,time:Double,ground:Int}
     private struct Subject:Hashable {var parts:[ObjectIdentifier],numbers:[Double],sound:Int}
     let id:Int
     // Their places in memory tell the parts apart, so none may be given away.

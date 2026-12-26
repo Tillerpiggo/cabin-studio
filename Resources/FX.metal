@@ -1,13 +1,15 @@
 #include <metal_stdlib>
 using namespace metal;
 
-// Insert effects. A layer is one instrument drawn alone. Its alpha says how
-// much the pixel is paper: light instruments are 0 and add to what is under
-// them, ink on paper is 1 and hides it. Turning a picture into its negative
-// also turns light into paper and back.
+// Insert effects. A layer is one instrument drawn alone. Its alpha says what a
+// pixel is: 0 is light, which adds to what is behind it, 1 is paper, which goes
+// under everything, and -1 is a solid, which hides what is behind it. Effects
+// that move the picture move its alpha along. Turning light into its negative
+// makes it paper and back, but a solid stays one.
 //
 // u[0] size, beat, mix, taps      u[1] the first four knobs
-// u[2] lane color                 u[3] symmetry strike
+// u[2] lane color, 1 for a solid
+//      among other instruments    u[3] symmetry strike
 // u[4...15] one action each: level, open, shut, age
 // u[16], u[17] current and previous fold: count, style, open, shut
 constexpr sampler soft(filter::linear,address::clamp_to_edge);
@@ -39,6 +41,8 @@ static float3 tinted(float3 c,float turns) {
 }
 static float3 hue(float3 c,float turns) {return max(0.0,tinted(c,turns));}
 static float3 screen(float3 a,float3 b) {return 1-(1-saturate(a))*(1-saturate(b));}
+// How much a pixel hides what is behind it.
+static float solid(float4 c) {return saturate(-c.a);}
 static float2 uv(float2 p) {return p*0.5+0.5;}
 // What an empty page of this layer looks like. Black for light, the paper
 // itself for ink.
@@ -72,21 +76,22 @@ kernel void shrinkLayer(texture2d<float,access::write> out [[texture(0)]],textur
     for(int y=0;y<2;y++) for(int x=0;x<2;x++) c+=in.sample(soft,at+(float2(x,y)-0.5)*0.5*step_);
     out.write(c/4,tid);
 }
-// Lay one finished layer over the picture so far.
+// Lays one finished layer over the picture so far. u: how much of the light
+// behind it its own light takes away, 1 if only the brighter of the two shows,
+// 1 if the alpha under it says where paper is, 1 for the last layer.
 kernel void lay(texture2d<float,access::write> out [[texture(0)]],texture2d<float,access::read> under [[texture(1)]],
-                texture2d<float,access::read> layer [[texture(2)]],uint2 tid [[thread_position_in_grid]]) {
-    float4 a=under.read(tid),b=saturate(layer.read(tid));
+                texture2d<float,access::read> layer [[texture(2)]],constant float4 &u [[buffer(0)]],uint2 tid [[thread_position_in_grid]]) {
+    float4 a=under.read(tid),b=layer.read(tid);
+    float hides=solid(b),page=saturate(b.a),white=u.z>0.5 ? saturate(a.a):0;
+    b.rgb=saturate(b.rgb);
+    float3 back=a.rgb*(1-hides),light=u.y>0.5 ? max(back,b.rgb):b.rgb+back*(1-u.x*b.rgb);
+    // Light cannot show on paper, so there it covers by its brightness.
     float over=smoothstep(0.02,0.75,peak(b.rgb)),above=smoothstep(0.02,0.75,peak(a.rgb));
-    float3 light=mix(screen(a.rgb,b.rgb),mix(a.rgb,b.rgb,over),a.a);
-    float3 paper=mix(mix(b.rgb,a.rgb,above),a.rgb*b.rgb,a.a);
-    out.write(float4(saturate(mix(light,paper,b.a)),max(a.a,b.a)),tid);
-}
-kernel void finishLayers(texture2d<float,access::write> out [[texture(0)]],texture2d<float,access::read> in [[texture(1)]],
-                         uint2 tid [[thread_position_in_grid]]) {
+    light=mix(light,mix(mix(a.rgb,b.rgb,over),b.rgb+back,hides),white);
+    float3 paper=mix(mix(b.rgb,a.rgb,above),a.rgb*b.rgb,white),c=saturate(mix(light,paper,page));
     // A little noise keeps long soft tails free of steps.
-    float d=(hash(float2(tid))-0.5)/255;
-    float3 c=in.read(tid).rgb;
-    out.write(float4(saturate(c+d*step(0.002,peak(c))),1),tid);
+    c+=(hash(float2(tid))-0.5)/255*step(0.002,peak(c));
+    out.write(float4(saturate(c),u.w>0.5 ? 1:max(white,page)),tid);
 }
 
 kernel void echo(texture2d<float,access::write> out [[texture(0)]],texture2d<float> dry [[texture(1)]],
@@ -94,7 +99,7 @@ kernel void echo(texture2d<float,access::write> out [[texture(0)]],texture2d<flo
                  uint2 tid [[thread_position_in_grid]]) {
     float2 p=(float2(tid)+0.5)/u[0].x*2-1;
     float4 now=dry.sample(soft,uv(p));
-    float3 light=0,ink=0;
+    float3 light=0,ink=0;float held=0;
     int count=int(u[0].w);
     for(int k=0;k<count;k++) {
         Tap t=taps[k];
@@ -109,14 +114,18 @@ kernel void echo(texture2d<float,access::write> out [[texture(0)]],texture2d<flo
         else {
             // Mostly the brighter of the two: pictures that fill the frame
             // must not add up to white.
-            float3 old=hue(c.rgb,t.look.y)*fade*1.25;
-            light=mix(max(light,old),screen(light,old),0.22);
+            // Older repeats of a solid stand behind newer ones.
+            float3 old=hue(c.rgb,t.look.y)*fade*1.25*(1-held);
+            light=mix(mix(max(light,old),screen(light,old),0.22),light+old,smoothstep(0.0,0.1,held));
+            held+=(1-held)*min(1.0,solid(c)*fade*1.25);
         }
     }
     // Repeats sit behind the sound that made them.
+    float thing=solid(now);
+    light*=1-thing;
     float3 wet=mix(max(now.rgb,light),screen(now.rgb,light),0.35)+ink;
-    if(now.a>0.5) wet=now.rgb+light+ink;
-    out.write(float4(mix(now.rgb,saturate(wet),min(1.0,u[0].z)),now.a),tid);
+    if(now.a>0.5 || thing>0) wet=now.rgb+light+ink;
+    out.write(mix(now,float4(saturate(wet),now.a>0 ? now.a:-(1-(1-thing)*(1-held))),min(1.0,u[0].z)),tid);
 }
 
 // Adds a past picture to the tail. The caller blurs between additions, so the
@@ -244,8 +253,10 @@ kernel void reverb(texture2d<float,access::write> out [[texture(0)]],texture2d<f
     float3 result;
     if(now.a>0.5) result=saturate(now.rgb+0.72*tanh(1.5*wet));
     else {
-        wet=1-exp(-1.25*max(0.0,wet*color));
-        float3 room=now.rgb*(1-0.45*full);
+        // The room is behind a solid, with only a breath of it in front.
+        float thing=solid(now);
+        wet=(1-exp(-1.25*max(0.0,wet*color)))*(1-0.8*thing);
+        float3 room=now.rgb*(1-0.45*full*(1-thing));
         result=mix(screen(room,wet),max(now.rgb,wet),min(0.75,full*1.3));
     }
     out.write(float4(mix(now.rgb,result,min(1.0,u[0].z)),now.a),tid);
@@ -297,9 +308,12 @@ kernel void invert(texture2d<float,access::write> out [[texture(0)]],texture2d<f
         FLIP(float2(on*step(0.02,s.x),0))
     }}
     flip*=amount;
-    float3 negative=1-c;
+    // Around a solid there is nothing, and nothing has no negative.
+    bool thing=u[2].w>0.5;
+    float3 negative=thing ? max(0.0,solid(now)-c):1-c;
     c=mix(c,negative,flip);
-    float paper=mix(now.a,1-now.a,flip),l=luma(c);
+    if(thing) edge*=solid(now);
+    float was=max(0.0,now.a),paper=thing ? 0:mix(was,1-was,flip),l=luma(c),kind=thing ? now.a:mix(now.a,1-was,flip);
     float g;
     if((g=u[11].x*amount)>0.002) {
         float3 s=0.5-0.5*cos(c*6.2831853*(0.75+0.65*detail)+float3(0,0.7,1.4)+u[11].w*speed);
@@ -330,7 +344,7 @@ kernel void invert(texture2d<float,access::write> out [[texture(0)]],texture2d<f
     }
     c+=edge*glow*0.75*mix(u[2].rgb,float3(1),0.4)*(1-paper*0.4);
     float wet=min(1.0,u[0].z);
-    out.write(float4(mix(now.rgb,saturate(c),wet),mix(now.a,paper,wet)),tid);
+    out.write(float4(mix(now.rgb,saturate(c),wet),mix(now.a,kind,wet)),tid);
 }
 
 kernel void distort(texture2d<float,access::write> out [[texture(0)]],texture2d<float> dry [[texture(1)]],
@@ -451,8 +465,8 @@ kernel void distort(texture2d<float,access::write> out [[texture(0)]],texture2d<
         float3 neon=mix(line/max(0.05,peak(line)),hue(u[2].rgb,0.5*r-t*0.12*speed),min(1.0,0.3+0.5*color))*s+pow(s,4.0)*0.55;
         c=mix(c,now.a>0.5 ? base*(1-neon):neon,g);
     }
-    c+=shine*mix(u[2].rgb,float3(1),0.45)*(1-now.a);
-    out.write(float4(mix(now.rgb,saturate(c),min(1.0,u[0].z)),now.a),tid);
+    c+=shine*mix(u[2].rgb,float3(1),0.45)*(1-max(0.0,now.a))*mix(1.0,solid(mids),u[2].w);
+    out.write(mix(now,float4(saturate(c),mids.a),min(1.0,u[0].z)),tid);
 }
 
 // One fold of the picture. Returns where to look, and how close the nearest
@@ -507,15 +521,15 @@ kernel void symmetry(texture2d<float,access::write> out [[texture(0)]],texture2d
     float4 now=dry.sample(soft,uv(p));
     float3 base=now.a>0.5 ? ground(dry):float3(0);
     float px=2/u[0].x,strike=u[3].x,sweep=atan2(p.x,-p.y)/6.2831853+0.5;
-    float3 c=now.rgb;
+    float4 c=now,bed=float4(base,max(0.0,now.a));
     float light=0;
     for(int k=1;k>=0;k--) {
         float4 s=u[16+k];
         if(s.x<1 || s.w>=1) continue;
         float3 f=fold(p,s.x,s.y,u,k==0 ? strike:0);
-        float3 seen=dry.sample(s.y<0.5 ? soft:folded,uv(f.xy)).rgb;
-        if(s.y<0.5) seen=mix(base,seen,smoothstep(1.0,0.93,max(abs(f.x),abs(f.y))));
-        if(s.y>2.5) seen=mix(base,seen,smoothstep(0.02,0.16,length(p)));
+        float4 seen=dry.sample(s.y<0.5 ? soft:folded,uv(f.xy));
+        if(s.y<0.5) seen=mix(bed,seen,smoothstep(1.0,0.93,max(abs(f.x),abs(f.y))));
+        if(s.y>2.5) seen=mix(bed,seen,smoothstep(0.02,0.16,length(p)));
         // The fan opens from the bottom and closes the same way.
         float fan=smoothstep(0.0,0.02,s.z*1.03-sweep)*(1-s.w);
         c=mix(c,seen,fan);
@@ -523,8 +537,10 @@ kernel void symmetry(texture2d<float,access::write> out [[texture(0)]],texture2d
         light=mix(light,seam*(0.13+0.6*strike*(1-k)),fan);
         if(s.z<0.995) light+=exp(-pow((s.z*1.03-sweep)*46,2.0))*0.55*u[1].y*(1-s.w)*smoothstep(0.02,0.2,length(p));
     }
-    c+=(now.a>0.5 ? -0.5:1.0)*light*mix(u[2].rgb,float3(1),0.35);
-    out.write(float4(mix(now.rgb,saturate(c),min(1.0,u[0].z)),now.a),tid);
+    // The seams of a solid shine on it, not in the empty space between.
+    light*=mix(1.0,solid(c),u[2].w);
+    c.rgb=saturate(c.rgb+(now.a>0.5 ? -0.5:1.0)*light*mix(u[2].rgb,float3(1),0.35));
+    out.write(mix(now,c,min(1.0,u[0].z)),tid);
 }
 
 // Mute: every pad says how far gone the instrument is, 0 to 1. The alpha goes
@@ -558,7 +574,8 @@ kernel void mute(texture2d<float,access::write> out [[texture(0)]],texture2d<flo
 // Clones: the instrument as cards in space. place is the middle and half the
 // size, turn a quaternion, look the brightness, the hue and whether the card
 // turns with the structure, and how much it covers what is behind it. view is
-// the eye's distance, how far the structure has unfolded, paper, and round.
+// the eye's distance, how far the structure has unfolded, 1 for paper or -1
+// for a solid, and round.
 struct CloneCard {float4 place,turn,look;};
 struct CardOut {float4 at [[position]];float2 p;float gain [[flat]],hue [[flat]],cover [[flat]];};
 constexpr sampler sized(filter::linear,mip_filter::linear,address::clamp_to_edge);
@@ -576,23 +593,24 @@ vertex CardOut cloneCard(uint corner [[vertex_id]],uint i [[instance_id]],consta
     return o;
 }
 fragment float4 clonePicture(CardOut in [[stage_in]],texture2d<float> t [[texture(0)]],constant float4 &view [[buffer(1)]]) {
-    float3 c=t.sample(sized,uv(in.p),bias(-0.7)).rgb;
+    float4 seen=t.sample(sized,uv(in.p),bias(-0.7));
+    float3 c=seen.rgb;
     // No copy shows the frame of its picture. Round ones are little globes.
     float frame=max(abs(in.p.x),abs(in.p.y));
     float cut=mix(1.0,view.w>0.5 ? smoothstep(1.0,0.80,length(in.p)):smoothstep(1.0,0.88,frame),view.y);
-    float body=smoothstep(0.03,0.40,peak(abs(c)))*cut*in.cover;
+    float body=max(smoothstep(0.03,0.40,peak(abs(c)))*in.cover,seen.a*step(0.001,in.cover))*cut;
     if(abs(in.hue)>0.001) c=view.z>0.5 ? tinted(c,in.hue):hue(c,in.hue);
     return float4(c*cut*in.gain,saturate(body));
 }
 kernel void cloneSource(texture2d<float,access::write> out [[texture(0)]],texture2d<float> dry [[texture(1)]],
                         uint2 tid [[thread_position_in_grid]]) {
     float4 c=dry.read(tid);
-    out.write(float4(c.a>0.5 ? c.rgb-ground(dry):c.rgb,1),tid);
+    out.write(float4(c.a>0.5 ? c.rgb-ground(dry):c.rgb,solid(c)),tid);
 }
 kernel void cloneFinish(texture2d<float,access::write> out [[texture(0)]],texture2d<float> dry [[texture(1)]],
                         texture2d<float> stage [[texture(2)]],constant float4 *u [[buffer(0)]],uint2 tid [[thread_position_in_grid]]) {
-    float4 now=dry.read(tid);
-    float3 c=stage.read(tid).rgb;
+    float4 now=dry.read(tid),all=stage.read(tid);
+    float3 c=all.rgb;
     if(now.a>0.5) c=saturate(ground(dry)+c);
     else {
         // Where many copies meet, keep the color and let only the very
@@ -601,5 +619,5 @@ kernel void cloneFinish(texture2d<float,access::write> out [[texture(0)]],textur
         float3 full=mix(c*held/max(top,1e-4),float3(1),0.45*smoothstep(1.3,5.0,top));
         c=mix(saturate(c),full,u[1].y);
     }
-    out.write(float4(mix(now.rgb,c,min(1.0,u[0].z)),now.a),tid);
+    out.write(mix(now,float4(c,u[1].z<-0.5 ? -all.a:now.a),min(1.0,u[0].z)),tid);
 }

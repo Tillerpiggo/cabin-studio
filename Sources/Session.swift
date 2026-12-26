@@ -166,6 +166,8 @@ struct Scene {
     // `bare` pictures stand on black. `nightly` is false when Rush leaves its
     // night sky out.
     var bare=false,nightly=true
+    // All that is on stage, while only some of it is drawn.
+    var company:Cast?
     // The editor passes its index, which has most of this from the last edit.
     init(_ input:Project,_ clip:Clip?=nil,_ index:EditIndex?=nil) {
         var p=input
@@ -219,7 +221,7 @@ struct Scene {
     func nearby(_ r:Int,_ time:Double)->[E] {
         let t=Float(time), n=Float(project.length), row=events[r]
         if row.isEmpty {return []}
-        let bars=cast.once("events \(r)"){Bars(row.map{(Double($0.t),Double($0.t+$0.d))})}
+        let bars=cast.once("events \(r)",of:-1){Bars(row.map{(Double($0.t),Double($0.t+$0.d))})}
         var out=[E]()
         for loop in (project.looping ? -1...2 : 0...0) {
             let delta=Float(loop)*n,x=Double(t-delta)

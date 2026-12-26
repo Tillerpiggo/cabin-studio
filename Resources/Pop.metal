@@ -215,6 +215,7 @@ kernel void print(texture2d<float,access::write> out [[texture(0)]],texture2d<fl
     float n=out.get_width();float4 c=0;
     for(int k=0;k<4;k++) c+=page((float2(id)+float2(k==0 ? 0.375:k==1 ? 0.875:k==2 ? 0.125:0.625,k==0 ? 0.125:k==1 ? 0.375:k==2 ? 0.625:0.875))/n*2-1,u,1.2/n)*0.25;
     c*=min(1.0,u[1].w);
-    float3 base=u[0].w>0.5 ? under.read(id).rgb*(1-c.a):float3(0);
-    out.write(float4(saturate(base+c.rgb),1),id);
+    // u[0].w: 0 alone, 1 over a picture, 2 as a layer that says what it hides.
+    float3 base=u[0].w>0.5 && u[0].w<1.5 ? under.read(id).rgb*(1-c.a):float3(0);
+    out.write(float4(saturate(base+c.rgb),u[0].w>1.5 ? -c.a:1),id);
 }

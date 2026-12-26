@@ -174,8 +174,14 @@ under "Clips above the keys". A panel too low for both leaves its room to the ke
 ## Effects and mixing
 
 FX.swift defines the first five effects and runs a track's inserts on its layer
-before the layers are combined. Copies of a track that differ only in their
-effects share one drawing of the instrument. An effect is a track with its own
+before the layers are combined. Only a track with an effect that sounds right now
+is drawn as a layer, in its usual place between the others. All the rest is drawn
+as if there were no effects. The alpha of a layer says what it is made of: 0 is
+light, which adds to what is behind it, -1 is solid and hides it, and 1 is paper,
+which goes under everything. Effects move the alpha along with the colors, so
+solid things stay solid. Copies of a track that differ only in their
+effects share one drawing of the instrument. Models of Exhibit drawn apart still
+share their room: its camera, light and floor. An effect is a track with its own
 MIDI lane that points at its host. Rack.swift draws the channel strip, Plugin.swift the
 device windows and presets, and MixerView.swift the mixer. Daw.swift holds
 markers, the clipboard, quantize, nudging, MIDI Learn and the ruler's loop

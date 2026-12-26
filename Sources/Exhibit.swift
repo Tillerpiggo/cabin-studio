@@ -78,9 +78,11 @@ extension Diorama {
         s.wire=blend(tone,V3(1,1,1),0.15)*1.5
         // Air between the rows of a crowd.
         s.thick+=0.10*crowd*(c.look==2 ? 0.6:1);s.clear-=0.6*crowd
+        if c.guest {s.sparks=[];s.beams=[]}
         var from = -there.reduce(0,+)/2
         for (k,own) in each.enumerated() where there[k]>0.002 {
-            s.stand(own,V3((from+there[k]/2)*(2.05-0.12*min(3,wide)),0,0),1-there[k]);from+=there[k]
+            if c.shows(k) {s.stand(own,V3((from+there[k]/2)*(2.05-0.12*min(3,wide)),0,0),1-there[k])}
+            from+=there[k]
         }
         return s
     }
