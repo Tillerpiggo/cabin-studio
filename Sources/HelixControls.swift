@@ -3,11 +3,14 @@ import AppKit
 extension Editor {
     func addHelix(_ instrument:Int=helixID) {
         let index=p.tracks.count
+        var fresh=Track.visual(instrument)
+        fresh.greet(pos,p.length)
         edit{q in
-            q.tracks.append(.visual(instrument))
+            q.tracks.append(fresh)
         }
         openDock(index);all=false
         message(instruments[instrument]+" · ⌘K for Musical Typing · Click a row name to reassign it")
+        if let c=fresh.midi?.regions?.first {_=editWords(index,c)}
     }
     func setEffect(_ pitch:Int,_ effect:Int) {
         let r=selected

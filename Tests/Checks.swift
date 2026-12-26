@@ -8,6 +8,8 @@ import QuartzCore
 private let checks:[(String,()throws->Void)]=[
     ("--model-look",lookAtModels),
     ("--shot",shoot),
+    ("--words-check",wordsCheck),
+    ("--words-sheets",wordSheets),
     ("--model-finish",finishModels),
     ("--staged-check",checkStaged),
     ("--fx-check",fxChecks),
@@ -39,6 +41,7 @@ private let windowChecks:[(String,(Editor,@escaping (String)throws->Void)throws-
     ("--home-ui",{e,_ in try homeUI(e)}),
     ("--model-ui",modelUI),
     ("--direct-ui",directUI),
+    ("--words-ui",wordsUI),
     ("--window",windowPicture),
 ]
 private func attempt(_ run:()throws->Void)->Bool {

@@ -93,16 +93,16 @@ class Desk:NSView,Board {
 struct DeviceState:Codable,Equatable {
     var values:[Double],extra:[String:Double]?
     var helixMode:Int?,loomPlay:Int?,loomInner:Int?,loomTurn:Int?,burstMode:Int?,bassMode:Int?,riftBuild:Bool?,murmurPath:Int?
-    var rig:CloneRig?,model:String?
+    var rig:CloneRig?,model:String?,styles:[Int:WordStyle]?
 }
 struct DevicePreset:Codable,Equatable {var name:String,state:DeviceState}
 extension Track {
     var device:DeviceState {
-        get {DeviceState(values:knobPaths.map{self[keyPath:$0]},extra:extra,helixMode:helixMode,loomPlay:loomPlay,loomInner:loomInner,loomTurn:loomTurn,burstMode:burstMode,bassMode:bassMode,riftBuild:riftBuild,murmurPath:murmurPath,rig:rig,model:model)}
+        get {DeviceState(values:knobPaths.map{self[keyPath:$0]},extra:extra,helixMode:helixMode,loomPlay:loomPlay,loomInner:loomInner,loomTurn:loomTurn,burstMode:burstMode,bassMode:bassMode,riftBuild:riftBuild,murmurPath:murmurPath,rig:rig,model:model,styles:styles)}
         set {
             for (j,v) in newValue.values.enumerated() where j<5 {self[keyPath:knobPaths[j]]=clamp(v,0,knobLimits[j])}
             extra=newValue.extra;helixMode=newValue.helixMode;burstMode=newValue.burstMode;bassMode=newValue.bassMode
-            loomPlay=newValue.loomPlay;loomInner=newValue.loomInner;loomTurn=newValue.loomTurn;riftBuild=newValue.riftBuild;murmurPath=newValue.murmurPath;rig=newValue.rig;model=newValue.model
+            loomPlay=newValue.loomPlay;loomInner=newValue.loomInner;loomTurn=newValue.loomTurn;riftBuild=newValue.riftBuild;murmurPath=newValue.murmurPath;rig=newValue.rig;model=newValue.model;styles=newValue.styles
         }
     }
     // A preset only names what it changes. The octave of the pads is not part

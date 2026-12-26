@@ -2,7 +2,7 @@ import AppKit
 
 struct BarSlice {
     var automation=[[String:[Int:Double]]]()
-    var parts=[UUID:[Pitch]]()
+    var parts=[UUID:[Pitch]](),blocks=[UUID:[MIDIRegion]]()
     var hits:[[Int:Hit]], keys:[[Int:Double]]
     init(_ p:Project,_ b:Int){
         let start=b*16
@@ -13,6 +13,8 @@ struct BarSlice {
         }
         for track in p.tracks {
             if let m=track.midi {parts[m.id]=m.performedNotes().filter{Int($0.start/4)==b}.map{$0.shifted(-Double(b*4))}}
+            // On a Text track a bar takes its words along, in a block of its own.
+            if track.instrument==textID,let m=track.midi {blocks[m.id]=m.cut(Double(b*4),Double(b*4+4)).map{$0.at($0.start-Double(b*4))}}
         }
         hits=p.tracks.map{slice($0.hits)}
         keys=p.tracks.map{slice($0.envelope)}
@@ -21,7 +23,11 @@ struct BarSlice {
     func paste(_ q:inout Project,_ b:Int,only:Int?=nil,offset:Int=0) {
         for r in q.tracks.indices where only==nil || only==r {
             if let id=q.tracks[r].midi?.id,let events=parts[id] {
-                q.tracks[r].midi?.prepareBar(b)
+                if only==nil,let clips=blocks[id],!clips.isEmpty || q.tracks[r].midi?.regions != nil {
+                    q.tracks[r].midi?.clear(Double(b*4),Double(b*4+4))
+                    let all=(q.tracks[r].midi?.regions ?? [])+clips.map{$0.at($0.start+Double(b*4))}
+                    q.tracks[r].midi?.regions=all.sorted{$0.start<$1.start}
+                }else{q.tracks[r].midi?.prepareBar(b)}
                 q.tracks[r].midi?.notes.removeAll{Int($0.start/4)==b}
                 for note in events {
                     let time=(note.start+Double(offset)/4+4).truncatingRemainder(dividingBy:4)+Double(b*4)

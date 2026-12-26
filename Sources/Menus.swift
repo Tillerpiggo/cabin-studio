@@ -131,7 +131,7 @@ extension Editor {
                 self.openDock(r);self.rollStart=c.start;self.rollLength=c.length;self.rollFollow=false;self.constrainWindow()
             })
         }
-        return list+[.line]+clipboardItems()+[.line,
+        return wordItems(r,c)+list+[.line]+clipboardItems()+[.line,
             trackRow(r),.line,
             MenuItem(n>1 ? "Delete \(n) Regions":"Delete Region",art:.symbol("trash"),shortcut:"⌫"){self.removeRegions()}]
     }

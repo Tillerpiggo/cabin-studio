@@ -109,7 +109,7 @@ extension Editor {
                 if rect.width>=8 {
                     box(R(x:rect.minX+2,y:lineY-0.6,width:max(1,(rect.width-4)*note.velocity),height:1.3),ground,0.5,0.64)
                 }
-                if rect.width>34 && rect.height>15 {
+                if rect.width>(lane.instrument==textID ? 17:34) && rect.height>15 {
                     let label=word(r,note) ?? (lane.visualFX ? lane.effectNames[lane.effect(note.pitch)]:pitchName(note.pitch))
                     text(label,rect.minX+4,rect.midY-1.8,10,ground,.bold,0,false,rect.width-9)
                 }

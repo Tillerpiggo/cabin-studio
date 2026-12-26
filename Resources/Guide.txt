@@ -321,6 +321,59 @@ Speed how fast you fly, and Twist how far the tunnel winds. At a Speed of 1 a
 hoop of light passes on every beat. The voice color turns the whole palette
 round the color wheel. The last color, white, makes it black and white.
 
+PUT WORDS ON THE STAGE    /    TEXT
+
+Choose File → Load Text · A Word for Every Note, or File → Add Text Visual Track
+in your own project. A new track starts with four words and a field in which you
+can type over them. Text is silent.
+
+Words belong to a MIDI region, and every note in it says the next one.
+Double-click a region, or choose Edit Words… from its right-click menu, and
+type. Return keeps the words, Esc drops them and Tab goes on to the next region.
+In a region without notes every word gets one, spread evenly. Move those, draw
+more or play your own, and they still say their words in order. The field tells
+you when words are left over or notes have nothing to say.
+
+Paste a whole verse and every line goes to a region of its own. Option-Return
+begins a new line.
+
+re|peat     Splits a word. Each syllable takes a note, and they build up.
+!oh yes!    Puts several words on one note.
+_           Keeps one note silent.
+
+Words stay on their notes when you copy, loop, split, stretch or move a region,
+and nothing you do in one region changes the words of another. To make one
+phrase of several regions, select them and choose Join Regions from the
+right-click menu.
+
+The pitch of a note chooses how its word looks and moves.
+
+Pad   Note   Style
+ Z     C4    Slam. Hits the stage from the front and shakes.
+ X     C♯4   Type. A typewriter with a cursor that waits on the beat.
+ C     D4    Tall. Letters grow to the height of the stage, one by one.
+ V     D♯4   Slice. Cut into strips that slide together.
+ B     E4    Neon. Rings of light leave the outline of the word.
+ N     F4    Rows. The word runs past in rows across the whole stage.
+ M     F♯4   Ring. Written round circles that turn against each other.
+ ,     G4    Wall. The words of a phrase build a poster.
+ .     G♯4   Window. Cut out of a sheet, so what is behind it shows through.
+ /     A4    Block. Solid letters that swing in depth.
+ Q     A♯4   Title. Fine letters come out of a blur, like the start of a film.
+ W     B4    Collage. Every letter torn out of another magazine.
+
+Pads played live say the words of the region at the playhead, one for each hit.
+Notes in other octaves work the same way.
+
+In the device window, choose a style and give it another typeface, color or
+size. The last menu says where words go: One word shows them one after the other,
+Line, Stack and Scatter keep a place for each word of the phrase from the start.
+Presets change all twelve styles together. Size, Weight, Motion and Spacing can
+be automated. At a Motion of 0 words stand still.
+
+Text stands in front of the other instruments, and the Text track that is higher
+in the list in front of the lower one. Long words shrink until they fit.
+
 DRESS WHATEVER IS PLAYING    /    MASQUE
 
 Choose File → Load Masque · Dancing Masks, or File → Add Masque Visual Track in
@@ -1055,6 +1108,7 @@ FX  Murmur             A million particles that fly from shape to shape
 FX  Masque             Dancing masks that restyle the stage under them
 FX  Solids             Ray-traced objects, one for each note
 FX  Pop                Flat, loud shapes that step on the beat
+FX  Text               Words, one for each note, in twelve moving styles
 FX  Exhibit            Any 3D model, yours or the studio's, played with pads
 FX  Glade              A garden at night that wakes plant by plant
 

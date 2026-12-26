@@ -52,7 +52,7 @@ external rendering tools or network services. `./release.sh` makes the signed
 and notarized download.
 
 The default session is Lattice. Pass `--helix`, `--rosette`, `--loom`, `--rift`, `--murmur`,
-`--masque`, `--solids`, `--pop`, `--hyperspace` or `--passage` for the other visual demos.
+`--masque`, `--solids`, `--pop`, `--hyperspace`, `--passage` or `--text` for the other visual demos.
 All are procedurally generated from MIDI events. Each lane stores optional
 per-pitch overrides. Concurrent lanes of one type feed the same field.
 Helix.swift evaluates the live or scheduled envelopes and shares a Metal
@@ -131,6 +131,19 @@ even number of hoops, so its ends meet. Edges get two extra rays and the rest
 keep one. The threads of a tile share those few pixels out, so none waits for
 another. Run --passage-check with --logic, --looks, --smooth, --stills or
 --speed for one part. --looks writes a sheet of all 64 to build/PassageLooks.png.
+
+Text puts words on the stage. A MIDI region holds a phrase, and WordLines.swift
+gives its words to its notes in turn, so nothing that happens in one region can
+move words in another. To place, cut or stretch a region use `at`, `piece` and
+`stretched` in WordEdits.swift instead of making a new one. They keep every word
+on its note, and `Part.join` is the way back. WordType.swift turns letters into
+outlines made of short lines and keeps them in a cache with a limit. For each
+pixel Words.metal finds the nearest line and which side of it is inside, so
+letters are exact at any size while they stretch, swell, turn or stand in depth.
+WordLooks.swift holds the twelve styles, each a function from the beat to the
+places of the letters. WordField.swift is the field to type in. Run --words-check
+for the rules, --screens --words-ui for typing in the window and --words-sheets
+for contact sheets, with options like pads=0,7 words=so+long layout=2 at=0.3,2.
 
 Models come from Blender. art/models holds the scripts that build them and the
 finished .blend files. Resources/Blender/export.py runs inside Blender and turns

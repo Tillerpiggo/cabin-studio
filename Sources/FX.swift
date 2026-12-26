@@ -378,6 +378,8 @@ extension Track {
     var look:Track {
         var t=self
         t.name="";t.mute=false;t.solo=false;t.pan=nil;t.parent=nil;t.laneOrder=nil;t.host=nil;t.hits=[:];t.midi=nil
+        // Two Text tracks can have the same notes and say something else.
+        if instrument==textID {t.midi=Part(id:UUID(uuid:UUID_NULL),regions:midi?.regions)}
         return t
     }
 }

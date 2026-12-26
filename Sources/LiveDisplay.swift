@@ -80,6 +80,7 @@ extension Editor {
         let work={ () -> [CGImage] in
             instruments.indices.map { i in
                 if let s=Staging.of(i) {return Scene(s.demo()).render(s.still,size:160)}
+                if i==textID {return Scene(.textDemo()).render(23.8,size:160)}
                 var q=Project.beat()
                 for r in 0..<3 {q.tracks[r].instrument=i}
                 return Scene(q).render(i==6 ? 0.78:i==loomID ? 1:0.27,size:160)

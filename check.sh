@@ -25,7 +25,9 @@ checks="--screens --clips-ui
 --fx-check
 --rift-check
 --masque-check
+--words-check
 --screens --direct-ui
+--screens --words-ui
 --screens --model-ui
 --screens --quantize-ui
 --screens --rack-ui

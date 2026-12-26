@@ -75,7 +75,7 @@ extension Part {
         temp.regions=[c]
         notes.removeAll{c.contains($0.start)}
         notes+=temp.performedNotes(true)
-        regions?[i].cycle=c.length
+        regions?[i]=c.piece(c.start,c.end,source)
     }
     mutating func prepareBar(_ bar:Int,delete:Bool=false){
         let a=Double(bar*4),b=a+4
@@ -86,6 +86,7 @@ extension Part {
                 if c.end<=a {return c}
                 var next=c
                 if c.start>=b {next.start-=4;return next}
+                next.words=c.without(a,b,notes)
                 next.start=min(a,c.start)
                 next.length-=min(c.end,b)-max(c.start,a)
                 next.cycle=next.length
@@ -131,7 +132,7 @@ extension Editor {
         if clip.start<rollStart || clip.end>rollStart+rollVisible {
             rollStart=clip.start;rollFollow=false;constrainWindow()
         }
-        message("New region · ⌘-click in Piano to draw notes")
+        if !editWords(r,clip) {message("New region · ⌘-click in Piano to draw notes")}
     }
     func splitRegion(_ r:Int,_ c:MIDIRegion,_ beat:Double){
         split([RegionKey(r,c)],beat)
@@ -141,9 +142,10 @@ extension Editor {
     private func split(_ keys:[RegionKey],_ beat:Double){
         let cut=(beat*4).rounded()/4,keys=keys.filter{cut-$0.clip.start>=0.25 && $0.clip.end-cut>=0.25}
         guard let first=keys.first else{message("Place the playhead inside a region, then press ⌘T");return}
-        let rights=keys.map{RegionKey($0.lane,MIDIRegion(start:cut,cycle:$0.clip.end-cut,length:$0.clip.end-cut,quantize:$0.clip.quantize))}
+        func part(_ k:RegionKey,_ a:Double,_ b:Double)->MIDIRegion {k.clip.piece(a,b,p.tracks[k.lane].midi?.notes ?? [])}
+        let rights=keys.map{RegionKey($0.lane,part($0,cut,$0.clip.end))}
         let rows=zip(keys,rights).map{k,right in
-            (regionRows[k.lane].filter{$0 != k.clip}+[MIDIRegion(start:k.clip.start,cycle:cut-k.clip.start,length:cut-k.clip.start,quantize:k.clip.quantize),right.clip]).sorted{$0.start<$1.start}
+            (regionRows[k.lane].filter{$0 != k.clip}+[part(k,k.clip.start,cut),right.clip]).sorted{$0.start<$1.start}
         }
         edit{q in
             for (k,row) in zip(keys,rows) {
@@ -293,7 +295,7 @@ extension Editor {
             if len<0.25 && !rows.isEmpty {
                 let i=rows.count-1
                 rows[i].cycle+=len;rows[i].length+=len
-            }else{rows.append(MIDIRegion(start:start,cycle:len,length:len,quantize:c.quantize))}
+            }else{rows.append(c.piece(start,start+len,p.tracks[r].midi?.notes ?? []))}
             start+=len
         }
         edit{q in

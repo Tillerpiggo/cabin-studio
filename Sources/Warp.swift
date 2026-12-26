@@ -87,11 +87,8 @@ extension Track {
         let scale:Double?=w.kind == .half ? 2:w.kind == .quick ? 0.5:nil
         if keep,let k=scale,let old=m.regions,old.allSatisfy({$0.cycle*k>=0.25}) {
             m.notes=m.notes.flatMap(w.land)
-            m.regions=old.map{MIDIRegion(start:w.places($0.start)[0],cycle:$0.cycle*k,length:$0.length*k)}
-        }else{
-            m.notes=m.performedNotes(true).flatMap(w.land)
-            m.regions=nil
-        }
+            m.regions=old.map{$0.stretched(w.places($0.start)[0],k)}
+        }else{m.scatter(w.length,w.land)}
         m.notes.sort{$0.start<$1.start}
         m.quantize=nil
         midi=m
@@ -152,7 +149,7 @@ extension Project {
         for (r,list) in Dictionary(grouping:keys,by:\.lane) {
             guard var m=tracks[r].midi else{return nil}
             let old=list.map(\.clip),rest=rows[r].filter{!old.contains($0)}
-            let new=old.map{MIDIRegion(start:a+($0.start-a)*k,cycle:$0.cycle*k,length:$0.length*k)}
+            let new=old.map{$0.stretched(a+($0.start-a)*k,k)}
             guard new.allSatisfy({c in c.cycle>=0.25 && !rest.contains{$0.start<c.end-1e-6 && $0.end>c.start+1e-6}}) else{return nil}
             for i in m.notes.indices {
                 guard let c=old.first(where:{$0.contains(m.notes[i].start)}) else{continue}
@@ -182,7 +179,7 @@ extension Project {
             let notes=m.performedNotes(true).filter{$0.start>=a && $0.start<b}
             next.notes+=notes.map{n in var q=n;q.id=UUID();q.start+=c-a;q.settle();return q}
             if m.regions != nil {
-                next.regions=((next.regions ?? [])+m.cut(a,b).map{MIDIRegion(start:$0.start+c-a,cycle:$0.length,length:$0.length,quantize:$0.quantize)}).sorted{$0.start<$1.start}
+                next.regions=((next.regions ?? [])+m.cut(a,b).map{$0.at($0.start+c-a)}).sorted{$0.start<$1.start}
             }
             var t=tracks[r]
             t.midi=next
@@ -211,16 +208,17 @@ extension Part {
     func cut(_ a:Double,_ b:Double)->[MIDIRegion] {
         (regions ?? []).compactMap{c in
             let x=max(a,c.start),y=min(b,c.end)
-            return y-x>=0.25 ? MIDIRegion(start:x,cycle:y-x,length:y-x,quantize:c.quantize):nil
+            return y-x>=0.25 ? c.piece(x,y,notes):nil
         }
     }
     // Empties a range. A loop that reaches into it is written out first.
     mutating func clear(_ a:Double,_ b:Double) {
         for c in regions ?? [] where c.start<b && c.end>a {unlink(c)}
+        let all=notes
         notes.removeAll{$0.start>=a && $0.start<b}
         regions=regions?.flatMap{c -> [MIDIRegion] in
             guard c.start<b,c.end>a else{return [c]}
-            func part(_ x:Double,_ y:Double)->MIDIRegion? {y-x>=0.25 ? MIDIRegion(start:x,cycle:y-x,length:y-x,quantize:c.quantize):nil}
+            func part(_ x:Double,_ y:Double)->MIDIRegion? {y-x>=0.25 ? c.piece(x,y,all):nil}
             return [part(c.start,a),part(b,c.end)].compactMap{$0}
         }
     }

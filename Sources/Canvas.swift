@@ -136,11 +136,11 @@ extension Scene {
         let helix=visualData(helixID,time,midi,pads),lattice=visualData(latticeID,time,midi,pads)
         let passage=passageView(time,midi,pads),swarm=murmurSky(time,midi,pads)
         let solids=shapeStage(solidsID,time,midi,pads),pop=shapeStage(popID,time,midi,pads)
-        let rosette=rosettePage(time,midi,pads),loom=loomPage(time,midi,pads)
+        let rosette=rosettePage(time,midi,pads),loom=loomPage(time,midi,pads),words=wordPage(time,midi,pads)
         // Pictures that mix with others stand on the night sky, and on black
         // when they are drawn alone for an effect.
         let sets=stagings.compactMap{s in diorama(s,time,input,guest:start == .floor).map{(s,$0)}}
-        let empty=frame==nil && sets.isEmpty && helix==nil && lattice==nil && passage==nil && swarm==nil && solids==nil && pop==nil && rosette==nil && loom==nil
+        let empty=frame==nil && sets.isEmpty && helix==nil && lattice==nil && passage==nil && swarm==nil && solids==nil && pop==nil && rosette==nil && loom==nil && words==nil
         if (!wet || !paths.isEmpty) && (mixed || empty),let engine=Stage.engine {
             if bare && paths.isEmpty {add("night",0){take.clear($1,over ? 0:1)}}
             else{
@@ -197,6 +197,12 @@ extension Scene {
         stand(rosetteID...rosetteID)
         if let loom,let engine=Loom.engine {add("loom",loomID){engine.encode(take,loom,$0,$1)}}
         stand(loomID...loomID)
+        // Words stand in front of everything, so that they can always be read.
+        if let words,let engine=Typesetter.engine {
+            let layer=over || paged
+            add("words",textID){engine.encode(take,words,$0,$1,layer:layer)}
+        }
+        stand(textID...textID)
 
         guard !steps.isEmpty else{take.clear(out,over ? 0:1);return}
         // From the last step that needs a sheet of its own, all share `out`.

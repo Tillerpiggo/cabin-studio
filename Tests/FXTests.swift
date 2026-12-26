@@ -236,8 +236,8 @@ func fxChecks()throws {
     let args=CommandLine.arguments,only=args.firstIndex(of:"--only").map{args[$0+1].lowercased().split(separator:",").map(String.init)}
     func on(_ s:String)->Bool {only?.contains(s.lowercased().replacingOccurrences(of:" ",with:"-")) ?? true}
     let n=240
-    for host in instruments.indices where !overlays.contains(host) && host != textID && on(instruments[host]) {
-        var plain=(host==loomID ? Project.loomDemo():host==rosetteID ? .rosetteDemo():host==murmurID ? .murmurDemo():host==helixID ? .helixDemo():host==latticeID ? .latticeDemo():host==solidsID ? .solidsDemo():host==popID ? .popDemo():host==passageID ? .passageDemo():Staging.of(host)?.demo() ?? .beat(1)).forEditing()
+    for host in instruments.indices where !overlays.contains(host) && on(instruments[host]) {
+        var plain=(host==textID ? Project.textDemo():host==loomID ? .loomDemo():host==rosetteID ? .rosetteDemo():host==murmurID ? .murmurDemo():host==helixID ? .helixDemo():host==latticeID ? .latticeDemo():host==solidsID ? .solidsDemo():host==popID ? .popDemo():host==passageID ? .passageDemo():Staging.of(host)?.demo() ?? .beat(1)).forEditing()
         if host<helixID {plain.tracks[0].instrument=host}
         let r=plain.tracks.firstIndex{$0.instrument==host}!
         var q=plain;q.version=5

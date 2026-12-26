@@ -173,8 +173,9 @@ struct Scene {
         var p=input
         for r in p.tracks.indices {
             if let m=p.tracks[r].midi,m.regions?.contains(where:{$0.repeats})==true {
+                let words=p.tracks[r].instrument==textID
                 p.tracks[r].midi?.notes=index?.played(r,m) ?? m.performedNotes()
-                p.tracks[r].midi?.regions=nil
+                p.tracks[r].midi?.regions=words ? m.laps:nil
             }
         }
         project=p;cast=Cast(p)

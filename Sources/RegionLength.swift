@@ -97,7 +97,7 @@ extension Editor {
             let label=max(lane.minX,rect.minX)+7
             if rect.maxX-label>55 && lane.height>12 {
                 let suffix=(clip.quantize.map{"  ·  Q "+$0.title} ?? "")+(clip.repeats ? "   ↻":"")
-                text(p.tracks[r].name+suffix,label,lane.midY,10.5,active ? ground:white,.semibold,0,false,rect.maxX-label-27)
+                text((clip.words ?? p.tracks[r].name)+suffix,label,lane.midY,10.5,active ? ground:white,.semibold,0,false,rect.maxX-label-27)
             }
             zone(rect.intersection(lane),"Select region · Drag to move · ⌥ drag to copy · Delete to remove"){pt,first in
                 if first {self.startRegion(r,clip,pt,false,piano:true)}else{self.updateRegion(pt)}

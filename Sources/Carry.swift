@@ -59,10 +59,12 @@ extension Editor {
         let r=p.tracks.count
         var fresh=Track.visual(i)
         if !fresh.visualFX {fresh=Track(name:instruments[i],color:r%tones.count,instrument:i,midi:Part())}
+        fresh.greet(pos,p.length)
         edit{q in q.tracks.append(fresh);q.place([.lane(r)],in:folder,before:mark)}
         if let folder {folded.remove(folder);rebuildStrips()}
         all=false;openDock(r);pickLane(r)
         message("Added \(fresh.name) · ⌘K for Musical Typing · R to record")
+        if let c=fresh.midi?.regions?.first {_=editWords(r,c)}
     }
     // The track keeps its notes, color, sound, knobs and effects.
     func swapInstrument(_ r:Int,_ i:Int){
