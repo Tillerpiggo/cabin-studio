@@ -114,7 +114,7 @@ extension Scene {
             }
             return list.map{gathered($0,lead.passageLands)}
         }
-        let scores=fresh.isEmpty ? cast.once("passage",written):written()
+        let scores=fresh.isEmpty ? cast.once("passage",of:passageID,written):written()
         return (0..<3).map{kind in
             let score=scores[kind],count=score.count,base=only(lead.passageBase(kind))
             func hit(_ i:Int)->Choice? {

@@ -46,20 +46,22 @@ static float3 night(float2 p,float n) {
     return float3(4,7,13)+float3(12,21,32)*exp(-dot(p,p)/(290000*k*k));
 }
 static float3 whole(float3 c) {return floor(min(c,255.0))/255;}
-static void mirror(texture2d<float,access::write> out,uint2 at,float3 c) {
+static void mirror(texture2d<float,access::write> out,uint2 at,float3 c,float alpha=1) {
     uint h=out.get_width()/2;
-    for(int k=0;k<4;k++) out.write(float4(c,1),uint2(k&1 ? h-1-at.x:h+at.x,k&2 ? h-1-at.y:h+at.y));
+    for(int k=0;k<4;k++) out.write(float4(c,alpha),uint2(k&1 ? h-1-at.x:h+at.x,k&2 ? h-1-at.y:h+at.y));
 }
 // The nearer of a point and its mirror across the diagonal, four to a pixel.
 kernel void fold(texture2d<float,access::write> out [[texture(0)]],texture2d<float,access::read> skin [[texture(1)]],
                  depth2d<float,access::read> depth [[texture(2)]],constant float4 &u [[buffer(0)]],uint2 tid [[thread_position_in_grid]]) {
-    float3 sum=0;
+    float3 sum=0;float there=0;
     for(uint k=0;k<4;k++) {
         uint2 p=2*tid+uint2(k&1,k>>1);
         float a=depth.read(p),b=depth.read(p.yx);
+        there+=max(a,b)>0 ? 0.25:0;
         sum+=max(a,b)>0 ? skin.read(a>b ? p:p.yx).rgb*255:night(float2(p),u.x)*u.y;
     }
-    mirror(out,tid,whole(sum/4));
+    // As a layer it says what the tubes hide.
+    mirror(out,tid,whole(sum/4),u.z>0.5 ? -there:1);
 }
 kernel void sky(texture2d<float,access::write> out [[texture(0)]],constant float4 &u [[buffer(0)]],uint2 tid [[thread_position_in_grid]]) {
     float3 sum=0;

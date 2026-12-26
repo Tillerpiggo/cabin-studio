@@ -369,7 +369,7 @@ final class FXUnit {
 
 // One instrument alone, and the inserts it runs through.
 struct FXLayer {
-    var host:Int,scene:Scene,units:[FXUnit],paper:Bool
+    var host:Int,scene:Scene,units:[FXUnit],blend:Blend
     // What it shows as an instrument, after its first insert, and so on.
     var reels:[Reel]
     // The first host whose instrument shows exactly the same, often its own.
@@ -383,9 +383,24 @@ extension Track {
         return t
     }
 }
-// Hosts with inserts are drawn on their own, then laid over the rest.
-struct Stagehand {
-    var layers=[FXLayer](),rest:Scene?,paper=false
+// How an instrument goes over what is already there.
+struct Blend {
+    // Ink on a sheet, which lies under everything. Things that hide what is
+    // behind them, however dark they are. All others are light.
+    var paper=false,solid=false
+    // How much of the light behind it its own light takes away: all of it as on
+    // film, or nothing in a plain sum. Water shows the brighter of the two.
+    var share:Float=1,most=false
+    static func of(_ instrument:Int)->Blend {
+        switch instrument {
+        case 0:return Blend(solid:true,share:0)
+        case 1...5:return Blend(share:0)
+        case 7,8:return Blend(most:true)
+        case rosetteID,loomID:return Blend(paper:true)
+        case solidsID,popID,textID:return Blend(solid:true,share:0)
+        default:return Staging.of(instrument)==nil ? Blend():Blend(solid:true,share:0.6)
+        }
+    }
 }
 extension Project {
     // The same project with only some instruments left in it. The rest keep
@@ -424,47 +439,39 @@ extension Scene {
             return out
         }
     }
-    var backstage:Stagehand {
+    // Every track with inserts, ready to be drawn on its own.
+    var backstage:[FXLayer] {
         cast.once("backstage") {
-            var made=Stagehand()
-            guard cast.only==nil else{return made}
-            let hosts=inserts.keys.sorted().filter{!overlays.contains(project.tracks[$0].instrument)}
-            if hosts.isEmpty {return made}
+            guard cast.only==nil else{return []}
             // Copies of a track differ in their effects, not in what they play.
-            var looks=[[Int]:[(host:Int,look:Track,notes:Notes)]]()
-            for r in hosts {
+            var looks=[[Int]:[(host:Int,look:Track,notes:Notes)]](),made=[FXLayer]()
+            for r in inserts.keys.sorted() where !overlays.contains(project.tracks[r].instrument) {
                 var scene=self
                 scene.cast=Cast(project,only:[r]);scene.bare=true;scene.nightly=false
-                let kind=project.tracks[r].instrument,units=inserts[r]!,player=scene.cast.players as [AnyObject]
+                let kind=project.tracks[r].instrument,units=inserts[r]!,player=(kind==exhibitID ? cast.playing(kind):scene.cast.players) as [AnyObject]
                 var twin=r
-                // The bursts and the lake look at the row as well.
-                if r>=3,!(6...8).contains(kind),let own=scene.cast.players.first {
+                // The bursts and the lake look at the row as well, and a model has a
+                // place beside the others.
+                if r>=3,!(6...8).contains(kind),kind != exhibitID,let own=scene.cast.players.first {
                     let key=[kind,own.notes.all.count],look=own.track.look
                     if let first=looks[key]?.first(where:{$0.look==look && $0.notes.matches(own.notes)}) {twin=first.host}
                     else{looks[key,default:[]].append((r,look,own.notes))}
                 }
-                made.layers.append(FXLayer(host:r,scene:scene,units:units,paper:kind==rosetteID || kind==loomID,
-                                           reels:(0...units.count).map{Reel.of(player+units.prefix($0).map{$0 as AnyObject},project,spectrum)},twin:twin))
+                made.append(FXLayer(host:r,scene:scene,units:units,blend:.of(kind),
+                                    reels:(0...units.count).map{Reel.of(player+units.prefix($0).map{$0 as AnyObject},project,spectrum)},twin:twin))
             }
-            var scene=self
-            scene.cast=Cast(project,only:Set(cast.players.map(\.row)).subtracting(hosts))
-            // Pure Metal pictures have no night sky behind them.
-            scene.bare=visualOnly || project.tracks.contains{$0.instrument==7 || $0.instrument==8}
-            made.paper=(scene.cast.playing(rosetteID)+scene.cast.playing(loomID)).contains{$0.track.volume>0}
-            made.rest=scene
             return made
         }
     }
-    // Draws the hosts through their inserts. Returns false when no effect is
-    // sounding, and then the ordinary picture is already right.
+    // Draws the stage with the tracks whose inserts sound right now, each in its
+    // place among the others. Returns false when there are none, and then the
+    // ordinary picture is already right.
     func stackLayers(_ take:Take,_ t:Double,_ input:FXInput,_ out:MTLTexture)->Bool {
-        let stage=backstage
-        guard let engine=FXEngine.shared,var scene=stage.rest else{return false}
-        guard stage.layers.contains(where:{layer in layer.units.contains{$0.sounding(t,input)}}) else{return false}
-        scene.helixClock=helixClock;scene.audition=audition;scene.placed=placed;scene.touches=touches;scene.coast=coast
-        let under=take.picture(out.width)
-        scene.ensemble(take,t,input,under)
-        FXFrame(engine,self,stage.layers,take).draw(t,input,under,stage.paper,out)
+        let busy=backstage.filter{$0.units.contains{$0.sounding(t,input)}}
+        guard !busy.isEmpty,let engine=FXEngine.shared else{return false}
+        var rest=self
+        rest.cast=cast.without(Set(busy.map(\.host)));rest.company=cast
+        rest.ensemble(take,t,input,out,FXFrame(engine,self,busy,take,t,input))
         return true
     }
 }
@@ -498,7 +505,7 @@ final class FXEngine {
             door.withLock{libraries[i]=result}
         }
         let lib=try libraries[0]!.get(),vivid=try libraries[1]!.get()
-        let names=["lay","finishLayers","gather","shrinkLayer","cloneSource","cloneFinish","place","recolor"]+fxShaders
+        let names=["lay","gather","shrinkLayer","cloneSource","cloneFinish","place","recolor"]+fxShaders
         var built=[Result<Gpu.Kernel,Error>?](repeating:nil,count:names.count)
         let gate=NSLock()
         DispatchQueue.concurrentPerform(iterations:names.count){i in
@@ -511,6 +518,7 @@ final class FXEngine {
         color.pixelFormat = .rgba16Float;color.isBlendingEnabled=true
         // A copy covers what is behind it by its alpha. At alpha 0 it only adds.
         color.sourceRGBBlendFactor = .one;color.destinationRGBBlendFactor = .oneMinusSourceAlpha
+        color.sourceAlphaBlendFactor = .one;color.destinationAlphaBlendFactor = .oneMinusSourceAlpha
         cards=try gpu.makeRenderPipelineState(descriptor:d)
     }
 }
@@ -522,36 +530,52 @@ final class FXFrame {
     let engine:FXEngine,scene:Scene,layers:[FXLayer],take:Take
     // The host at each moment and size it was asked for, until its layer is
     // done and those of all its twins.
-    private struct Moment:Hashable {var look:Int,size:Int,time:Int}
+    private struct Moment:Hashable {var look:Int,size:Int,time:Int,ground:Ground}
     private var drawn=[Moment:MTLTexture]()
-    init(_ engine:FXEngine,_ scene:Scene,_ layers:[FXLayer],_ take:Take) {self.engine=engine;self.scene=scene;self.layers=layers;self.take=take}
+    private let t:Double,input:FXInput
+    // Those not yet in the picture, and what lies under this one: nothing, the
+    // night sky, other instruments, or also models that share its floor.
+    enum Ground:Int {case none,night,others,floor}
+    private var waiting:Set<Int>,ground=Ground.none
+    init(_ engine:FXEngine,_ scene:Scene,_ layers:[FXLayer],_ take:Take,_ t:Double,_ input:FXInput) {
+        self.engine=engine;self.scene=scene;self.layers=layers;self.take=take;self.t=t;self.input=input;waiting=Set(layers.indices)
+    }
     private func run(_ name:String,_ out:MTLTexture,_ textures:[MTLTexture],_ values:[SIMD4<Float>]=[],_ taps:[SIMD4<Float>]=[]) {
         // Every slot of an array of pictures needs something bound.
         let slots=name=="echo" ? 12:name=="motion" ? 7:textures.count
         let all=[out]+textures+Array(repeating:textures[0],count:max(0,slots-textures.count))
         take.enter("fx \(name) \(out.width)"){take.compute(engine.pipelines[name]!,all,values){$0.rows(taps,1)}}
     }
-    // Lays every host, through its inserts, over the picture of all the others.
-    // That one is free again afterwards.
-    func draw(_ t:Double,_ input:FXInput,_ rest:MTLTexture,_ paper:Bool,_ out:MTLTexture) {
-        let n=out.width
-        var under=take.sheet(rest,paper:paper)
-        for (i,layer) in layers.enumerated() {
-            let sheet=take.scope {
-                let top=signal(layer,layer.units.count-1,t,input,n,0),sheet=take.light(n)
-                run("lay",sheet,[under,top])
-                return sheet
-            }
-            for (k,t) in drawn where !layers[(i+1)...].contains(where:{$0.twin==k.look}) {take.letGo([t]);drawn[k]=nil}
-            take.done(under)
-            under=sheet
-        }
-        run("finishLayers",out,[under])
-        take.done(under)
+    // Whether a layer is a page, or turns into one: Invert makes light on black
+    // white. Among others a solid only turns itself, not the space around it.
+    func page(_ i:Int,_ ground:Ground)->Bool {
+        let l=layers[i]
+        return l.blend.paper || !(l.blend.solid && ground.rawValue>1) && l.units.contains{$0.kind==invertFX && $0.sounding(t,input)}
+    }
+    // Lays a track, through its inserts, over the picture so far.
+    func lay(_ i:Int,_ under:MTLTexture?,_ ground:Ground,paged:Bool,_ out:MTLTexture,last:Bool) {
+        let layer=layers[i]
+        // Only solid things and the sky of a flock change with what is under them.
+        self.ground=layer.blend.solid || scene.project.tracks[layer.host].instrument==murmurID ? ground:.none
+        var blend=layer.blend
+        blend.most=blend.most || ground == .floor
+        _=take.scope{put(signal(layer,layer.units.count-1,t,input,out.width,0),blend,under,paged,out,last);return out}
+        waiting.remove(i)
+        for (k,t) in drawn where !waiting.contains(where:{layers[$0].twin==k.look}) {take.letGo([t]);drawn[k]=nil}
+    }
+    // The same for an instrument without inserts, where light would not show.
+    func lay(_ kind:Int,_ under:MTLTexture?,_ out:MTLTexture,last:Bool,_ draw:(MTLTexture)->Void) {
+        let blend=Blend.of(kind),top=blend.solid ? take.light(out.width):take.picture(out.width)
+        draw(top)
+        put(blend.solid ? top:take.sheet(top,paper:blend.paper),blend,under,true,out,last)
+        take.done(top)
+    }
+    private func put(_ top:MTLTexture,_ blend:Blend,_ under:MTLTexture?,_ paged:Bool,_ out:MTLTexture,_ last:Bool) {
+        run("lay",out,[under ?? take.blank,top],[SIMD4(blend.share,blend.most ? 1:0,paged ? 1:0,last ? 1:0)])
     }
     // The instrument itself at any beat.
     private func instrument(_ layer:FXLayer,_ time:Double,_ input:FXInput,_ n:Int)->MTLTexture {
-        let key=Moment(look:rests([layer.host],input) ? layer.twin:-1-layer.host,size:n,time:Int((time*100000).rounded()))
+        let key=Moment(look:rests([layer.host],input) ? layer.twin:-1-layer.host,size:n,time:Int((time*100000).rounded()),ground:ground == .others ? .night:ground)
         if let t=drawn[key] {return t}
         var s=layer.scene,t=time,input=input
         if t<0 && s.project.looping {
@@ -561,10 +585,11 @@ final class FXFrame {
             input.midi=input.midi.mapValues{$0.map{var a=$0;a.start+=shift;return a}}
             input.pads=input.pads.mapValues{$0.map{var a=$0;a.start+=shift;return a}}
         }
-        s.helixClock=input.clock;s.audition=scene.audition;s.placed=scene.placed;s.touches=scene.touches;s.coast=scene.coast
-        let picture=take.picture(n)
-        s.ensemble(take,t,input,picture)
-        let out=take.sheet(picture,paper:layer.paper)
+        s.company=scene.cast;s.helixClock=input.clock;s.audition=scene.audition;s.placed=scene.placed;s.touches=scene.touches;s.coast=scene.coast
+        // A solid says itself what it hides. Alone it fills the whole picture.
+        let solid=layer.blend.solid && ground != .none,picture=solid ? take.light(n):take.picture(n)
+        s.ensemble(take,t,input,picture,ground:ground)
+        let out=solid ? picture:take.sheet(picture,paper:layer.blend.paper)
         take.keep(out)
         drawn[key]=out
         return out
@@ -577,7 +602,7 @@ final class FXFrame {
         guard written(layer,k,then) else{return signal(layer,k,time,then,n,depth)}
         // How deep it is asked for only matters to inserts that look back.
         let deep=k>=0 && layer.units[...k].contains{$0.kind==echoFX || $0.kind==reverbFX}
-        return take.recall(Reel.Key(reel:layer.reels[k+1].id,size:n,depth:deep ? min(depth,2):0,time:time)){signal(layer,k,time,then,n,depth)}
+        return take.recall(Reel.Key(reel:layer.reels[k+1].id,size:n,depth:deep ? min(depth,2):0,time:time,ground:ground.rawValue)){signal(layer,k,time,then,n,depth)}
     }
     // Whether the notes alone decide what a layer shows. Hands on its keys, or
     // on anything that turns while the song stands still, make it a one-off.
@@ -585,7 +610,8 @@ final class FXFrame {
         let tracks=scene.project.tracks,row=layer.host
         guard input.clock==nil,scene.coast==0 || tracks[row].instrument != passageID,
               row>=3 || !input.live.indices.contains(row) || input.live[row]>=10 else{return false}
-        return rests([row]+layer.units.prefix(k+1).map(\.row),input)
+        let near=tracks[row].instrument==exhibitID ? scene.cast.playing(exhibitID).map(\.row):[row]
+        return rests(near+layer.units.prefix(k+1).map(\.row),input)
     }
     // Nobody has a hand on these lanes.
     private func rests(_ rows:[Int],_ input:FXInput)->Bool {
@@ -611,7 +637,8 @@ final class FXFrame {
         let (held,again)=unit.remap(hits,t)
         let taps=unit.taps(hits,t,[unit.kind==reverbFX ? 5:9,3,1][min(depth,2)])
         let dry=again ? self.past(layer,k-1,t,t-held,input,n,depth):signal(layer,k-1,held,input.past(t-held,t),n,depth)
-        guard let u=unit.uniforms(t,input,n,taps.count) else{return dry}
+        guard var u=unit.uniforms(t,input,n,taps.count) else{return dry}
+        if unit.kind != placeFX {u[2].w=layer.blend.solid && ground.rawValue>1 ? 1:0}
         func small(_ share:Int)->Int {max(64,n/share/4*4)}
         func past(_ back:Double,_ size:Int)->MTLTexture {self.past(layer,k-1,t,back,input,size,depth+1)}
         let out=take.light(n)
@@ -657,7 +684,7 @@ final class FXFrame {
         }
         if unit.kind==clonesFX {
             var build=unit.build(hits,t,input.clock ?? t)
-            build.view.z=layer.paper ? 1:0
+            build.view.z=layer.blend.paper ? 1:layer.blend.solid && ground != .none ? -1:0
             let source=take.light(n,.mips),stage=take.light(n,.ink)
             run("cloneSource",source,[dry])
             take.mips(source)

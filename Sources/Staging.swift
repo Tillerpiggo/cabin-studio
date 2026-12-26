@@ -64,6 +64,12 @@ struct Cue {
     // Beats until the song comes round again, or nil.
     let lap:Double?,tempo:Double
     private(set) var tracks:[Track]
+    // The rows of those tracks, and which of them are drawn if not all.
+    private var rows=[Int]()
+    var drawn:Set<Int>?
+    // The room itself, with its lamps, is already in the picture.
+    var guest=false
+    func shows(_ k:Int)->Bool {drawn?.contains(rows[k]) ?? true}
     // The first began first.
     private(set) var strikes:[Played]
     // The dials, around 1, and the brightness.
@@ -78,7 +84,7 @@ struct Cue {
         let looped=scene.lap
         for player in players where player.track.volume>0 {
             let lane=player.at(t),w=max(0.0001,lane.volume)
-            tracks.append(lane)
+            tracks.append(lane);rows.append(player.row)
             if look==nil {look=clamp(lane.helixMode ?? 0,0,max(0,staging.looks.count-1));color=lane.color}
             total+=w;gain=max(gain,lane.volume);pace+=player.track.drive*w
             let dials=[lane.height*player.value(t),lane.width,lane.drive,lane.gap],k=own.count
@@ -155,9 +161,13 @@ struct Cue {
     var partner:V3 {light([0xff7ad9,0x7a6bff,0x3aa0ff,0x8a6bff,0x46d9ff,0xff5c7a,0x86a8ff][color])}
 }
 extension Scene {
-    func diorama(_ s:Staging,_ t:Double,_ input:FXInput)->Diorama? {
-        let players=cast.playing(s.id)
-        guard !players.isEmpty,let cue=Cue(self,s,players,t,input),var set=s.set(cue) else{return nil}
+    func diorama(_ s:Staging,_ t:Double,_ input:FXInput,guest:Bool=false)->Diorama? {
+        // Models in one room share its light and camera, also when only some are drawn.
+        let own=cast.playing(s.id),all=s.id==exhibitID ? company?.playing(s.id) ?? own:own
+        guard !own.isEmpty,var cue=Cue(self,s,all,t,input) else{return nil}
+        if all.count != own.count {cue.drawn=Set(own.map(\.row))}
+        cue.guest=guest
+        guard var set=s.set(cue) else{return nil}
         set.exposure*=0.12+0.88*cue.level
         return set
     }

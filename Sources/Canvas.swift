@@ -56,14 +56,35 @@ extension Scene {
     func plain(_ take:Take,_ time:Double,_ input:FXInput,_ out:MTLTexture) {
         if !stackLayers(take,time,input,out) {ensemble(take,time,input,out)}
     }
-    // Every instrument, before inserts, Rift and the master effects.
-    func ensemble(_ take:Take,_ time:Double,_ input:FXInput,_ out:MTLTexture) {
+    // Every instrument, before Rift and the master effects. `frame` brings the
+    // tracks whose inserts sound now. `over` is one of those tracks, which will
+    // lie over other instruments and has to say what it hides.
+    func ensemble(_ take:Take,_ time:Double,_ input:FXInput,_ out:MTLTexture,_ frame:FXFrame?=nil,ground start:FXFrame.Ground = .none) {
         let p=project,live=input.live,midi=input.midi,pads=input.pads
         func on(_ id:Int)->Bool {!cast.playing(id).isEmpty}
         // Each step paints over the picture so far, or starts one. Steps that
-        // are `inPlace` add to it where it is.
+        // work in place add to it as it is.
         var steps=[(name:String,inPlace:Bool,draw:(MTLTexture?,MTLTexture)->Void)]()
-        func add(_ name:String,_ draw:@escaping(MTLTexture?,MTLTexture)->Void) {steps.append((name,false,draw))}
+        // Light would not show on a white page, so what comes after one is laid
+        // over it like a layer.
+        var paged=false,ground=FXFrame.Ground.none,there=Set<Int>()
+        let over=start != .none
+        func add(_ name:String,_ kind:Int,_ draw:@escaping(MTLTexture?,MTLTexture)->Void) {
+            if paged,let frame {steps.append((name,false,{under,to in frame.lay(kind,under,to,last:to===out){draw(take.blank,$0)}}))}
+            else{steps.append((name,false,draw))}
+            if name=="night" {ground = .night}else{ground = .others;there.insert(kind)}
+        }
+        // Tracks with inserts stand where their instrument stands without them.
+        func stand(_ kinds:ClosedRange<Int>) {
+            guard let frame else{return}
+            for i in frame.layers.indices where kinds.contains(p.tracks[frame.layers[i].host].instrument) {
+                let id=p.tracks[frame.layers[i].host].instrument
+                let after=paged,on=there.contains(id) && Staging.of(id) != nil ? FXFrame.Ground.floor:ground
+                if frame.page(i,on) {paged=true}
+                steps.append(("inserts",false,{under,to in frame.lay(i,under,on,paged:after,to,last:to===out)}))
+                ground = .others;there.insert(id)
+            }
+        }
         var paths=[E](),voices=[Int:[Voice]]()
         var styles=[Style](repeating:Style(drive:0,gap:0,red:0,green:0,blue:0),count:p.tracks.count)
         for player in cast.players where player.track.instrument<6 {
@@ -114,52 +135,81 @@ extension Scene {
                 voices[tr.instrument,default:[]].append(tr.voice(r,time,tall,1-min(1,(Double(e.t)-time)/4),Double(e.w)))
             }
         }
-        let mixed = !visualOnly,stars=on(6),lake=on(7) || on(8) ? water(time,live,midi,pads):nil
+        // What the stage is like does not change when a track of it is drawn apart.
+        let mixed = !(frame?.scene ?? self).visualOnly,stars=on(6),lake=on(7) || on(8) ? water(time,live,midi,pads):nil
+        let wet=lake != nil || frame?.layers.contains{(7...8).contains(p.tracks[$0.host].instrument)}==true
         let helix=visualData(helixID,time,midi,pads),lattice=visualData(latticeID,time,midi,pads)
         let passage=passageView(time,midi,pads),swarm=murmurSky(time,midi,pads)
         let solids=shapeStage(solidsID,time,midi,pads),pop=shapeStage(popID,time,midi,pads)
         let rosette=rosettePage(time,midi,pads),loom=loomPage(time,midi,pads)
         // Pictures that mix with others stand on the night sky, and on black
         // when they are drawn alone for an effect.
-        let sets=stagings.compactMap{s in diorama(s,time,input).map{(s,$0)}}
-        let empty=sets.isEmpty && helix==nil && lattice==nil && passage==nil && swarm==nil && solids==nil && pop==nil && rosette==nil && loom==nil
-        if (lake==nil || !paths.isEmpty) && (mixed || empty),let engine=Stage.engine {
-            if bare && paths.isEmpty {add("clear"){take.clear($1)}}
+        let sets=stagings.compactMap{s in diorama(s,time,input,guest:start == .floor).map{(s,$0)}}
+        let empty=frame==nil && sets.isEmpty && helix==nil && lattice==nil && passage==nil && swarm==nil && solids==nil && pop==nil && rosette==nil && loom==nil
+        if (!wet || !paths.isEmpty) && (mixed || empty),let engine=Stage.engine {
+            if bare && paths.isEmpty {add("night",0){take.clear($1,over ? 0:1)}}
             else{
                 let flying=arcs(paths,Float(time),styles,p.score),night=nightly
-                add("rush"){engine.rush(take,flying,night:night,$1)}
+                add(paths.isEmpty ? "night":"rush",0){engine.rush(take,flying,night:night,layer:over,$1)}
             }
         }
+        stand(0...0)
         if let lake,let engine=Tide.engine {
             let bursts=stars ? novaBursts(time,live,midi,pads,sky:true):[]
-            add("water"){engine.encode(take,lake,bursts,$0,$1)}
+            add("water",7){engine.encode(take,lake,bursts,$0,$1)}
         }
-        if let passage,let engine=TunnelEngine.shared {add("passage"){engine.encode(take,passage,$0,$1)}}
-        for (s,set) in sets where !s.front {if let engine=Backlot.engine {add(s.name){engine.encode(take,set,$0,$1)}}}
-        if let helix,let engine=Helix.engine {add("helix"){engine.encode(take,helix,symmetry:false,$0,$1)}}
-        if let lattice,let engine=Helix.engine {add("lattice"){engine.encode(take,lattice,symmetry:true,$0,$1)}}
-        if !voices.isEmpty,let engine=Stage.engine {steps.append(("lines",true,{engine.lines(take,voices,fresh:$0==nil,$1)}))}
+        stand(7...8)
+        if let passage,let engine=TunnelEngine.shared {add("passage",passageID){engine.encode(take,passage,$0,$1)}}
+        stand(passageID...passageID)
+        // Solid things say what they hide when they do not go straight over the rest.
+        func models(_ front:Bool) {
+            for s in stagings where s.front==front {
+                if let set=sets.first(where:{$0.0.id==s.id})?.1,let engine=Backlot.engine {
+                    let layer=over || paged
+                    add(s.name,s.id){engine.encode(take,set,$0,$1,layer:layer,shared:start == .floor)}
+                }
+                stand(s.id...s.id)
+            }
+        }
+        models(false)
+        if let helix,let engine=Helix.engine {add("helix",helixID){engine.encode(take,helix,symmetry:false,$0,$1)}}
+        stand(helixID...helixID)
+        if let lattice,let engine=Helix.engine {add("lattice",latticeID){engine.encode(take,lattice,symmetry:true,$0,$1)}}
+        stand(latticeID...latticeID)
+        if !voices.isEmpty,let engine=Stage.engine {
+            if paged {add("lines",1){engine.lines(take,voices,fresh:true,$1)}}
+            else{steps.append(("lines",true,{engine.lines(take,voices,fresh:$0==nil || $0===take.blank,$1)}))}
+        }
+        stand(1...5)
         if stars && lake==nil,let engine=Nova.engine {
             let bursts=novaBursts(time,live,midi,pads)
-            if !bursts.isEmpty {add("nova"){engine.encode(take,bursts,$0 ?? take.blank,$1)}}
+            if !bursts.isEmpty {add("nova",6){engine.encode(take,bursts,$0 ?? take.blank,$1)}}
         }
-        if let swarm,let engine=Murmur.engine {add("murmur"){engine.encode(take,swarm,$0,$1)}}
-        for (stage,flat) in [(solids,false),(pop,true)] {
+        stand(6...6)
+        if let swarm,let engine=Murmur.engine {add("murmur",murmurID){engine.encode(take,swarm,$0,$1)}}
+        stand(murmurID...murmurID)
+        for (stage,id) in [(solids,solidsID),(pop,popID)] {
             // Nothing sounds: the picture under it is already finished.
-            if let stage,let engine=Solids.engine,stage.count>0 || steps.isEmpty {add(flat ? "pop":"solids"){engine.encode(take,stage,pop:flat,$0,$1)}}
+            if let stage,let engine=Solids.engine,stage.count>0 || steps.isEmpty {
+                let layer=over || paged
+                add(id==popID ? "pop":"solids",id){engine.encode(take,stage,pop:id==popID,$0,$1,layer:layer)}
+            }
+            stand(id...id)
         }
-        for (s,set) in sets where s.front {if let engine=Backlot.engine {add(s.name){engine.encode(take,set,$0,$1)}}}
+        models(true)
         // Paper goes under the finished light-on-black picture, never over it.
-        if let rosette,let engine=Rosette.engine {add("rosette"){engine.encode(take,rosette,$0,$1)}}
-        if let loom,let engine=Loom.engine {add("loom"){engine.encode(take,loom,$0,$1)}}
+        if let rosette,let engine=Rosette.engine {add("rosette",rosetteID){engine.encode(take,rosette,$0,$1)}}
+        stand(rosetteID...rosetteID)
+        if let loom,let engine=Loom.engine {add("loom",loomID){engine.encode(take,loom,$0,$1)}}
+        stand(loomID...loomID)
 
-        guard !steps.isEmpty else{take.clear(out);return}
+        guard !steps.isEmpty else{take.clear(out,over ? 0:1);return}
         // From the last step that needs a sheet of its own, all share `out`.
         let last=steps.lastIndex{!$0.inPlace} ?? 0
         var base:MTLTexture?
         for (i,step) in steps.enumerated() {
             let next=step.inPlace && base != nil ? base!:i>=last ? out:take.picture(out.width)
-            take.enter("\(step.name) \(out.width)"){step.draw(base,next)}
+            take.enter("\(step.name) \(out.width)"){step.draw(base ?? (over ? take.blank:nil),next)}
             take.drew(out.width*out.height)
             if base===next {continue}
             if let base {take.done(base)}

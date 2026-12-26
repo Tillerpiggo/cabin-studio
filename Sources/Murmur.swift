@@ -43,7 +43,7 @@ extension Scene {
     // The written snares and crashes, and the shape each one leads to. Around a
     // loop, the song opens on the shape its last hit left behind.
     private var journey:(turns:[Strike],goal:[Int],opening:Int) {
-        cast.once("murmur") {
+        cast.once("murmur",of:murmurID) {
             let lanes=cast.playing(murmurID).filter{$0.track.volume>0},path=journeys[lanes[0].track.murmurPathMode]
             var hits=[Strike](),turns=[Strike]()
             for player in lanes {

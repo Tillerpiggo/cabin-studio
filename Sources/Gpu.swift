@@ -270,8 +270,8 @@ final class Take {
     }
     func letGo(_ list:[MTLTexture]) {for t in list {kept.remove(ObjectIdentifier(body(t)));done(t)}}
 
-    // The same picture as a layer of effects: its alpha says how much of it is
-    // paper, which is 0 for light on black and 1 for ink.
+    // The same picture as a layer of effects: its alpha is 0 for light on black
+    // and 1 for ink on paper, see FX.metal.
     private var faces=[ObjectIdentifier:(face:MTLTexture,body:MTLTexture)]()
     func sheet(_ t:MTLTexture,paper:Bool)->MTLTexture {
         let face=t.makeTextureView(pixelFormat:t.pixelFormat,textureType:.type2D,levels:0..<1,slices:0..<1,
@@ -369,7 +369,7 @@ final class Take {
         let pass=pass("draw \(targets.count)",d)
         body(pass);pass.endEncoding()
     }
-    func clear(_ t:MTLTexture) {render([t],clear:MTLClearColorMake(0,0,0,1)){_ in}}
+    func clear(_ t:MTLTexture,_ alpha:Double=1) {render([t],clear:MTLClearColorMake(0,0,0,alpha)){_ in}}
     func shrink(_ from:MTLTexture,_ to:MTLTexture) {if let k=Gpu.common?.scale {compute(k,[to,from])}}
     func show(_ picture:MTLTexture,_ screen:MTLTexture) {if let k=Gpu.common?.show {compute(k,[screen,picture])}}
     // Beyond the edge there is nothing, or with `held` more of the same.

@@ -817,17 +817,15 @@ K turns the metronome on or off. Tap T with the beat to set the tempo.
 
 LOOP PART OF THE SONG
 
-Two bars lie above the tracks. Drag in the upper one, the loop bar, to loop an
-area. Drag the area to move it, drag an edge to resize it, or click it to turn it
-on or off. The loop bar never moves the playhead: click or drag on the bar numbers
-below it for that. You can also hold Control and drag anywhere on the ruler in
-Tracks or Piano. Right-click
-the ruler for Loop Selected Regions and Remove Loop Area. The highlighted
-area snaps to beats and playback repeats it. Play starts inside the area. If
-you click past it, playback continues to the end of the song and then returns.
-Control-drag an edge to adjust one side. Escape cancels a drag. L turns the
-area on or off, and Control-click removes it. ⌘Z undoes each change. The area
-is saved with the project and does not affect the stage or a full export.
+The rulers of Tracks and Piano have two rows. Drag along the bar numbers to loop
+an area. Drag the area to move it, drag an edge to resize it, or click it to turn
+it on or off. The bar numbers never move the playhead: click or drag along the
+times below them for that. Right-click the ruler for Loop Selected Regions and
+Remove Loop Area. The area snaps to beats, or to bars when you are zoomed out, and
+playback repeats it. Play starts inside the area. If you click past it, playback
+continues to the end of the song and then returns. Escape cancels a drag. L turns
+the area on or off. ⌘Z undoes each change. The area is saved with the project and
+does not affect the stage or a full export.
 
 SEE THE WHOLE SONG
 

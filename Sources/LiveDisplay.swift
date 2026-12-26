@@ -114,8 +114,8 @@ extension Editor {
                 head.sublayers?.first?.frame.origin.y=layer?.isGeometryFlipped==true ? 0:max(0,end-y-6)
             }
         }
-        move(d.tracks,arranging,timelineX+(pos-viewStart)*beatScale,bottom+44+Self.loopBar,dockY-22)
-        move(d.piano,docked,timelineX+(pos-rollStart)*rollScale,dockY+38,keyArea.maxY)
+        move(d.tracks,arranging,timelineX+(pos-viewStart)*beatScale,bottom+44+Self.numbers,dockY-22)
+        move(d.piano,docked,timelineX+(pos-rollStart)*rollScale,dockY+36+Self.rollNumbers,keyArea.maxY)
         showCount()
         if rasterUI {lightKeys()}
     }

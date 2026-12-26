@@ -140,7 +140,7 @@ extension Scene {
 
         // Scheduled hits, in order, with the neighbors a loop brings round.
         let step=Double(lane.loomTurnSteps)
-        let (score,turned)=cast.once("loom") {
+        let (score,turned)=cast.once("loom",of:loomID) {
             var score=together(lanes.flatMap{hits($0,$0.notes.all)}),kicks=0,turned=0.0
             for i in score.indices {
                 if !posing && score[i].kind==0 {score[i].seed=kicks;kicks+=1}

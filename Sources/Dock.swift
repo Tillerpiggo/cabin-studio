@@ -4,9 +4,9 @@ extension Editor {
     var docked:Bool {dock && arranging}
     var showingNotes:Bool {docked || (!arranging && roll && isPart && !automate)}
     var tracksOnly:Bool {arranging && maximized}
-    var minimumRoll:Double {height<790 ? 134:148}
+    var minimumRoll:Double {height<790 ? 141:155}
     // Twelve rows with room for the names of the pads.
-    static let padDock=93+12*17.0
+    static let padDock=100+12*17.0
     var dockHeight:Double {
         guard docked else{return 0}
         let available=height-bottom-143-audioHeight
@@ -18,7 +18,7 @@ extension Editor {
     }
     var dockY:Double {height-26-dockHeight}
     var stripHeight:Double {19}
-    var keyArea:R {R(x:timelineX,y:dockY+59+stripHeight,width:timelineWidth,height:max(40,dockHeight-74-stripHeight-velocityHeight))}
+    var keyArea:R {R(x:timelineX,y:dockY+36+Self.rollRuler+stripHeight,width:timelineWidth,height:max(40,dockHeight-51-Self.rollRuler-stripHeight-velocityHeight))}
     var pitchExtent:Double {
         if let fixedPitches {return keyArea.height/fixedPitches.step}
         return clamp(pitchRows,1,128)
@@ -176,18 +176,6 @@ extension Editor {
         box(R(x:0,y:y,width:width,height:dockHeight),panelFill)
         symbol("pianokeys",25,y+21,14,c)
         text(tr.name,43,y+21,13,white,.semibold,0,false,side-51)
-        if timelineWidth>844 && !tr.visualFX {
-            let tint=velocityColors ? 0x9de88f:c
-            let fill=R(x:width-437,y:y+9,width:104,height:24)
-            box(fill,button,5)
-            for j in 0..<4 {
-                box(R(x:fill.minX+8+Double(j)*4,y:y+16,width:3,height:10),velocityColors ? velocityColor(Double(j)/3):c,0.8)
-            }
-            text(velocityColors ? "Velocity":"Track",fill.minX+30,y+21,11,tint,.semibold)
-            tap(fill,"Toggle note colors by velocity or track"){
-                self.velocityColors.toggle();UserDefaults.standard.set(self.velocityColors,forKey:"ColorByVelocity")
-            }
-        }
         let sound=R(x:x,y:y+9,width:135,height:24)
         pill(sound,tr.visualFX ? "Map rows  ⌄":"Sound · "+tr.soundTitle+" ⌄",tr.visualFX ? "Assign visual effects by MIDI pitch":"Set note playback for this track",tr.visualFX || tr.sounding,c){self.soundMenu(P(x:x,y:y+34))}
         pill(R(x:x+144,y:y+9,width:61,height:24),"Select","Drag to select · ⌘-click to draw a note",selectTool){self.selectTool=true}
@@ -209,14 +197,14 @@ extension Editor {
         let kitOff=tr.kitVoice != nil && p.kit==0
         // A narrow sidebar has room for the warning or the title, not both.
         let tight=x-12-Self.gridControlWidth<154
-        if !(kitOff && tight) {text("PIANO ROLL",16,y+47,10,dim,.bold,0,true)}
+        if !(kitOff && tight) {text("PIANO ROLL",16,y+51,10,dim,.bold,0,true)}
         if timelineWidth>950 {
             icon("arrow.right.to.line.compact",width-458,y+21,"Follow playhead in Piano",rollFollow ? violet:dim,rollFollow ? plum:button,22){
                 self.rollFollow.toggle();if self.rollFollow {self.revealPlayhead(following:true)}
             }
         }
-        if kitOff {text("Kit at 0%",tight ? 16:100,y+47,10,tones[1],.semibold)}
-        gridControl(x-12,y+47)
+        if kitOff {text("Kit at 0%",tight ? 16:100,y+51,10,tones[1],.semibold)}
+        gridControl(x-12,y+51)
         box(keys,ground,4)
         box(grid,0x171920,3)
         let ctx=NSGraphicsContext.current!.cgContext
@@ -231,8 +219,8 @@ extension Editor {
             let active=held.contains{$0.lane==m.id && $0.event.pitch==key} || sounding.contains(key)
             let hover=hot(region),lit=active || hover
             let split=region.maxX-min(103,keys.width*0.48),ebony=(region.maxX-split)*0.66
-            let tint=tr.visualFX ? helixColors[tr.effect(key)]:c,marked=picked.contains(key)
-            func face(_ plain:Int)->Int {lit ? c:marked ? mix(plain,tint,0.42):plain}
+            let marked=picked.contains(key)
+            func face(_ plain:Int)->Int {lit ? c:marked ? mix(plain,c,0.42):plain}
             box(R(x:split,y:sy,width:region.maxX-split,height:dy),black && !lit ? 0xcbd0d7:face(0xcbd0d7))
             if black {
                 box(R(x:split,y:sy,width:ebony,height:dy),face(0x11141a),1.4)
@@ -241,7 +229,7 @@ extension Editor {
             if [0,5].contains(key%12) {box(R(x:split,y:sy+dy-0.55,width:region.maxX-split,height:0.55),ground)}
             if key%12==0 {box(R(x:region.minX,y:sy+dy-0.7,width:split-region.minX,height:0.7),border)}
             if lit {box(R(x:region.minX,y:sy,width:split-region.minX,height:dy),c,0,0.24)}
-            else if marked {box(R(x:region.minX,y:sy,width:split-region.minX,height:dy),tint,0,0.17)}
+            else if marked {box(R(x:region.minX,y:sy,width:split-region.minX,height:dy),c,0,0.17)}
             if dy>=9,let letter=keyLetter(key) {text(letter,split+ebony-10,region.midY,min(10,dy-2),black && !lit ? soft:0x343946,.bold,0.5)}
             let root=tr.kitVoice.map{drumRoots[$0]==key} ?? false
             if root {
@@ -256,20 +244,20 @@ extension Editor {
                 }
             }
             let row=R(x:x,y:sy,width:grid.width,height:dy),bed=black ? 0x1e2027:0x2b2e36
-            if marked {markRow(row,bed,tint)}else{box(row,bed)}
+            if marked {markRow(row,bed,c)}else{box(row,bed)}
             if root {box(row,c,0,0.10)}
             if key%12==0 {box(R(x:x,y:sy+dy-1,width:grid.width,height:1),dim,0,0.32)}
             zone(region,"Play "+pitchName(key)+" · Hold to keep it going · Scroll vertically for more pitches"){pt,first in
                 self.strikeKey(first ? key:self.pianoKey(P(x:region.midX,y:pt.y)) ?? key,first)
             }
             if tr.visualFX {
-                let j=tr.effect(key),color=helixColors[j]
+                let j=tr.effect(key)
                 let label=R(x:region.minX,y:sy,width:split-region.minX-34,height:dy)
-                box(R(x:label.minX,y:label.minY+0.5,width:3,height:max(1,dy-1)),color,0.8)
+                box(R(x:label.minX,y:label.minY+0.5,width:3,height:max(1,dy-1)),c,0.8)
                 if dy>=9 {
                     // Masque has an ink in each octave. It is named where it fits.
                     let size=min(11,dy-0.5),full=tr.effectLabel(key)+" ⌄"
-                    text(tr.instrument==masqueID && deck.breadth(full)*size<=label.width-7 ? full:tr.effectNames[j]+" ⌄",label.minX+7,label.midY,size,color,.semibold,0,false,label.width-7)
+                    text(tr.instrument==masqueID && deck.breadth(full)*size<=label.width-7 ? full:tr.effectNames[j]+" ⌄",label.minX+7,label.midY,size,marked || lit ? white:soft,.semibold,0,false,label.width-7)
                 }
                 tap(label,"Assign "+pitchName(key)+" to an effect · Click the piano key to audition"){
                     self.showMenu(self.effectRows(key),nil,self,P(x:label.maxX,y:label.minY-3))
@@ -284,8 +272,9 @@ extension Editor {
         var spacing=1.0
         while spacing*step<5 {spacing*=2}
         let countLines=Int(ceil(rollVisible/spacing))+1
-        var labelSpacing=4.0
-        while labelSpacing*step<42 {labelSpacing*=2}
+        let times=y+36+Self.rollNumbers,every=barInterval(true)
+        let numbers=R(x:x,y:y+36,width:grid.width,height:Self.rollNumbers-2)
+        box(numbers,ground,3);barNumbers(numbers,true,0...editLimit)
         for j in 0...countLines {
             let line=(floor(rollStart/spacing+1e-6)+Double(j))*spacing
             let b=abs(line-line.rounded())<1e-6 ? line.rounded():line,px=x+(b-rollStart)*step
@@ -293,19 +282,23 @@ extension Editor {
             let bar=b.truncatingRemainder(dividingBy:4)==0
             box(R(x:px,y:grid.minY,width:1,height:grid.height),white,0,bar ? 0.26:0.13)
             if step>18 {box(R(x:px,y:grid.minY-5,width:1,height:5),dim,0,0.65)}
-            if b.truncatingRemainder(dividingBy:labelSpacing)==0 && px<grid.maxX-24 {text("\(Int(b/4)+1)",px+4,y+47,10,soft,.medium,0,true)}
+            if bar && Int(b/4)%every==0 && px<grid.maxX-24 {
+                text(timeLabel(b),px+5,times+6,9.5,dim,.medium,0,true)
+            }
         }
-        zone(R(x:x,y:y+36,width:grid.width,height:23),"Drag to seek · ⌃ drag to loop an area"){pt,_ in self.seek(self.rollStart+(pt.x-x)/step)}
-        drawLoopArea(y+36,23,grid.maxY,true)
+        zone(R(x:x,y:times,width:grid.width,height:Self.rollRuler-Self.rollNumbers),"Click or drag along the times to place the playhead"){pt,_ in self.seek(self.rollStart+(pt.x-x)/step)}
+        cycleZone(R(x:x,y:y+36,width:grid.width,height:Self.rollNumbers),true)
+        drawLoopBar(numbers,true)
+        drawLoopArea(y+36,Self.rollRuler,grid.maxY,true)
         loopShading(grid)
-        drawEnd(grid.minY,grid.maxY,true)
+        drawEnd(y+36,grid.maxY,true)
         noteCanvas(grid,rollStart,rollVisible,rowTotal,noteGrid)
         drawVelocities(grid)
         pianoRegions(grid)
         let head=x+(pos-rollStart)*step
         if printingFrame && head>=x && head<grid.maxX {
-            box(R(x:head-0.6,y:y+38,width:1.2,height:grid.maxY-y-38),white,0,0.9)
-            box(R(x:head-3.5,y:y+38,width:7,height:5),white,1.5)
+            box(R(x:head-0.6,y:times,width:1.2,height:grid.maxY-times),white,0,0.9)
+            box(R(x:head-3.5,y:times,width:7,height:5),white,1.5)
         }
         timeScrollBar(grid.maxY+4+velocityHeight,true)
         let vbar=R(x:grid.maxX+6,y:grid.minY,width:9,height:grid.height)

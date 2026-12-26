@@ -17,6 +17,50 @@ extension Project {
         return p
     }
 }
+extension Project {
+    // An instrument between others: Lattice and Passage are behind or in front of
+    // it, Solids and Pop too, and the drums stand on the night sky.
+    static func crowd(_ host:Int)->Project {
+        var p=(try? benchProjects().first{d in d.tracks.contains{$0.instrument==host && d.enabled(d.tracks.firstIndex(of:$0)!)}}) ?? .beat(1)
+        p=p.forEditing();p.version=5
+        if !p.uses(host) {p.tracks[0].instrument=host;p.tracks[0].mute=false}
+        for (id,from) in [(latticeID,Project.latticeDemo()),(solidsID,.solidsDemo()),(popID,.popDemo())] where !p.uses(id) {
+            var t=from.tracks.first{$0.instrument==id}!
+            t.host=nil;t.parent=nil;t.laneOrder=nil;t.volume=0.9
+            p.tracks.append(t)
+        }
+        // Rows of drums cross in one space, all that plays on a lake shares its sky,
+        // and models of one kind light each other. Drawn apart they are solid as
+        // ever, but not the same picture.
+        let first=p.tracks.indices.first{p.tracks[$0].instrument==host && p.enabled($0)} ?? 0,joined=[0,6,7,8]
+        for r in p.tracks.indices {
+            p.tracks[r].solo=false
+            let id=p.tracks[r].instrument
+            if r != first && (joined.contains(id) && (host==0) == (id==0) || id==host && id != exhibitID && Staging.of(id) != nil) {p.tracks[r].mute=true}
+        }
+        return p
+    }
+}
+// An effect that does nothing must leave the picture as it is, whatever its
+// track stands before or behind. So must one that is silent while another plays.
+// This catches solid things that turn into ghosts.
+func checkPlace(_ id:Int,_ n:Int)throws {
+    let plain=Project.crowd(id),r=plain.tracks.indices.first{plain.tracks[$0].instrument==id && plain.enabled($0)}!
+    var nothing=plain,silent=plain
+    let a=nothing.insertEffect(symmetryFX,on:r)
+    nothing.tracks[a].midi?.notes=[Pitch(pitch:64,start:0,duration:plain.length,velocity:1)];nothing.tracks[a].volume=0
+    let other=plain.tracks.indices.first{$0 != r && plain.tracks[$0].instrument==(id==latticeID ? solidsID:latticeID)}!
+    let b=silent.insertEffect(symmetryFX,on:other);silent.tracks[b].midi?.notes=nothing.tracks[a].midi!.notes;silent.tracks[b].volume=0
+    let c=silent.insertEffect(tunnelFX,on:silent.tracks.firstIndex{$0.midi?.id==plain.tracks[r].midi?.id && $0.host==nil} ?? r);silent.tracks[c].midi?.notes=[]
+    let was=Scene(plain)
+    for (what,p) in [("does nothing",nothing),("is silent",silent)] {
+        let scene=Scene(p),far=[2.4,9.1,plain.length*0.7].map{change(pixels(was.render($0,size:n)),pixels(scene.render($0,size:n)))}.max()!
+        // Models share a floor, and there their mirror images mix a little.
+        let most=id==exhibitID ? 1.5:0.4
+        if far>=most {try contact([2.4,9.1,plain.length*0.7].flatMap{[was.render($0,size:n),scene.render($0,size:n)]},2,"build/fx-differs.png")}
+        guard far<most else{throw Problem("FX: an effect that \(what) changes \(instruments[id]) among others by \(far)")}
+    }
+}
 // Contact sheets: twelve columns of actions, rows are moments after the note.
 func fxSheets() throws {
     if CommandLine.arguments.contains("demo") {try demoSheet();return}
@@ -192,7 +236,7 @@ func fxChecks()throws {
     let args=CommandLine.arguments,only=args.firstIndex(of:"--only").map{args[$0+1].lowercased().split(separator:",").map(String.init)}
     func on(_ s:String)->Bool {only?.contains(s.lowercased().replacingOccurrences(of:" ",with:"-")) ?? true}
     let n=240
-    for host in instruments.indices where host != riftID && host != masqueID && on(instruments[host]) {
+    for host in instruments.indices where !overlays.contains(host) && host != textID && on(instruments[host]) {
         var plain=(host==loomID ? Project.loomDemo():host==rosetteID ? .rosetteDemo():host==murmurID ? .murmurDemo():host==helixID ? .helixDemo():host==latticeID ? .latticeDemo():host==solidsID ? .solidsDemo():host==popID ? .popDemo():host==passageID ? .passageDemo():Staging.of(host)?.demo() ?? .beat(1)).forEditing()
         if host<helixID {plain.tracks[0].instrument=host}
         let r=plain.tracks.firstIndex{$0.instrument==host}!
@@ -213,6 +257,7 @@ func fxChecks()throws {
             one.tracks[lane].mute=true
             if pixels(Scene(one).render(1.9,size:n)) != pixels(a.render(1.9,size:n)) {throw Problem(fxKinds[k].name+" bypass changes "+instruments[host])}
         }
+        try checkPlace(host,n)
         try check(idle && weak.isEmpty,instruments[host]+": idle effects change nothing, played effects show, bypass is clean"+(weak.isEmpty ? "":" · no change from \(weak) idle \(idle)"))
     }
     // Two copies of a track with different effects draw their instrument once.
@@ -222,6 +267,13 @@ func fxChecks()throws {
             let kind=demo.tracks[r].instrument
             if kind==riftID || kind==masqueID {continue}
             var p=demo.forEditing();p.version=5
+            // The lowest thing in a picture may bring a sky of its own, and a second
+            // model stands on the floor of the first, so those are not the same.
+            if Blend.of(kind).solid || kind==murmurID {
+                if Staging.of(kind) != nil {continue}
+                var under=Project.latticeDemo().tracks.first{$0.instrument==latticeID}!
+                under.host=nil;under.parent=nil;under.laneOrder=nil;p.tracks.append(under)
+            }
             let first=p.tracks.firstIndex{$0.midi?.id==demo.tracks[r].midi!.id}!
             guard case .lane(let copy)?=p.duplicate([.lane(first)]).first else{throw Problem("No copy of "+instruments[kind])}
             let ids=[first,copy].map{p.tracks[$0].midi!.id}
@@ -238,8 +290,8 @@ func fxChecks()throws {
                 let picture=pixels(s.render(t,size:n))
                 return (picture,Take.ledger!.filter{$0.key.lowercased().hasPrefix(name+" ")}.reduce(0){$0+$1.value.passes})
             }
-            let two=a.backstage.layers.filter{ids.contains(p.tracks[$0.host].midi!.id)}.map(\.twin)
-            guard two.count==2,two[0]==two[1],Set(b.backstage.layers.map(\.twin)).count==b.backstage.layers.count else{throw Problem("\(name): copies are not known as such")}
+            let two=a.backstage.filter{ids.contains(p.tracks[$0.host].midi!.id)}.map(\.twin)
+            guard two.count==2,two[0]==two[1],Set(b.backstage.map(\.twin)).count==b.backstage.count else{throw Problem("\(name): copies are not known as such")}
             for t in [1.3,p.length*0.6] {
                 let x=drawn(a,t),y=drawn(b,t)
                 guard x.0==y.0 else{throw Problem("\(name): a shared picture is another one at \(t), by \(change(x.0,y.0))")}

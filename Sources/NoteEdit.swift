@@ -3,16 +3,6 @@ import AudioToolbox
 import UniformTypeIdentifiers
 
 // Interpolate velocity rather than binning notes at arbitrary thresholds.
-func velocityColor(_ value:Double)->Int {
-    let stops=[0x776df8,0x469dff,0x2adbd6,0x52e687,0xa7e84c,0xf6df48,0xff942c,0xff4840]
-    let t=clamp(value,0,1)*Double(stops.count-1)
-    let i=min(Int(t),stops.count-2)
-    func channel(_ shift:Int)->Int {
-        let a=(stops[i]>>shift)&255,b=(stops[i+1]>>shift)&255
-        return Int((Double(a)+Double(b-a)*(t-Double(i))).rounded())<<shift
-    }
-    return channel(16)|channel(8)|channel(0)
-}
 let sounds=["Bass","Keys","Glass","Pad"]
 extension Track {
     var patch:Int {
@@ -112,8 +102,7 @@ extension Editor {
                 _=hot(edges.last!.1)
             }
             let hover=hot(rect)
-            let color=lane.visualFX ? helixColors[lane.effect(note.pitch)]:velocityColors ? velocityColor(note.velocity):c
-            box(rect,on ? 0xfffced:color,min(2,rect.height*0.22),on ? 1:enabled ? 1:0.35)
+            box(rect,on ? 0xfffced:c,min(2,rect.height*0.22),on ? 1:enabled ? 1:0.35)
             if rect.height>=5 && rect.width>=5 {
                 box(R(x:rect.minX+1,y:rect.minY+0.3,width:rect.width-2,height:0.75),white,0,0.38)
                 let lineY=rect.height>15 ? rect.maxY-3:rect.midY
@@ -129,7 +118,7 @@ extension Editor {
                 }
             }
             // Around a tiny note it would only smear, and thousands take long.
-            if on {if min(rect.width,rect.height)>=3.5 {outline(rect.insetBy(dx:-0.5,dy:-0.5),color,2,1,1.5)}}
+            if on {if min(rect.width,rect.height)>=3.5 {outline(rect.insetBy(dx:-0.5,dy:-0.5),c,2,1,1.5)}}
             else if hover {outline(rect,white,2)}
         }
         if let (note,edge)=edges.last(where:{$0.1.contains(pointer)}),

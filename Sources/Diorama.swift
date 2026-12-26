@@ -201,7 +201,7 @@ final class Backlot {
         bright=gpu.device.makeTexture(descriptor:d)!
         bright.replace(region:MTLRegionMake2D(0,0,1,1),mipmapLevel:0,withBytes:[UInt8(255)],bytesPerRow:1)
     }
-    private func rows(_ s:Diorama,_ view:simd_float4x4,_ project:simd_float4x4,_ shade:simd_float4x4,_ eye:V3,_ n:Int,below:Bool)->[V4] {
+    private func rows(_ s:Diorama,_ view:simd_float4x4,_ project:simd_float4x4,_ shade:simd_float4x4,_ eye:V3,_ n:Int,below:Bool,layer:Bool=false,shared:Bool=false)->[V4] {
         var out=[view,project,shade].flatMap{[$0.columns.0,$0.columns.1,$0.columns.2,$0.columns.3]}
         let cards=s.cards.prefix(8),lamps=s.lamps.sorted{simd_length_squared($0.color)*$0.reach>simd_length_squared($1.color)*$1.reach}.prefix(24)
         out+=[V4(eye,Float(n)),V4(s.beat,s.seconds,s.exposure,s.world ? 1:0),V4(s.key,s.softness),V4(s.sun,s.dark),V4(s.top,s.pool/max(0.01,s.reach)),V4(s.horizon,s.poolSoft),V4(s.bottom,s.rim),
@@ -209,14 +209,14 @@ final class Backlot {
               V4(s.focus,s.aperture,s.bloom,s.vignette),V4(Float(cards.count),Float(lamps.count),s.grain,s.corners)]
         let rings=s.rings.sorted{$0.w>$1.w}.prefix(16)
         out+=[V4(s.stars,s.twinkle,s.dust,Float(rings.count)),V4(s.low,s.aurora),V4(s.high,s.wave),V4(s.moon.map{simd_normalize($0.way)} ?? .zero,s.moon?.size ?? 0),V4(s.moon?.color ?? .zero,s.moon?.halo ?? 0),
-              V4(s.wire,0),V4(s.drift.x,s.drift.y,0,0)]
+              V4(s.wire,0),V4(s.drift.x,s.drift.y,layer ? 1:0,shared ? 1:0)]
         out+=rings+[V4](repeating:.zero,count:16-rings.count)
         for c in cards {let w=simd_normalize(c.way),side=simd_normalize(simd_cross(c.up,w)),u=simd_cross(w,side);out+=[V4(w,c.half.x),V4(u,c.half.y),V4(c.color,c.floor ? c.soft:-c.soft)]}
         out+=[V4](repeating:.zero,count:3*(8-cards.count))
         for l in lamps {out+=[V4(l.at,l.reach),V4(l.color,l.size)]}
         return out+[V4](repeating:.zero,count:2*(24-lamps.count))
     }
-    func encode(_ take:Take,_ s:Diorama,_ base:MTLTexture?,_ out:MTLTexture) {
+    func encode(_ take:Take,_ s:Diorama,_ base:MTLTexture?,_ out:MTLTexture,layer:Bool=false,shared:Bool=false) {
         let n=out.width
         var s=s
         if base != nil {s.world=false}
@@ -233,7 +233,7 @@ final class Backlot {
         // What the key light sees.
         let shades=s.dark>0 && !sets.isEmpty
         let map=take.light(shades ? Backlot.shadows:1,.ink,.depth32Float)
-        let world=rows(s,view,project,shadow,s.eye,n,below:false)
+        let world=rows(s,view,project,shadow,s.eye,n,below:false,layer:layer,shared:shared)
         func corners(_ pass:MTLRenderCommandEncoder,_ c:Diorama.Cast) {
             let set=c.set
             pass.setVertexBuffer(set.model.corners,offset:0,index:0);pass.setVertexBuffer(c.buffer,offset:c.offset,index:1)
