@@ -392,7 +392,7 @@ moment now and then if it never does.
 
 ## Loop area and excerpts
 
-LoopArea.swift holds the loop area and its Control-drag, the Export area choice in the
+LoopArea.swift holds the loop area and its strip behind the bar numbers, the Export area choice in the
 save panel and their tests. Project.loopArea is optional, so older projects
 open unchanged. It only affects the transport: Project.looping still decides
 whether the ends of the song join on the stage and in movies. Mixer.cpp jumps
@@ -544,8 +544,8 @@ and selection. The single-bar grid is only available via the View menu.
 Navigation.swift keeps two independently pannable, zoomable viewports separate
 from the song length. The grid continues one quarter of the fitted span
 beyond the end, with a marker in each ruler. Option-scroll uses both axes.
-The arrangement renders MIDI blocks with miniature notes. The lower editor
-uses velocity colors and per-note velocity lines.
+The arrangement renders MIDI blocks with miniature notes. In the lower editor
+every note has the color of its block, and a line in it shows its velocity.
 Track and pitch offsets are fractional. Trackpad deltas include native
 momentum. A timed decay smooths discrete mouse-wheel input. Playback renders
 at most one preview asynchronously while the editor navigates independently.

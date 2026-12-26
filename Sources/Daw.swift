@@ -33,20 +33,19 @@ extension Editor {
     var snap:Double {noteGrid.step}
 
     // MARK: Loop area and markers
-    // The bar above the bar numbers edits the same loop area as a Control-drag
-    // anywhere on the ruler. It never moves the playhead.
-    func cycleZone(_ r:R) {
-        let step=beatScale>18 ? 1.0:4
-        func beat(_ pt:P)->Double {viewStart+(pt.x-timelineX)/beatScale}
+    // A drag along the bar numbers, in Tracks or Piano. It never moves the playhead.
+    func cycleZone(_ r:R,_ piano:Bool) {
+        let scale=piano ? rollScale:beatScale,step=scale>18 ? 1.0:4
+        func beat(_ pt:P)->Double {(piano ? rollStart:viewStart)+(pt.x-timelineX)/(piano ? rollScale:beatScale)}
         zone(r,"Drag to loop an area · Drag the area to move it, ⌥ drag to copy its music · Click it to turn it on or off",resizeAt:{pt in
-            self.p.loopArea.map{min(abs(beat(pt)-$0.start),abs(beat(pt)-$0.end))*self.beatScale<6} ?? false
+            self.p.loopArea.map{min(abs(beat(pt)-$0.start),abs(beat(pt)-$0.end))*scale<6} ?? false
         }){pt,first in
             let b=beat(pt)
             if first {
                 self.direct.stepped=false
-                self.cycleMoved=false;self.cycleFrom=b;self.cycleBase=nil
+                self.cycleMoved=false;self.cycleFrom=b;self.cycleBase=nil;self.cyclePiano=piano
                 if let a=self.p.loopArea {
-                    let edge=6/self.beatScale
+                    let edge=6/scale
                     if abs(b-a.start)<edge {self.cycleFrom=a.end}
                     else if abs(b-a.end)<edge {self.cycleFrom=a.start}
                     else if a.contains(b) {self.cycleBase=a}
@@ -79,14 +78,14 @@ extension Editor {
             return
         }
         if base != nil {toggleLoop();message(p.loops ? "Loop on":"Loop off")}
-        else {message("Drag here to loop an area · Click the bar numbers below to place the playhead")}
+        else {message("Drag along the bar numbers to loop an area · Click the times below them to place the playhead")}
     }
     func barLabel(_ beat:Double)->String {
         let b=beat+0.0001
         return "\(Int(b/4)+1).\(Int(b)%4+1)"
     }
     func markerRect(_ m:Marker)->R {
-        R(x:timelineX+(m.beat-viewStart)*beatScale,y:bottom+76,width:min(110,Double(m.name.count)*6.6+14),height:15)
+        R(x:timelineX+(m.beat-viewStart)*beatScale,y:bottom+46+Self.numbers,width:min(110,Double(m.name.count)*6.6+14),height:15)
     }
     func drawMarkers(_ grid:R) {
         for m in p.markers ?? [] {
@@ -367,7 +366,7 @@ extension Editor {
     // MARK: Velocity lane
     // On a visual track it only comes when twelve rows still have room for names.
     var velocityHeight:Double {
-        let least:Double=p.tracks[selected].visualFX ? 93+12*15+50:280
+        let least:Double=p.tracks[selected].visualFX ? 100+12*15+50:287
         return velocityLane && dockHeight>=least ? 50:0
     }
     func drawVelocities(_ grid:R) {
@@ -382,7 +381,7 @@ extension Editor {
         ctx.saveGState();ctx.clip(to:lane)
         for n in m.notes where n.start<rollStart+rollVisible && n.start>=rollStart-0.1 {
             let x=grid.minX+(n.start-rollStart)*rollScale,y=lane.maxY-3-(lane.height-8)*n.velocity
-            let on=selection.contains(n.id),tint=on ? white:velocityColors ? velocityColor(n.velocity):c
+            let on=selection.contains(n.id),tint=on ? white:c
             box(R(x:x,y:y,width:2,height:lane.maxY-y),tint,0,0.8)
             box(R(x:x-2,y:y-2.5,width:6,height:6),tint,3)
         }

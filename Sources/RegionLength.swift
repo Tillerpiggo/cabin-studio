@@ -77,6 +77,7 @@ extension Editor {
         ctx.saveGState();defer{ctx.restoreGState()}
         ctx.clip(to:R(x:lane.minX,y:lane.minY,width:lane.width,height:grid.maxY-lane.minY))
         box(lane,ground,2)
+        if !p.score,pianoEndX<lane.maxX {pastEnd(R(x:max(lane.minX,pianoEndX),y:lane.minY,width:lane.maxX-max(lane.minX,pianoEndX),height:lane.height))}
         zone(lane,"⌘-click to create a MIDI region"){pt,first in
             guard first else{return}
             self.drag=nil

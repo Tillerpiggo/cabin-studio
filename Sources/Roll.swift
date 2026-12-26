@@ -124,17 +124,17 @@ extension Editor {
         low=clamp(low,0,128-pitchCount)
         let dy=area.height/Double(pitchCount)
         let grid=R(x:area.minX+42,y:area.minY,width:area.width-42,height:area.height)
-        let px=grid.width/4,begin=Double(bar*4),picked=pickedPitches,tr=p.tracks[r]
+        let px=grid.width/4,begin=Double(bar*4),picked=pickedPitches
         for j in 0..<pitchCount {
             let pitch=low+j, y=area.maxY-Double(j+1)*dy, black=[1,3,6,8,10].contains(pitch%12)
             let row=R(x:area.minX,y:y,width:41,height:dy-0.6)
             let lit=held.contains{$0.lane==m.id && $0.event.pitch==pitch}
-            let tint=tr.visualFX ? helixColors[tr.effect(pitch)]:c,marked=picked.contains(pitch)
+            let marked=picked.contains(pitch)
             let ivory=black ? 0x31333f:0xabb1c3
-            box(row,lit ? c:marked ? mix(ivory,tint,0.42):ivory,1)
+            box(row,lit ? c:marked ? mix(ivory,c,0.42):ivory,1)
             text(pitchName(pitch),row.midX,row.midY,min(10,dy-1),black && !lit ? white:ground,.medium,0.5,true)
             let lane=R(x:grid.minX,y:y,width:grid.width,height:dy-0.6),bed=black ? 0x15161e:0x20222c
-            if marked {markRow(lane,bed,tint)}else{box(lane,bed)}
+            if marked {markRow(lane,bed,c)}else{box(lane,bed)}
             zone(row,"Play \(pitchName(pitch)) · Hold to keep it going · Scroll over the grid for other pitches"){pt,first in
                 self.strikeKey(first ? pitch:self.pianoKey(P(x:row.midX,y:pt.y)) ?? pitch,first,0.9)
             }

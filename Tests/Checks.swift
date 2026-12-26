@@ -39,6 +39,7 @@ private let windowChecks:[(String,(Editor,@escaping (String)throws->Void)throws-
     ("--home-ui",{e,_ in try homeUI(e)}),
     ("--model-ui",modelUI),
     ("--direct-ui",directUI),
+    ("--window",windowPicture),
 ]
 private func attempt(_ run:()throws->Void)->Bool {
     do {try run();return true}catch{print((error as? LocalizedError)?.errorDescription ?? "\(error)");return false}

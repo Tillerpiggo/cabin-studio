@@ -224,7 +224,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
     }
     func windowDidResignKey(_ sender:Notification){editor.typing?.reset();if !editor.held.isEmpty {editor.release()}}
     func windowWillClose(_ sender:Notification){editor.typingPanel?.close();editor.mixerPanel?.close();for panel in editor.plugins.values {panel.close()}}
-    func windowDidExitFullScreen(_ notification:Notification){editor.perform=false;editor.coverStage();editor.invalidate()}
+    func windowDidExitFullScreen(_ notification:Notification){editor.perform=false;editor.keepFrame();editor.coverStage();editor.invalidate()}
     func windowShouldClose(_ sender:NSWindow)->Bool{quitOK()}
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{!CommandLine.arguments.contains("--screens")}
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {

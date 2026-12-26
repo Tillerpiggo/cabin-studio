@@ -22,8 +22,8 @@ extension Editor {
     var rollLimit:Double {panLimit(rollSpan)}
     var endX:Double {timelineX+(Double(displayedBars)*4-viewStart)*beatScale}
     var pianoEndX:Double {timelineX+(Double(displayedBars)*4-rollStart)*rollScale}
-    var endHandle:R {R(x:clamp(endX-3,timelineX,width-80),y:bottom+63,width:53,height:24)}
-    var pianoEndHandle:R {R(x:clamp(pianoEndX-3,timelineX,width-75),y:dockY+38,width:47,height:18)}
+    var endHandle:R {R(x:clamp(endX-3,timelineX,width-80),y:bottom+45+Self.numbers,width:53,height:17)}
+    var pianoEndHandle:R {R(x:clamp(pianoEndX-3,timelineX,width-75),y:dockY+36+Self.rollNumbers,width:47,height:13)}
     var rowsOnScreen:Int {max(0,min(rowCount-trackTop,Int(ceil(trackExtent+trackFraction-0.00001))))}
     var keyOffset:Double {
         if let fixedPitches {return fixedPitches.top-pitchExtent}
@@ -124,7 +124,7 @@ extension Editor {
         let noteBox=marquee != nil && docked
         let selecting=trackBox != nil || noteBox
         guard let drag,arranging,now-dragStart>0.17,
-              selecting || loopDrag != nil || (!shift && (endPreview != nil || noteDrag != nil && docked || regionDrag != nil)) else{return}
+              selecting || cycleMoved && cycleFrom != nil || (!shift && (endPreview != nil || noteDrag != nil && docked || regionDrag != nil)) else{return}
         if selecting && abs(pointer.y-origin.y)>3 {
             let grid=noteBox ? keyArea:trackGrid,y=pointer.y
             let edge=y>grid.maxY-14 ? y-grid.maxY+14:min(0,y-grid.minY-14)
@@ -142,7 +142,7 @@ extension Editor {
         let right=timelineX+timelineWidth
         let edge=x>right-24 ? x-right+24:min(0,x-timelineX-24)
         guard edge != 0,abs(pointer.x-origin.x)>3 else{return}
-        let piano=noteBox || loopDrag?.piano==true || noteDrag != nil || regionDrag?.piano==true || (endPreview != nil && endInPiano)
+        let piano=noteBox || cycleFrom != nil && cyclePiano || noteDrag != nil || regionDrag?.piano==true || (endPreview != nil && endInPiano)
         let scale=piano ? rollScale:beatScale
         let old=piano ? rollStart:viewStart
         let rate=clamp(edge*33,-1500,1500)
@@ -202,15 +202,16 @@ extension Editor {
         a.addButton(withTitle:"Set Length");a.addButton(withTitle:"Cancel")
         if a.runModal() == .alertFirstButtonReturn,let n=Int(input.stringValue),(minimumBars...512).contains(n) {changeLength(n)}
     }
+    // Nothing plays after the end of the song, so it is gray there.
+    func pastEnd(_ area:R) {box(area,0x3b3d43,0,0.78)}
     func drawEnd(_ top:Double,_ base:Double,_ roll:Bool=false){
         guard !p.score else{return}
         let endX=roll ? pianoEndX:self.endX
         let right=timelineX+timelineWidth,x=clamp(endX,timelineX,timelineX+timelineWidth)
-        if (endPreview==nil || roll != endInPiano) && (endX>right || endX<timelineX) {return}
+        let held=endPreview != nil && roll==endInPiano
+        if !held && endX>right {return}
         let tint=0xf3c872,area=R(x:x,y:top,width:max(0,right-x),height:base-top)
-        // ground at 33% followed by white at 3.5%, composed into one fill.
-        box(area,0x26272c,0,0.35345)
-        box(R(x:x-0.75,y:top,width:1.5,height:base-top),tint,0,0.82)
+        pastEnd(area)
         if !roll && area.width>0 {
             zone(area,"Double-click a MIDI lane here to add a region and extend the song"){pt,first in
                 guard first else{self.updateTrackBox(pt);return}
@@ -226,6 +227,8 @@ extension Editor {
                 }
             }
         }
+        if !held && endX<timelineX {return}
+        box(R(x:x-0.75,y:top,width:1.5,height:base-top),tint,0,0.82)
         let handle=roll ? pianoEndHandle:endHandle
         box(handle.insetBy(dx:-1,dy:-1),panelFill,5)
         box(handle,tint,5,hot(handle) || endPreview != nil ? 1:0.88)

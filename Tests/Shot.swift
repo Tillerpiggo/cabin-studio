@@ -63,3 +63,22 @@ func shoot()throws {
     }
     try contact(images,min(images.count,Int(option("columns") ?? "") ?? 4),option("out") ?? "build/shot.png")
 }
+
+// `--screens --window NAME [at=2.5] [track=3] [loop=8-24] [from=0] [bars=8] [size=1400x900]`
+// is a picture of the whole window with a demo in it, in build/window.png.
+func windowPicture(_ e:Editor,_ capture:(String)throws->Void)throws {
+    let args=Array(CommandLine.arguments[(CommandLine.arguments.firstIndex(of:"--window")!+1)...])
+    func option(_ name:String)->String? {args.first{$0.hasPrefix(name+"=")}.map{String($0.dropFirst(name.count+1))}}
+    let all=try benchProjects()+[.fxDemo(),.cloneDemo(),.stackedDemo()]
+    guard let want=args.first(where:{!$0.contains("=")}),var p=all.first(where:{$0.name.lowercased()==want.lowercased()}) else{throw Problem("Name one of "+all.map(\.name).joined(separator:", "))}
+    let size=(option("size") ?? "1400x900").split(separator:"x").compactMap{Double($0)}
+    e.window?.setContentSize(NSSize(width:size[0],height:size[1]))
+    if let l=option("loop")?.split(separator:"-").compactMap({Double($0)}),l.count==2 {p.loopArea=LoopArea(start:l[0],end:l[1],on:option("off")==nil)}
+    e.shelf=0;e.saved=e.p;e.replace(p)
+    if let r=option("track").flatMap({Int($0)}) {e.openDock(r)}
+    if let b=option("bars").flatMap({Double($0)}) {e.viewLength=b*4;e.rollLength=b*4}
+    if let f=option("from").flatMap({Double($0)}) {e.viewStart=f;e.rollStart=f;e.follow=false;e.rollFollow=false}
+    e.seek(Double(option("at") ?? "2.5")!);e.constrainWindow()
+    for _ in 0..<3 {e.redraw();e.displayIfNeeded();RunLoop.main.run(until:Date(timeIntervalSinceNow:0.05))}
+    try capture("window")
+}

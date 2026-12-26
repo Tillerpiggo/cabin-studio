@@ -34,7 +34,6 @@ final class Editor:NSView {
     var rollStart=0.0,rollLength=0.0,rollFollow=true,endInPiano=false
     var manualRow:Double?,dismissTravel=0.0,lastDismissScroll=0.0,scrollLockUntil=0.0
     var gestureInPiano:Bool?,gestureOnHeader=false
-    var velocityColors=UserDefaults.standard.object(forKey:"ColorByVelocity") as? Bool ?? true
     var noteGrid=NoteGrid.saved
     var viewStart=0.0, viewLength=0.0
     var regionRows=[[MIDIRegion]](),regionDrag:RegionDrag?,trackBox:TrackBox?
@@ -66,7 +65,6 @@ final class Editor:NSView {
     var pitchRows=0.0 {didSet{fixedPitches=nil}}
     var noteOriginOffset=0.0
     var noteFocus=false
-    var loopDrag:LoopDrag?
     var noteCopies=[UUID:UUID]()
     var overGrip=false
     // Boards: knobs, slots, meters and the windows that carry them.
@@ -84,7 +82,8 @@ final class Editor:NSView {
     var carry:Carry?
     // Notes recorded since the project opened, and those not quantized yet.
     var takes=Set<UUID>(),pendingTakes=Set<UUID>(),quantizeRect=R.zero
-    var cycleFrom:Double?,cycleBase:LoopArea?,cycleMoved=false
+    var cycleFrom:Double?,cycleBase:LoopArea?,cycleMoved=false,cyclePiano=false
+    var smallFrame:R?
     var clip:Clipping?,turned=[Knob:Double](),lastTurn=0.0
     var velocityLane=true,velocityFrom=0.0,velocityBase=[UUID:Double]()
     var shelf=0,shelves=Shelves(),recentChanged:(()->Void)?
@@ -208,7 +207,7 @@ final class Editor:NSView {
         guard let q=(redo ? future:history).last else{return}
         do {try audio.load(q.project)}catch{errorPanel(error);return}
         if redo {history.append(snapshot);future.removeLast()}else{future.append(snapshot);history.removeLast()}
-        drag=nil;noteDrag=nil;regionDrag=nil;marquee=nil;trackBox=nil;loopDrag=nil;cycleFrom=nil;dropGesture()
+        drag=nil;noteDrag=nil;regionDrag=nil;marquee=nil;trackBox=nil;cycleFrom=nil;dropGesture()
         regionKeys=[];selection=[];picked = .none;keepCurves{p=q.project};sync()
         // A step can fall between playing a note and quantizing it.
         pendingTakes=takes;settleTakes(true)
@@ -375,11 +374,21 @@ final class Editor:NSView {
             if auto {q.tracks[row].envelope[k]=nil} else {q.tracks[row].hits[k]=nil}
         }}
     }
+    // The window as the stage found it, or nil when it was full screen already.
+    func keepFrame(){
+        if let window,let old=smallFrame,window.frame != old {window.setFrame(old,display:true)}
+        smallFrame=nil
+    }
     func togglePerformance(){
         guard let window else{return}
         perform.toggle();coverStage();invalidate()
-        if perform != window.styleMask.contains(.fullScreen) {window.toggleFullScreen(nil)}
-        if perform {NSCursor.setHiddenUntilMouseMoves(true)}
+        let full=window.styleMask.contains(.fullScreen)
+        if perform {
+            // A window that filled the screen before keeps doing so afterwards.
+            smallFrame=full ? nil:window.frame
+            if !full {window.toggleFullScreen(nil)}
+            NSCursor.setHiddenUntilMouseMoves(true)
+        }else if full,smallFrame != nil {window.toggleFullScreen(nil)}
     }
     func dismissOK()->Bool {
         if !dirty{return true}
@@ -527,10 +536,6 @@ final class Editor:NSView {
             if e.keyCode==53 {selection=initialSelection;marquee=nil;drag=nil;redraw()}
             return
         }
-        if loopDrag != nil {
-            if e.keyCode==53 {loopDrag=nil;drag=nil;until=0;redraw()}
-            return
-        }
         if regionDrag != nil {
             if e.keyCode==53 {regionDrag=nil;drag=nil;until=0;constrainWindow();redraw()}
             return
@@ -631,8 +636,7 @@ final class Editor:NSView {
         clicks=e.clickCount;commandHeld=e.modifierFlags.contains(.command)
         pointer=convert(e.locationInWindow,from:nil);origin=pointer;option=e.modifierFlags.contains(.option);shift=e.modifierFlags.contains(.shift)
         beginGesture()
-        drag=e.modifierFlags.contains(.control) ? loopZone(pointer):nil
-        if drag==nil {drag=zones.last{$0.rect.contains(pointer)}}
+        drag=zones.last{$0.rect.contains(pointer)}
         let event=NSApp.currentEvent
         drag?.action(pointer,true);endPress(event);redraw()
     }
@@ -649,7 +653,7 @@ final class Editor:NSView {
     }
     override func mouseUp(with e:NSEvent){
         pointer=convert(e.locationInWindow,from:nil)
-        finishCarry(pointer);finishCycle();finishTrackBox();finishRegion();finishEndDrag();finishLoopDrag()
+        finishCarry(pointer);finishCycle();finishTrackBox();finishRegion();finishEndDrag()
         window?.invalidateCursorRects(for:self);release("bassPad");release("helixPad")
         if haul != nil {finishHaul()}else{finishSlot(pointer)}
         endGesture();drag=nil;noteDrag=nil;marquee=nil;redraw()

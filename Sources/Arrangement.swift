@@ -8,7 +8,9 @@ extension Editor {
     var audioHeight:Double {audio.clip==nil ? 0:(tracksOnly ? 68:height<790 ? 30:42)}
     // Two bars lie above the tracks: the upper one holds the loop area, the lower
     // one the bar numbers, where a click or a drag places the playhead.
-    static let loopBar=16.0,ruler=52.0
+    // The rulers have two rows, as in Logic. A drag along the bar numbers sets the
+    // loop, and one along the times below them moves the playhead.
+    static let numbers=22.0,ruler=42.0,rollNumbers=16.0,rollRuler=30.0
     var laneStart:Double {bottom+44+Self.ruler+audioHeight}
     var arrangementHeight:Double {max(1,dockY-21-laneStart)}
     var autoRows:Int {min(rowCount,max(1,Int(arrangementHeight/(height<790 ? 24:27))))}
@@ -132,7 +134,7 @@ extension Editor {
         let left=timelineX,w=timelineWidth, y=bottom+44
         let top=laneStart,row=arrangementRow,base=dockY-21
         let start=viewStart, scale=beatScale
-        let ruler=R(x:left,y:y+Self.loopBar,width:w,height:Self.ruler-Self.loopBar)
+        let ruler=R(x:left,y:y+Self.numbers,width:w,height:Self.ruler-Self.numbers)
         let scrollOffset=Double(trackTop)+trackFraction
         let layout=[w,height,dockY,bottom,top,start,span,scrollOffset,row,Double(laneCount),Double(selected),activeRegion?.start ?? -1]
         let ctx=NSGraphicsContext.current!.cgContext
@@ -150,7 +152,7 @@ extension Editor {
             }
             trackCache?.draw()
         }
-        drawLoopBar(y)
+        drawLoopBar(R(x:left,y:y,width:w,height:Self.numbers-2),false)
         drawLoopArea(y,Self.ruler,base)
         addTrackButton(bottom+22)
         if audio.clip != nil {
@@ -164,14 +166,14 @@ extension Editor {
             }
             icon("xmark",side-24,cy,"Take the audio out of the song",dim,nil,22){self.detach()}
         }
-        // Only the bar numbers move the playhead. A click anywhere below selects.
+        // Only the times move the playhead. A click anywhere below selects.
         if audioHeight>0 {
             zone(R(x:left,y:ruler.maxY,width:w,height:audioHeight),"The audio of this song · Click to select it"){_,first in if first {self.choose(.audio)}}
         }
-        zone(ruler,"Click or drag here to place the playhead · ⌃ drag the ruler to loop an area"){point,_ in
+        zone(ruler,"Click or drag along the times to place the playhead"){point,_ in
             self.seek(start+(point.x-left)/scale)
         }
-        cycleZone(R(x:left,y:y,width:w,height:Self.loopBar))
+        cycleZone(R(x:left,y:y,width:w,height:Self.numbers),false)
         drawMarkers(R(x:left,y:y,width:w,height:top-y))
         ctx.saveGState()
         zoneClip=R(x:0,y:top,width:width,height:base-top)
@@ -254,10 +256,10 @@ extension Editor {
     func drawRegions(_ width:Double,_ top:Double,_ row:Double,_ scale:Double){
         let end=viewStart+visibleBeats
         func x(_ t:Double)->Double {(t-viewStart)*scale}
-        let barWidth=scale*4
-        var interval=1
-        while Double(interval)*barWidth<55 {interval*=2}
+        let barWidth=scale*4,interval=barInterval(false)
         let base=top+arrangementHeight
+        let numbers=R(x:0,y:0,width:width,height:Self.numbers-2)
+        box(numbers,ground,4)
         let ctx=NSGraphicsContext.current!.cgContext
         ctx.saveGState();ctx.clip(to:R(x:0,y:top,width:width,height:base-top))
         for j in 0..<rowsOnScreen {
@@ -288,9 +290,8 @@ extension Editor {
                 box(R(x:start,y:Self.ruler,width:barWidth,height:base-Self.ruler),white,0,0.026)
             }
             if start>=0 && b%interval==0 && Double(b*4)<editLimit && start<width-28 {
-                text("\(b+1)",start+5,Self.loopBar+9,11.5,white,.semibold,0,true)
-                text(timeLabel(Double(b*4)),start+5,Self.loopBar+24,10,dim,.medium,0,true)
-                box(R(x:start,y:Self.loopBar+4,width:1,height:base-Self.loopBar-8),white,0,0.17)
+                text(timeLabel(Double(b*4)),start+5,(Self.numbers+Self.ruler)/2-1,10,dim,.medium,0,true)
+                box(R(x:start,y:4,width:1,height:base-8),white,0,0.17)
             } else if barWidth>11 {
                 box(R(x:start,y:Self.ruler-7,width:1,height:base-Self.ruler+3),white,0,0.09)
             }
@@ -298,10 +299,10 @@ extension Editor {
                 for k in 1...3 {
                     let px=start+Double(k)*scale
                     box(R(x:px,y:Self.ruler-7,width:1,height:base-Self.ruler+3),white,0,0.06)
-                    if scale>60 {text("\(k+1)",px+4,Self.loopBar+10,10,dim,.medium,0,true)}
                 }
             }
         }
+        barNumbers(numbers,false,0...editLimit)
         ctx.saveGState();defer{ctx.restoreGState()}
         ctx.clip(to:R(x:0,y:top,width:width,height:base-top))
         for j in 0..<rowsOnScreen {

@@ -231,7 +231,7 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     paint()
 
     // MARK: markers
-    func flag(_ beat:Double)->P {P(x:e.timelineX+(beat-e.viewStart)*e.beatScale+8,y:e.bottom+83)}
+    func flag(_ beat:Double)->P {let r=e.markerRect(Marker(beat:beat,name:"Verse"));return P(x:r.minX+8,y:r.midY)}
     let verse=Marker(beat:16,name:"Verse"),by=e.beatScale
     click(flag(16));try check(e.picked == .marker(verse) && e.pos==16,"a click goes to the marker and picks it");try same("  and changes nothing")
     try capture("DirectMarker")
@@ -291,10 +291,14 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     // MARK: the loop area
     var looped=song;looped.loopArea=LoopArea(start:8,end:16);fresh(looped)
     let was=e.pos
-    click(P(x:e.timelineX+(24-e.viewStart)*e.beatScale,y:e.bottom+50));try check(e.pos==was && e.p.loopArea==LoopArea(start:8,end:16),"a click beside the area in the loop bar moves nothing")
-    for y in [64.0,90] {click(P(x:e.timelineX+(24-e.viewStart)*e.beatScale,y:e.bottom+y));try check(abs(e.pos-24)<0.1,"a click on the bar numbers places the playhead")
+    click(P(x:e.timelineX+(24-e.viewStart)*e.beatScale,y:e.bottom+50));try check(e.pos==was && e.p.loopArea==LoopArea(start:8,end:16),"a click on the bar numbers beside the area moves nothing")
+    for y in [68.0,84] {click(P(x:e.timelineX+(24-e.viewStart)*e.beatScale,y:e.bottom+y));try check(abs(e.pos-24)<0.1,"a click on the times below them places the playhead")
         click(P(x:e.timelineX+(10-e.viewStart)*e.beatScale,y:e.bottom+y));try check(abs(e.pos-10)<0.1 && e.p.loopArea==LoopArea(start:8,end:16),"  under the loop area too")}
     e.seek(0)
+    func low(_ beat:Double,_ y:Double)->P {P(x:e.timelineX+(beat-e.rollStart)*e.rollScale,y:e.dockY+y)}
+    if !e.docked {e.openDock(3)};e.fitPart();paint()
+    drag(low(4,44),low(12,44));try check(e.pos==0,"a drag along the bar numbers of Piano leaves the playhead alone");try once("  and loops that part"){e.p.loopArea==LoopArea(start:4,end:12)}
+    click(low(6,58));try check(abs(e.pos-6)<0.1,"  and the times there place the playhead");e.seek(0)
     func strip(_ beat:Double)->P {P(x:e.timelineX+(beat-e.viewStart)*e.beatScale,y:e.bottom+50)}
     click(strip(12));try check(e.picked == .loop && e.p.loopArea?.on==false,"a click picks the loop area and switches it, as before");undo();try same("  one step")
     try capture("DirectLoop")
