@@ -7,8 +7,7 @@ extension Editor {
         if count<=3 {return count}
         return min(count,max(3,Int((height-bottom-129)/32)))
     }
-    // The keys of a visual track need rows with room for a clip.
-    var pitchCount:Int {clamp(p.tracks[selected].visualFX ? Int((height-bottom-133)/16.4):Int((height-bottom-129)/12),8,18)}
+    var pitchCount:Int {clamp(Int((height-bottom-129)/12),8,18)}
     func rollBounds()->R {
         R(x:side+10,y:bottom+102,width:width-side-34,height:floor((height-bottom-129)/Double(laneCount))*Double(laneCount)-4)
     }
@@ -125,8 +124,7 @@ extension Editor {
         low=clamp(low,0,128-pitchCount)
         let dy=area.height/Double(pitchCount)
         let grid=R(x:area.minX+42,y:area.minY,width:area.width-42,height:area.height)
-        let px=grid.width/4,begin=Double(bar*4),cast=castKeys(),picked=pickedPitches,tr=p.tracks[r]
-        var screens=[KeyScreens.Place]()
+        let px=grid.width/4,begin=Double(bar*4),picked=pickedPitches,tr=p.tracks[r]
         for j in 0..<pitchCount {
             let pitch=low+j, y=area.maxY-Double(j+1)*dy, black=[1,3,6,8,10].contains(pitch%12)
             let row=R(x:area.minX,y:y,width:41,height:dy-0.6)
@@ -134,20 +132,13 @@ extension Editor {
             let tint=tr.visualFX ? helixColors[tr.effect(pitch)]:c,marked=picked.contains(pitch)
             let ivory=black ? 0x31333f:0xabb1c3
             box(row,lit ? c:marked ? mix(ivory,tint,0.42):ivory,1)
-            var middle=row.midX
-            if let cast,let r=keyScreen(R(x:row.minX-2,y:y,width:41,height:dy),18,cast.aspect),let action=keyAction(pitch) {
-                box(r,0x0a0c11,2);box(r,tint,2,0.16);middle=(r.maxX+row.maxX)/2
-                screens.append(.init(pitch:pitch,action:action,rect:r))
-                if printingFrame {printKey(action,r)}
-            }
-            text(pitchName(pitch),middle,row.midY,min(10,dy-1),black && !lit ? white:ground,.medium,0.5,true)
+            text(pitchName(pitch),row.midX,row.midY,min(10,dy-1),black && !lit ? white:ground,.medium,0.5,true)
             let lane=R(x:grid.minX,y:y,width:grid.width,height:dy-0.6),bed=black ? 0x15161e:0x20222c
             if marked {markRow(lane,bed,tint)}else{box(lane,bed)}
             zone(row,"Play \(pitchName(pitch)) · Hold to keep it going · Scroll over the grid for other pitches"){pt,first in
-                self.strikeKey(first ? pitch:self.pianoKey(P(x:row.midX,y:pt.y))?.pitch ?? pitch,first,0.9)
+                self.strikeKey(first ? pitch:self.pianoKey(P(x:row.midX,y:pt.y)) ?? pitch,first,0.9)
             }
         }
-        showKeys(screens,in:R(x:area.minX,y:area.minY,width:41,height:area.height))
         for i in 0..<4 {box(R(x:grid.minX+px*Double(i),y:grid.minY,width:1,height:grid.height),soft,0,0.4)}
         for b in noteGrid.lines(begin,4,px) {
             box(R(x:grid.minX+(b-begin)*px,y:grid.minY,width:1,height:grid.height),soft,0,0.12)

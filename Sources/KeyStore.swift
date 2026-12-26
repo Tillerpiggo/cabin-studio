@@ -91,6 +91,7 @@ final class KeyStore {
     private var next:Order? {wanted.first{!reading.contains($0.name)}}
     var waiting:Bool {next != nil}
     var settled:Bool {!busy && wanted.isEmpty}
+    var missing:Int {wanted.count}
     // Seconds that one more moment of the next clip takes.
     var cost:Double {costs[next?.large==true ? 1:0]}
     // Draws up to `count` more moments of the most urgent clip and calls back when

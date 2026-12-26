@@ -168,6 +168,8 @@ Press ⌘K to open Musical Typing. MusicalTyping.swift contains the floating
 panel, physical key mapping, sustain and pointer handling. It feeds the same
 press and release functions as live MIDI in Parts.swift. The panel follows
 the active track and remembers octave changes per track during the session.
+Above the keys runs a strip with a small screen for each of them, as described
+under "Clips above the keys". A panel too low for both leaves its room to the keys.
 The Split Region at Playhead shortcut is now ⇧⌘K.
 
 ## Effects and mixing
@@ -356,7 +358,7 @@ a queue of its own, at the largest size that fits before the next frame, and
 gives up size and then rate when time runs short. When the project has nothing
 else to show, the frame is drawn once and copied to the second Metal layer.
 
-## Clips on the keys
+## Clips above the keys
 
 KeyClips.swift draws what a key does before it is pressed: 28 moments over two
 beats, on one sheet. A clip is a tiny project with one key in it, played through
@@ -375,9 +377,11 @@ build/clips-*.png. Look at it after a change.
 
 KeyStore.swift keeps finished sheets, up to 96 MB in memory and 64 MB in the
 Caches folder, named by a hash of the look and the build. KeyScreens.swift puts
-them on the keys. A layer steps through its sheet by itself, so clips cost the
-main thread nothing while they run. New ones are drawn when the finished picture
-leaves time for them, one moment now and then if it never does.
+them in the strip above the keys of Musical Typing, and a large one over the key
+under the pointer. The piano roll has none. A layer steps through its sheet by
+itself, so clips cost the main thread nothing while they run. New ones are drawn
+while Musical Typing is open and the finished picture leaves time for them, one
+moment now and then if it never does.
 
 ## Loop area and excerpts
 
@@ -411,9 +415,10 @@ Use --screens --divider-ui for the Piano divider tests. They compare
 key and note geometry, pointer targets and lane height across three zoom
 settings, including fractional scroll positions and the MIDI limits.
 Use --screens --stage-ui for the two pictures on the stage and --screens
---clips-ui for the clips on the keys, their cards and the marked rows. The second
-one goes through every instrument and effect there is, checks that each pad shows
-something and that no two pads look the same.
+--clips-ui for the clips above the keys of Musical Typing, their cards and the
+marked rows of the piano roll. The second one goes through every instrument and
+effect there is, checks that each pad shows something and that no two pads look
+the same.
 
 To render both eight-bar demos to build/ and check silence, MIDI mapping,
 project round trips and mirror symmetry, run the following after building. The Rosette lines check that every drum changes

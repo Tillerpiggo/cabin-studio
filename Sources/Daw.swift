@@ -362,7 +362,7 @@ extension Editor {
     }
 
     // MARK: Velocity lane
-    // On a visual track it only comes when twelve rows still have room for clips.
+    // On a visual track it only comes when twelve rows still have room for names.
     var velocityHeight:Double {velocityLane && dockHeight>=(p.tracks[selected].visualFX ? 93+12*16+50:280) ? 50:0}
     func drawVelocities(_ grid:R) {
         let h=velocityHeight

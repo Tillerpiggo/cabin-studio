@@ -5,8 +5,8 @@ extension Editor {
     var showingNotes:Bool {docked || (!arranging && roll && isPart && !automate)}
     var tracksOnly:Bool {arranging && maximized}
     var minimumRoll:Double {height<790 ? 134:148}
-    // Twelve rows with room for a clip on each key.
-    static let clipDock=93+12*17.0
+    // Twelve rows with room for the names of the pads.
+    static let padDock=93+12*17.0
     var dockHeight:Double {
         guard docked else{return 0}
         let available=height-bottom-129-audioHeight
@@ -14,7 +14,7 @@ extension Editor {
         let row=clamp(available*0.53/tracks,28,50)
         let room=max(minimumRoll,available-tracks*row)
         let ideal=tracksOnly ? min(available*0.61,room):room
-        return clamp(splitHeight ?? (p.tracks[selected].visualFX ? max(Self.clipDock,ideal):ideal),minimumRoll,max(minimumRoll,available-49))
+        return clamp(splitHeight ?? (p.tracks[selected].visualFX ? max(Self.padDock,ideal):ideal),minimumRoll,max(minimumRoll,available-49))
     }
     var dockY:Double {height-26-dockHeight}
     var stripHeight:Double {19}
@@ -29,7 +29,7 @@ extension Editor {
         guard let m=p.tracks[selected].midi else{return}
         let roomy=Int(keyArea.height/16)
         if p.tracks[selected].drumPads && m.notes.isEmpty {
-            // Start on the drum keys, with rows tall enough for their clips.
+            // Start on the drum keys, with rows tall enough for their names.
             pitchFraction=0;pitchRows=Double(clamp(roomy,8,25));low=36;return
         }
         if p.tracks[selected].visualFX && m.notes.allSatisfy({(60...71).contains($0.pitch)}) {
@@ -39,7 +39,7 @@ extension Editor {
         let lowKey=m.notes.map(\.pitch).min() ?? center
         let highKey=m.notes.map(\.pitch).max() ?? lowKey
         if !all,roomy>=8,highKey-lowKey+3>roomy {
-            // A few stray notes would make every row too low for its clip.
+            // A few stray notes would make every row too low for its name.
             var count=[Int](repeating:0,count:128)
             for n in m.notes {count[clamp(n.pitch,0,127)]+=1}
             func held(_ k:Int)->Int {count[k..<(k+roomy)].reduce(0,+)}
@@ -219,8 +219,7 @@ extension Editor {
         zoneClip=R(x:0,y:grid.minY,width:grid.maxX,height:grid.height)
         ctx.clip(to:zoneClip!)
         let sounding=playing && !rasterUI ? Set((scene.project.tracks[selected].midi?.notes ?? []).filter{$0.start<=pos && $0.end>pos}.map(\.pitch)):Set<Int>()
-        let topPitch=keyOffset+pitchExtent,cast=castKeys(),picked=pickedPitches
-        var screens=[KeyScreens.Place]()
+        let topPitch=keyOffset+pitchExtent,picked=pickedPitches
         for key in low..<min(128,Int(ceil(topPitch))) {
             let sy=grid.minY+(topPitch-Double(key+1))*dy,black=[1,3,6,8,10].contains(key%12)
             let region=R(x:keys.minX,y:sy,width:keys.width,height:max(0.9,dy-0.45))
@@ -238,11 +237,6 @@ extension Editor {
             if key%12==0 {box(R(x:region.minX,y:sy+dy-0.7,width:split-region.minX,height:0.7),border)}
             if lit {box(R(x:region.minX,y:sy,width:split-region.minX,height:dy),c,0,0.24)}
             else if marked {box(R(x:region.minX,y:sy,width:split-region.minX,height:dy),tint,0,0.17)}
-            if let cast,let r=keyScreen(R(x:split,y:sy,width:region.maxX-split,height:dy),ebony-22,cast.aspect),let action=keyAction(key) {
-                box(r,0x0a0c11,2);box(r,tint,2,0.16)
-                screens.append(.init(pitch:key,action:action,rect:r))
-                if printingFrame {printKey(action,r)}
-            }
             if dy>=9,let letter=keyLetter(key) {text(letter,split+ebony-10,region.midY,min(10,dy-2),black && !lit ? soft:0x343946,.bold,0.5)}
             let root=tr.kitVoice.map{drumRoots[$0]==key} ?? false
             if root {
@@ -261,7 +255,7 @@ extension Editor {
             if root {box(row,c,0,0.10)}
             if key%12==0 {box(R(x:x,y:sy+dy-1,width:grid.width,height:1),dim,0,0.32)}
             zone(region,"Play "+pitchName(key)+" · Hold to keep it going · Scroll vertically for more pitches"){pt,first in
-                self.strikeKey(first ? key:self.pianoKey(P(x:region.midX,y:pt.y))?.pitch ?? key,first)
+                self.strikeKey(first ? key:self.pianoKey(P(x:region.midX,y:pt.y)) ?? key,first)
             }
             if tr.visualFX {
                 let j=tr.effect(key),color=helixColors[j]
@@ -273,13 +267,11 @@ extension Editor {
                     text(tr.instrument==masqueID && deck.breadth(full)*size<=label.width-7 ? full:tr.effectNames[j]+" ⌄",label.minX+7,label.midY,size,color,.semibold,0,false,label.width-7)
                 }
                 tap(label,"Assign "+pitchName(key)+" to an effect · Click the piano key to audition"){
-                    self.deck.hush=true
                     self.showMenu(self.effectRows(key),nil,self,P(x:label.maxX,y:label.minY-3))
                 }
             }
         }
         ctx.restoreGState();zoneClip=nil
-        showKeys(screens,in:keys)
         for b in noteGrid.lines(rollStart,rollVisible,step) where b<editLimit {
             let px=x+(b-rollStart)*step
             if px>=x && px<grid.maxX {box(R(x:px,y:grid.minY,width:1,height:grid.height),white,0,0.05)}

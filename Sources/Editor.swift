@@ -118,8 +118,8 @@ final class Editor:NSView {
             if tracksOnly {return top}
             if let y=stageSplit {return clamp(y,stageMin,stageLimit)}
             if docked {
-                let clips=p.tracks[selected].visualFX,rows=Double(min(rowCount,clips ? 4:6))*(height>=860 && !clips ? 37:28)
-                let room=height-129-audioHeight-(clips ? Self.clipDock:minimumRoll)-rows
+                let pads=p.tracks[selected].visualFX,rows=Double(min(rowCount,pads ? 4:6))*(height>=860 && !pads ? 37:28)
+                let room=height-129-audioHeight-(pads ? Self.padDock:minimumRoll)-rows
                 return clamp(min(max(355,height*0.4),room),stageMin,stageLimit)
             }
             return max(410,height-min(490,max(285,height*0.41,Double(strips.count)*31+129+audioHeight)))

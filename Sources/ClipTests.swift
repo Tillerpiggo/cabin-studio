@@ -55,26 +55,25 @@ func clipSheets()throws {
     }
 }
 
-// `--screens --clips-ui`: the clips on the keys, the card beside a key, playing
-// with the mouse, and the marks of the selected notes.
+// `--screens --clips-ui`: the screens above the keys of Musical Typing, the card
+// over them, playing with the mouse, and the marks of the selected notes.
 func clipsUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     let t=ClipTest(e)
     defer{if let folder=e.deck.store.folder {try? FileManager.default.removeItem(at:folder)}}
     try t.everyPad()
-    try t.keys(capture)
-    try t.card(capture)
+    try t.strip()
+    try t.card()
     try t.changes()
     try t.mouse()
-    try t.typing()
     try t.marks(capture)
     try t.folder()
-    print("Clips: every instrument and effect, rows, card, knobs, mouse, Musical Typing, marks and folder passed")
+    print("Clips: every instrument and effect, the strip, card, knobs, mouse, marks and folder passed")
 }
 private struct ClipTest {
     let e:Editor
     init(_ e:Editor) {self.e=e}
     var deck:KeyDeck {e.deck}
-    var places:[KeyScreens.Place] {deck.roll.places}
+    var places:[KeyScreens.Place] {deck.screens.places}
     func need(_ ok:Bool,_ what:String)throws {if !ok {throw Problem("Clips: "+what)}}
     func run(_ seconds:Double) {RunLoop.main.run(until:Date(timeIntervalSinceNow:seconds))}
     // Draws the panes as the screen gets them, not as a screenshot.
@@ -98,6 +97,13 @@ private struct ClipTest {
         default:e.mouseUp(with:event)
         }
     }
+    // Musical Typing, which opens for it.
+    func keyboard()throws->TypingKeys {
+        if e.typing==nil {e.toggleTyping()}
+        guard let keys=e.typing else{throw Problem("Clips: no Musical Typing")}
+        return keys
+    }
+    // A key of the piano roll.
     func key(_ pitch:Int)->P {P(x:e.keyArea.minX-40,y:e.keyArea.maxY-(Double(pitch)+0.5-e.keyOffset)*e.pitchStep)}
 
     // Whatever has pads must show what each does, without a word about it here.
@@ -166,109 +172,123 @@ private struct ClipTest {
         let rep=view.bitmapImageRepForCachingDisplay(in:view.bounds)!;view.cacheDisplay(in:view.bounds,to:rep)
         try png(rep.cgImage!,"build/\(name).png")
     }
-    // Every row that has room shows the clip of its own key, and nothing else has a layer.
-    func check(_ what:String,_ rows:Int?=nil)throws {
-        let seen=(e.low..<min(128,Int(ceil(e.keyOffset+e.pitchExtent)))).filter{e.keyAction($0) != nil}
+    // Every key that does something shows its own clip above it, all in one strip,
+    // and nothing else has a layer.
+    func check(_ what:String)throws {
+        let keys=try keyboard(),seen=(TypingKeys.whites+TypingKeys.blacks).map{keys.base+$0}.filter{$0<=127 && e.keyAction($0) != nil}
         try need(places.map(\.pitch)==seen,"\(what): clips on \(places.map(\.pitch)) instead of \(seen)")
-        try need(Set(deck.roll.films.keys)==Set(seen),"\(what): layers for keys that cannot be seen")
-        if let rows {try need(seen.count==rows,"\(what): \(seen.count) clips, not \(rows)")}
-        for p in places {
-            let f=deck.roll.films[p.pitch]!
-            try need(p.action==e.keyAction(p.pitch) && f.sheet != nil && f.sheet===deck.store.sheet(deck.cast!.name(p.action)) && !f.layer.isHidden && f.layer.animation(forKey:"film") != nil,"\(what): \(pitchName(p.pitch)) does not play its clip")
-            try need(p.rect.height>=12 && abs(p.rect.width/p.rect.height-deck.cast!.aspect)<0.12,"\(what): \(p.rect) is no room for a clip")
+        try need(Set(deck.screens.films.keys)==Set(seen),"\(what): layers for keys that cannot be seen")
+        var edge=0.0
+        for p in places.sorted(by:{$0.pitch<$1.pitch}) {
+            let f=deck.screens.films[p.pitch]!,key=keys.keyRect(p.pitch-keys.base),name=pitchName(p.pitch)
+            try need(p.action==e.keyAction(p.pitch) && f.sheet != nil && f.sheet===deck.store.sheet(deck.cast!.name(p.action)) && !f.layer.isHidden && f.layer.animation(forKey:"film") != nil,"\(what): \(name) does not play its clip")
+            try need(p.rect.size==places[0].rect.size && p.rect.minY==places[0].rect.minY && p.rect.width==p.rect.height && p.rect.width>=20,"\(what): \(name) has a screen unlike the others, \(p.rect)")
+            try need(abs(p.rect.midX-key.midX)<=0.5 && p.rect.maxY<key.minY && p.rect.minX>=edge+2,"\(what): the screen of \(name) is not above it alone, \(p.rect)")
+            edge=p.rect.maxX
         }
     }
-    func keys(_ capture:(String)throws->Void)throws {
-        for (tag,w,h) in [("",1400.0,880.0),("Small",1024,704)] {
-            size(w,h)
-            for i in instruments.indices where i>=helixID && (h>800 || i==helixID || i==rosetteID) {
-                var p=Project.beat().forEditing();p.tracks.append(.visual(i));p.bars=4
-                // Drum keys spread over almost two octaves. Most parts use one.
-                let all=(0..<12).map{p.tracks[3].padKey($0)},pads=all.filter{$0<all.min()!+12}
-                p.tracks[3].midi?.notes=pads.enumerated().map{Pitch(pitch:$1,start:Double($0),duration:0.9,velocity:0.9)}
-                try open(p,2.4,3)
-                // Rows are too low for clips at the smallest size, until they are zoomed.
-                if h<800 {
-                    try need(e.pitchStep>=16 || places.isEmpty && deck.roll.films.isEmpty,"\(instruments[i]): clips squeezed into \(e.pitchStep) points")
-                    while e.pitchStep<17 {e.pitchZoom(1.33)}
-                    try settle("zooming")
-                }
-                try need(e.pitchStep>=16,"\(instruments[i]) opens with rows of \(e.pitchStep)")
-                try check(instruments[i])
-                try capture("Clips"+tag+instruments[i])
-            }
+    func strip()throws {
+        size(1400,880);let keys=try keyboard()
+        try need(keys.bounds.size==NSSize(width:816,height:300),"Musical Typing opens with \(keys.bounds.size)")
+        for i in instruments.indices {
+            var p=Project.beat().forEditing();p.tracks.append(.visual(i));p.bars=4
+            try open(p,2.4,3);try check(instruments[i]);try shoot(keys,"Clips"+instruments[i])
         }
-        size(1400,880)
         for k in fxKinds.indices {
             var p=Project.beat().forEditing();p.tracks.append(.visual(k%2==0 ? helixID:rosetteID));p.version=5
             let pad=p.tracks[3].padKey(0);p.tracks[3].midi?.notes=[Pitch(pitch:pad,start:0,duration:4,velocity:1)]
             let r=p.insertEffect(k,on:3)
-            try open(p,1,r);try check(fxKinds[k].name,12)
-            try capture("ClipsOn"+fxKinds[k].name)
+            try open(p,1,r);try check(fxKinds[k].name);try shoot(keys,"ClipsOn"+fxKinds[k].name)
         }
-        // Pitches show theirs once their rows are tall enough, and only those in view.
-        try open(.glassGarden(),5.3,4)
-        while e.pitchStep<18 {e.pitchZoom(1.33)}
-        try settle("zooming in");try check("Glass Garden");try capture("ClipsPitches")
-        let before=deck.store.drawn,first=e.low
-        e.positionPitches(Double(first+3));try settle("scrolling");try check("scrolled")
-        try need(e.low==first+3 && deck.store.drawn<=before+4,"scrolling three rows drew \(deck.store.drawn-before) clips")
-        e.pitchZoom(0.4);try settle("zooming out");try need(deck.roll.films.isEmpty,"clips stay on rows that are too low")
-        // Closed, in performance mode and on the home screen nothing is left.
-        try open(.helixDemo(),8.7);try check("Helix",12)
-        let live=deck.roll.glass
-        e.closeDock();refresh();run(0.1);try need(live.isHidden && deck.roll.films.isEmpty,"a closed piano keeps its clips")
-        // It asks for them by itself when it opens. Those that are still looked for in
-        // the folder count. Closed again, the missing ones are not drawn for nobody.
+        // At every size. A low panel leaves all its room to the keys.
+        try open(.helixDemo(),8.7);e.press(e.selected,keys.base+4,0.8,"test:a");e.press(e.selected,keys.base+8,0.8,"test:b")
+        for (w,h) in [(650.0,226.0),(650,250),(816,248),(816,340),(1600,300),(1600,520)] {
+            keys.window?.setContentSize(NSSize(width:w,height:h));try settle("\(w) by \(h)")
+            let white=keys.keyRect(0)
+            if keys.glass>0 {try check("\(w) by \(h)")}else{try need(places.isEmpty && deck.screens.films.isEmpty && white.minY==keys.housing.minY,"\(w) by \(h): room for screens that are not there")}
+            try need((keys.glass>0)==(h>=247) && white.height>=120 && white.maxY==keys.housing.maxY,"\(w) by \(h): screens of \(keys.glass), keys \(white.height) high")
+            try shoot(keys,"ClipsKeys\(Int(w))x\(Int(h))")
+        }
+        e.release();keys.window?.setContentSize(NSSize(width:816,height:300));try settle("the usual size")
+        // Another octave, up to where the keys end.
+        func strike(_ c:String,_ code:UInt16) {_=keys.handle(NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],timestamp:e.now,windowNumber:0,context:nil,characters:c,charactersIgnoringModifiers:c,isARepeat:false,keyCode:code)!)}
+        strike("x",7);try settle("an octave up");try need(places.map(\.pitch).min()==72,"the clips must follow the octave");try check("an octave up")
+        for _ in 0..<5 {strike("x",7)};try settle("the last octave")
+        try need(keys.base==120 && places.map(\.pitch).max()!<=127,"no screen plays for a key that is not there");try check("the last octave")
+        for _ in 0..<5 {strike("z",6)};try need(keys.base==60,"back to the first octave")
+        // The piano roll has none of this.
+        try need(e.layer!.sublayers!.allSatisfy{$0 !== deck.screens.glass} && deck.screens.glass.superlayer===keys.layer,"the clips belong to Musical Typing alone")
+        try need(e.keyLetter(keys.base)=="A","the piano must show the letters of Musical Typing")
+        // Nothing is left on the home screen or of a closed keyboard, which asks for
+        // its clips by itself when it opens. Those that are still looked for in the
+        // folder count. Closed again, the missing ones are not drawn for nobody.
+        try settle("the first octave");try check("Helix")
+        let live=deck.screens.glass
+        func gone(_ what:String)throws {run(0.1);try need(live.isHidden && deck.screens.films.isEmpty,what+" keeps its clips")}
+        e.showHome();try gone("the home screen");e.closeHome();try settle("closing the home screen");try check("back in the song")
         let patience=e.now+20,drawn=deck.store.drawn
-        e.toggleDock();deck.store.forget()
+        e.toggleTyping();try gone("a closed keyboard");deck.store.forget();e.toggleTyping();refresh(keys)
         while deck.store.settled && e.now<patience {run(0.01)}
-        try need(!deck.store.settled,"an open piano must ask for its clips")
-        e.closeDock();refresh();while !deck.store.settled && e.now<patience {run(0.01)}
-        try need(deck.store.settled && deck.store.drawn<drawn+12,"a closed piano still has clips drawn")
-        e.toggleDock();try settle("opening the piano");try check("opened again",12)
-        e.showPerformance(true);refresh();run(0.1);try need(live.isHidden && deck.roll.films.isEmpty,"performance mode keeps the clips")
-        e.showPerformance(false);try settle("leaving performance mode");try check("after performing",12)
+        try need(!deck.store.settled,"an open keyboard must ask for its clips")
+        e.toggleTyping();while !deck.store.settled && e.now<patience {run(0.01)}
+        try need(deck.store.settled && deck.store.drawn<drawn+12,"a closed keyboard still has clips drawn")
+        e.toggleTyping();try settle("opening the keyboard");try check("opened again")
+        // A change made while it was closed shows at once.
+        e.toggleTyping();run(0.1);e.edit{$0.tracks[3].height=1.9};run(0.1);e.toggleTyping();try settle("a change in between")
+        try need(deck.cast!.look==e.p.keyLook(3),"the keyboard opens with clips from before");try check("after a change in between");e.restore()
+        // It floats above the picture of performance mode, so its clips go on there.
+        try settle("undo");e.showPerformance(true);e.layoutDisplay();try settle("performing");try check("performing")
+        e.showPerformance(false);e.layoutDisplay();try settle("leaving performance mode")
         // Reduce Motion gets a still.
         KeyDeck.still=true;run(0.7)
-        try need(deck.roll.films.values.allSatisfy{$0.layer.animation(forKey:"film")==nil && !$0.layer.isHidden && $0.layer.contentsRect.width<0.2},"Reduce Motion must show one moment")
-        KeyDeck.still=false;run(0.7);try check("moving again",12)
+        try need(deck.screens.films.values.allSatisfy{$0.layer.animation(forKey:"film")==nil && !$0.layer.isHidden && $0.layer.contentsRect.width<0.2},"Reduce Motion must show one moment")
+        KeyDeck.still=false;run(0.7);try check("moving again")
     }
-    func card(_ capture:(String)throws->Void)throws {
-        try open(.helixDemo(),8.7)
-        func hover(_ at:P,_ seconds:Double=0.4) {e.pointer=at;run(seconds)}
-        hover(key(63),0.1);try need(deck.card?.spot==nil,"the card must wait until the pointer rests")
-        run(0.4);try need(deck.card?.spot?.pitch==63 && deck.card?.face.title=="Twin" && deck.card?.face.detail==pitchName(63),"no card beside the key")
+    func card()throws {
+        try open(.helixDemo(),8.7);let keys=try keyboard();try settle("Helix")
+        func hover(_ at:P?,_ seconds:Double=0.4) {keys.point(at ?? P(x:-5,y:-5));run(seconds)}
+        func low(_ i:Int)->P {let r=keys.keyRect(i);return P(x:r.midX,y:r.maxY-10)}
+        func screen(_ i:Int)->P {let r=keys.screenRect(i)!;return P(x:r.midX,y:r.midY)}
+        var pitch:Int? {deck.card?.spot?.pitch}
+        hover(low(3),0.1);try need(pitch==nil,"the card must wait until the pointer rests")
+        run(0.4);try need(pitch==63 && deck.card?.face.title=="Twin" && deck.card?.face.detail==pitchName(63),"no card over the key")
+        // It stands above the strip, in the middle of its key.
+        let host=keys.window!,top=host.convertToScreen(keys.convert(keys.screenRect(3)!,to:nil)),at=deck.card!.spot!.at
+        try need(at.y>=top.maxY && abs(at.x-top.midX)<1,"the card covers the screens: \(at), \(top)")
         try settle("the large clip")
         try need(deck.card!.face.far.sheet != nil && deck.card!.face.far.sheet!.tall==272,"the card must get the whole picture")
-        hover(key(64),0.06);try need(deck.card?.spot?.pitch==64,"the next card must follow at once")
-        hover(P(x:40,y:key(65).y),0.06);try need(deck.card?.spot?.pitch==65,"the name of a row must show it too")
-        // Its menu covers the place.
-        e.zones.last{$0.help.hasPrefix("Assign "+pitchName(65))}!.action(P(x:40,y:key(65).y),true)
-        e.activeMenu?.close();run(0.1);try need(deck.card?.spot==nil,"the card must go when the menu opens")
-        hover(key(66),0.4);try need(deck.card?.spot?.pitch==66,"another key must bring it back")
-        hover(P(x:700,y:300),0.1);try need(deck.card?.spot==nil,"the card must go with the pointer")
-        // At any height of the rows.
-        try open(.glassGarden(),5.3,4);try need(places.isEmpty,"Glass Garden opens with low rows, not \(e.pitchStep) points in a window \(e.height) high")
-        hover(key(e.low+3));try settle("a pitch")
-        try need(deck.card?.spot?.pitch==e.low+3 && deck.card?.face.title==pitchName(e.low+3) && deck.card?.face.far.sheet != nil,"low rows must have a card")
-        hover(P(x:-1,y:-1),0.1)
+        hover(low(4),0.06);try need(pitch==64,"the next card must follow at once")
+        hover(screen(5),0.06);try need(pitch==65,"a screen belongs to its key")
+        hover(screen(6),0.06);try need(pitch==66,"and so does that of a black key")
+        // Where two white keys meet without a black one, the strip is empty.
+        hover(P(x:keys.keyRect(4).maxX+1,y:screen(4).y),0.1);try need(pitch==nil,"nothing is between E and F")
+        hover(low(7));try need(pitch==67,"another key must bring it back")
+        hover(nil,0.1);try need(pitch==nil,"the card must go with the pointer")
+        // Pitches have one, too. The piano roll has none, on no key and no name.
+        try open(.glassGarden(),5.3,4);hover(low(2));try settle("a pitch")
+        try need(pitch==keys.base+2 && deck.card?.face.title==pitchName(keys.base+2) && deck.card?.face.far.sheet != nil,"a pitch must have a card")
+        hover(nil,0.1);try open(.helixDemo(),8.7)
+        for x in [key(63).x,40] {
+            send(.mouseMoved,P(x:x,y:key(63).y));run(0.6)
+            try need(e.pianoKey(e.pointer)==63 && deck.card?.spot==nil,"the piano roll must show no card")
+        }
+        e.pointer=P(x:-1,y:-1)
     }
     func changes()throws {
-        try open(.helixDemo(),8.7)
+        _=try keyboard();try open(.helixDemo(),8.7);run(0.4)
         let cast=deck.cast!,drawn=deck.store.drawn
         // Notes, names, mutes and the level of a track do not change what a key does.
         e.edit{$0.tracks[3].name="Mine";$0.tracks[3].volume=0.5;$0.tracks[3].midi!.notes.removeLast()};run(0.4)
         try need(deck.cast===cast && deck.store.drawn==drawn,"clips must not be drawn again for a name or a note")
         // A knob does, once it is let go.
-        let shown=deck.roll.films[62]!.sheet!
+        let shown=deck.screens.films[62]!.sheet!
         e.drag=e.zones.last;e.edit{$0.tracks[3].height=0.3};run(0.5)
         try need(deck.cast===cast && deck.store.drawn==drawn,"nothing is drawn while a knob turns")
         e.drag=nil
-        for _ in 0..<30 {run(0.01);try need(deck.roll.films.values.allSatisfy{$0.sheet != nil},"the old clips must stay until the new ones are there")}
+        for _ in 0..<30 {run(0.01);try need(deck.screens.films.values.allSatisfy{$0.sheet != nil},"the old clips must stay until the new ones are there")}
         try settle("a knob")
-        try need(deck.cast !== cast && deck.roll.films[62]!.sheet !== shown && deck.store.drawn>=drawn+12,"a knob must change the clips")
-        try check("after a knob",12)
+        try need(deck.cast !== cast && deck.screens.films[62]!.sheet !== shown && deck.store.drawn>=drawn+12,"a knob must change the clips")
+        try check("after a knob")
         let more=deck.store.drawn;e.restore();run(0.4);try settle("undo")
         try need(deck.store.drawn==more,"undo must find the clips from before")
         // Another effect on a key, and none.
@@ -289,6 +309,21 @@ private struct ClipTest {
         print(String(format:"Names for the clips of a lane take %.2f ms in a project of %d lanes",(CACurrentMediaTime()-begin)*1000/Double(giant.tracks.count),giant.tracks.count))
     }
     func mouse()throws {
+        // The keys of Musical Typing and their screens.
+        let keys=try keyboard();try open(.helixDemo(),8.7)
+        func click(_ kind:NSEvent.EventType,_ r:R) {
+            let m=NSEvent.mouseEvent(with:kind,location:keys.convert(P(x:r.midX,y:r.midY),to:nil),modifierFlags:[],timestamp:e.now,windowNumber:keys.window!.windowNumber,context:nil,eventNumber:0,clickCount:1,pressure:1)!
+            switch kind {case .leftMouseDown:keys.mouseDown(with:m);case .leftMouseDragged:keys.mouseDragged(with:m);default:keys.mouseUp(with:m)}
+        }
+        var sounding:[Int] {e.held.filter{$0.released==nil}.map(\.event.pitch)}
+        for i in TypingKeys.letters.indices {
+            click(.leftMouseDown,keys.screenRect(i)!);try need(sounding==[keys.base+i],"a click on a screen must play its key, not \(sounding)")
+            click(.leftMouseUp,keys.screenRect(i)!)
+        }
+        click(.leftMouseDown,keys.screenRect(2)!);click(.leftMouseDragged,keys.keyRect(3));try need(sounding==[keys.base+3],"sliding from a screen to the next key")
+        click(.leftMouseUp,keys.keyRect(3));try need(sounding.isEmpty,"a screen must let go")
+        e.toggleTyping();run(0.6)
+        // The keys of the piano roll.
         try open(.helixDemo(),8.7)
         send(.leftMouseDown,key(62));try need(e.held.map(\.event.pitch)==[62],"the mouse must play a key")
         run(0.5);try need(e.held.map(\.event.pitch)==[62],"a key must sound for as long as it is held")
@@ -298,29 +333,10 @@ private struct ClipTest {
         // A short click is still long enough to see.
         send(.leftMouseDown,key(64));send(.leftMouseUp,key(64));run(0.05);try need(e.held.map(\.event.pitch)==[64],"a click must be seen")
         run(0.5);try need(e.held.isEmpty,"a click must end")
-        // Clips do not stand in the way of a hand.
+        // Quick hands leave nothing behind.
         let begin=e.now;for k in 60..<72 {send(.leftMouseDown,key(k));send(.leftMouseUp,key(k))};run(0.6)
         try need(e.held.isEmpty && e.now-begin<3,"twelve clicks got stuck")
         e.seek(8.7)
-    }
-    func typing()throws {
-        try open(.rosetteDemo(),4.2);e.toggleTyping();try settle("Musical Typing")
-        guard let keys=e.typing else{throw Problem("Clips: no Musical Typing")}
-        try need(deck.typing.places.count==18 && deck.typing.films.values.allSatisfy{$0.sheet != nil},"every key of Musical Typing must have a clip")
-        for p in deck.typing.places {try need(keys.keyRect(p.pitch-keys.base).insetBy(dx:-0.5,dy:0).contains(p.rect),"a clip sticks out of its key")}
-        try shoot(keys,"ClipsTyping")
-        let black=keys.keyRect(1);keys.point(P(x:black.midX,y:black.maxY-10));run(0.4)
-        try need(deck.card?.spot?.pitch==keys.base+1 && deck.card?.spot?.above==true,"Musical Typing must show the card above a key")
-        try need(e.keyLetter(keys.base)=="A","the piano must show the letters of Musical Typing")
-        keys.point(P(x:-5,y:-5));run(0.1);try need(deck.card?.spot==nil,"the card must go")
-        // Another octave, another track.
-        _=keys.handle(NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],timestamp:e.now,windowNumber:0,context:nil,characters:"x",charactersIgnoringModifiers:"x",isARepeat:false,keyCode:7)!)
-        try settle("an octave up");try need(deck.typing.places.map(\.pitch).min()==48,"the clips must follow the octave")
-        try open(.helixDemo(),8.7);try need(deck.typing.places.count==18,"the clips must follow the track");try shoot(keys,"ClipsTypingHelix")
-        keys.window?.setContentSize(NSSize(width:650,height:226));refresh(keys)
-        try shoot(keys,"ClipsTypingSmall")
-        keys.window?.setContentSize(NSSize(width:816,height:340));e.toggleTyping();e.layoutDisplay()
-        try need(deck.typing.films.isEmpty,"closed, Musical Typing must keep no clips")
     }
     // The rows of the selected notes, on the grid and on the keys.
     func marks(_ capture:(String)throws->Void)throws {
@@ -391,11 +407,12 @@ private struct ClipTest {
     }
     // What was drawn once is found again, in a folder that never grows past its limit.
     func folder()throws {
+        _=try keyboard();defer{e.toggleTyping()}
         try open(.helixDemo(),8.7);let store=deck.store,cast=deck.cast!
         store.flush();guard let folder=store.folder else{throw Problem("Clips: no folder")}
         try need(folder.path.hasPrefix(FileManager.default.temporaryDirectory.path),"tests must stay out of the real folder")
         func size(_ u:URL)->Int {((try? FileManager.default.contentsOfDirectory(at:u,includingPropertiesForKeys:[.fileSizeKey])) ?? []).reduce(0){$0+((try? $1.resourceValues(forKeys:[.fileSizeKey]).fileSize) ?? 0)}}
-        let orders=places.map{cast.order($0.action)},second=KeyStore(folder)
+        let orders=Set(places.map(\.action)).sorted().map{cast.order($0)},second=KeyStore(folder)
         func finish(_ s:KeyStore)throws {
             let patience=e.now+20
             while !s.settled && e.now<patience {if s.waiting {s.paint(28)};run(0.01)}

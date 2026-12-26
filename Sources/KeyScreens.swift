@@ -1,9 +1,9 @@
 import AppKit
 import QuartzCore
 
-// The small screens on the keys of the piano roll and of Musical Typing, and the
-// large one beside the pointer. Each is a layer that steps through its sheet by
-// itself, so the main thread has nothing to do while they run.
+// The small screens above the keys of Musical Typing and the large one over the
+// pointer. Each is a layer that steps through its sheet by itself, so the main
+// thread has nothing to do while they run.
 
 struct KeyPace:Equatable {var seconds=1.4,still=false}
 extension KeySheet {
@@ -28,7 +28,7 @@ final class KeyFilm {
     private var pace:KeyPace?,aspect=1.0
     // All clips run from here, so every key is pressed at the same moment.
     private static let start=CACurrentMediaTime()
-    init(_ radius:Double=2) {
+    init(_ radius:Double=4) {
         layer.isHidden=true;layer.cornerRadius=radius;layer.masksToBounds=true
         layer.minificationFilter = .trilinear
     }
@@ -60,7 +60,7 @@ final class KeyFilm {
     }
 }
 
-// The screens of one keyboard. Only keys that can be seen have one.
+// All screens of the keyboard.
 final class KeyScreens {
     struct Place {let pitch:Int,action:Int,rect:R}
     let glass=CALayer()
@@ -113,9 +113,8 @@ final class KeyScreens {
 
 // The whole picture of one key, with its name.
 struct KeySpot:Equatable {
-    // `at` is the corner next to the key, on the screen. Above a key the card is
-    // centered on it.
-    let pitch:Int,action:Int,cast:KeyCast,at:P,above:Bool,window:NSWindow
+    // `at` is on the monitor. The card stands on it, centered.
+    let pitch:Int,action:Int,cast:KeyCast,at:P,window:NSWindow
     static func ==(a:KeySpot,b:KeySpot)->Bool {a.pitch==b.pitch && a.action==b.action && a.cast===b.cast && a.at==b.at && a.window===b.window}
 }
 final class KeyCard:NSPanel {
@@ -136,7 +135,7 @@ final class KeyCard:NSPanel {
         face.detail=track.visualFX ? pitchName(s.pitch):track.instrumentName
         face.color=track.visualFX ? helixColors[track.effect(s.pitch)]:tones[track.color]
         face.needsDisplay=true;refresh(deck)
-        var o=s.above ? P(x:s.at.x-frame.width/2,y:s.at.y):P(x:s.at.x,y:s.at.y-frame.height/2)
+        var o=P(x:s.at.x-frame.width/2,y:s.at.y)
         if let screen=(s.window.screen ?? NSScreen.main)?.visibleFrame {
             o.x=clamp(o.x,screen.minX+4,screen.maxX-frame.width-4);o.y=clamp(o.y,screen.minY+4,screen.maxY-frame.height-4)
         }
@@ -185,12 +184,11 @@ final class KeyFace:NSView {
 
 // What the keys of the selected lane have in common.
 final class KeyDeck {
-    let store=KeyStore.shared,roll=KeyScreens(),typing=KeyScreens()
+    let store=KeyStore.shared,screens=KeyScreens()
     fileprivate(set) var cast:KeyCast?,card:KeyCard?
     fileprivate(set) var pace=KeyPace()
     // The key the mouse holds down.
     fileprivate(set) var finger:(pitch:Int,key:String,start:Double)?
-    var hush=false                  // no card until the pointer is on another key
     fileprivate var lane:UUID?,serial=0,stale:Double?,looked=0.0,awake=false
     fileprivate var hover:Int?,since=0.0,shown=0.0
     fileprivate var picked:(marks:NoteMarks,rows:Set<Int>)?
@@ -211,9 +209,12 @@ final class KeyDeck {
 
 extension Editor {
     // Clips are for eyes. Nothing runs where nobody can see it.
-    private var watched:Bool {!perform && home==nil && (Duo.testing || window?.occlusionState.contains(.visible)==true)}
+    private var watched:Bool {
+        guard home==nil,let typing else{return false}
+        return Duo.testing || typing.window?.occlusionState.contains(.visible)==true
+    }
     // What a key of the selected lane does. Drum lanes do the same on every key.
-    // Every row asks with every repaint, so it is worked out once for each change.
+    // Every key asks with every repaint, so it is worked out once for each change.
     func keyAction(_ pitch:Int)->Int? {
         let d=deck
         if d.acts.serial != duo.serial || d.acts.lane != selected {d.acts=(duo.serial,selected,[:])}
@@ -231,56 +232,46 @@ extension Editor {
         return bassKeys.firstIndex(of:pitch).map{["Q","W","E"][$0]}
     }
     // The clips of the selected lane. A knob would ask for new ones with every
-    // step, so those wait until it is let go. Another lane does not wait.
+    // step, so those wait until it is let go. Another lane does not wait, and
+    // neither does a keyboard that has just opened.
     func castKeys()->KeyCast? {
         let d=deck
         guard let id=p.tracks[selected].midi?.id,Gpu.shared != nil else{return nil}
-        if d.lane != id {
+        if d.lane != id || !d.awake {
             d.lane=id;d.serial=duo.serial;d.stale=nil
-            d.roll.blank();d.typing.blank();d.cast=KeyCast(p.keyLook(selected))
+            d.screens.blank();d.cast=KeyCast(p.keyLook(selected))
         }
         return d.cast
     }
-    // Where the clip of a key goes, or nil when the key is too low for one. White
-    // and black keys have it in the same place. A narrow key gets a square of it.
-    func keyScreen(_ key:R,_ room:Double,_ aspect:Double)->R? {
-        let full=min(key.height-2,(room-3)/aspect),square=full<12 && aspect>1
-        let tall=square ? min(key.height-2,room-3):full
-        guard key.height>=15.99,tall>=12 else{return nil}
-        return R(x:key.minX+3,y:(key.midY*2-tall).rounded()/2,width:(tall*(square ? 1:aspect)*2).rounded()/2,height:(tall*2).rounded()/2)
-    }
-    func showKeys(_ list:[KeyScreens.Place],in area:R,_ keys:TypingKeys?=nil) {
+    func showKeys(_ list:[KeyScreens.Place],in area:R,_ keys:TypingKeys) {
         guard watched,!printingFrame else{return}
-        (keys==nil ? deck.roll:deck.typing).show(list,in:area,of:keys ?? self,deck);wantKeys()
+        deck.screens.show(list,in:area,of:keys,deck);wantKeys()
     }
     // One moment, painted. Screenshots do not see layers.
     func printKey(_ action:Int,_ r:R) {
         guard let cast=deck.cast,let s=deck.store.sheet(cast.name(action)),let image=s.image else{return}
-        picture(image.cropping(to:s.view(s.still,r.width/r.height))!,r,2)
+        picture(image.cropping(to:s.view(s.still,r.width/r.height))!,r,4)
     }
     func wantKeys() {
         let d=deck
         guard let cast=d.cast else{d.store.want([]);return}
         var list=[KeyStore.Order](),seen=Set<Int>()
         if let s=d.card?.spot {list=[cast.order(s.action),cast.order(s.action,large:true)];seen=[s.action]}
-        for p in d.roll.places+d.typing.places where seen.insert(p.action).inserted {list.append(cast.order(p.action))}
+        for p in d.screens.places where seen.insert(p.action).inserted {list.append(cast.order(p.action))}
         d.store.want(list)
     }
-    func freshKeys() {
-        deck.roll.refresh(deck);deck.typing.refresh(deck);deck.card?.refresh(deck)
-    }
+    func freshKeys() {deck.screens.refresh(deck);deck.card?.refresh(deck)}
     // Called with every new layout, so no screen outlives its keyboard.
     // Nothing is drawn for one that is gone.
     func restKeys() {
-        let d=deck,roll=(!watched || !showingNotes) && d.roll.hide(),keys=(!watched || typing==nil) && d.typing.hide()
-        if roll || keys {wantKeys()}
+        if !watched,deck.screens.hide() {wantKeys()}
     }
     func tickKeys() {
         let d=deck,clock=now
         if d.finger != nil,drag==nil {liftKey()}
         if watched != d.awake {
             d.awake.toggle();restKeys()
-            if d.awake {repaint(.piano);typing?.needsDisplay=true}else{d.store.want([])}
+            if d.awake {typing?.needsDisplay=true}else{d.store.want([])}
         }
         guard d.awake else{d.card?.hide();return}
         if clock>=d.looked {
@@ -340,34 +331,21 @@ extension Editor {
     }
 
     // MARK: Card
-    // The key of the piano under a point, and its whole row.
-    func pianoKey(_ pt:P)->(pitch:Int,rect:R)? {
-        guard showingNotes else{return nil}
-        let a=docked ? keyArea:rollBounds(),x=docked ? 12.0:a.minX,w=docked ? a.minX-18:41
-        let dy=docked ? pitchStep:a.height/Double(pitchCount),base=docked ? keyOffset:Double(low)
-        guard pt.x>=x,pt.x<x+w,pt.y>=a.minY,pt.y<a.maxY else{return nil}
-        let pitch=Int(floor(base+(a.maxY-pt.y)/dy))
-        return (0...127).contains(pitch) ? (pitch,R(x:x,y:a.maxY-(Double(pitch+1)-base)*dy,width:w,height:dy)):nil
-    }
+    // It stands above the strip of screens, so it never covers them or the keys.
     private func hoveredSpot()->KeySpot? {
-        guard let window,window.isKeyWindow || Duo.testing,let cast=castKeys() else{return nil}
-        func spot(_ pitch:Int,_ key:R,_ view:NSView,_ above:Bool)->KeySpot? {
-            guard let host=view.window,let action=keyAction(pitch) else{return nil}
-            let s=host.convertToScreen(view.convert(key,to:nil))
-            return KeySpot(pitch:pitch,action:action,cast:cast,at:above ? P(x:s.midX,y:s.maxY+6):P(x:s.maxX+16,y:s.midY),above:above,window:host)
-        }
-        if let t=typing,let i=t.over {return spot(t.base+i,t.keyRect(i),t,true)}
-        return pianoKey(pointer).flatMap{spot($0.pitch,$0.rect,self,false)}
+        guard let window,window.isKeyWindow || Duo.testing,let t=typing,let i=t.over,let host=t.window,
+              let action=keyAction(t.base+i),let cast=castKeys() else{return nil}
+        let s=host.convertToScreen(t.convert(t.screenRect(i) ?? t.keyRect(i),to:nil))
+        return KeySpot(pitch:t.base+i,action:action,cast:cast,at:P(x:s.midX,y:s.maxY+6),window:host)
     }
     func hoverKeys(_ clock:Double) {
         let d=deck
         guard clock>=navigationUntil,drag==nil || d.finger != nil,let s=hoveredSpot() else{
             if d.card?.spot != nil {d.shown=clock;d.card?.hide();wantKeys()}
-            d.hover=nil;d.hush=false
+            d.hover=nil
             return
         }
-        if d.hover != s.pitch {d.hover=s.pitch;d.since=clock;d.hush=false}
-        if d.hush {d.card?.hide();return}
+        if d.hover != s.pitch {d.hover=s.pitch;d.since=clock}
         // Once one card was up, the next follows at once.
         guard d.card?.spot != s,d.card?.spot != nil || clock-d.since>=(clock-d.shown<0.5 ? 0:0.25) else{return}
         if d.card==nil {d.card=KeyCard()}
@@ -375,6 +353,15 @@ extension Editor {
     }
 
     // MARK: Mouse
+    // The key of the piano under a point.
+    func pianoKey(_ pt:P)->Int? {
+        guard showingNotes else{return nil}
+        let a=docked ? keyArea:rollBounds(),x=docked ? 12.0:a.minX,w=docked ? a.minX-18:41
+        let dy=docked ? pitchStep:a.height/Double(pitchCount),base=docked ? keyOffset:Double(low)
+        guard pt.x>=x,pt.x<x+w,pt.y>=a.minY,pt.y<a.maxY else{return nil}
+        let pitch=Int(floor(base+(a.maxY-pt.y)/dy))
+        return (0...127).contains(pitch) ? pitch:nil
+    }
     // A key plays for as long as the mouse holds it, and never so short that it
     // goes unnoticed. Sliding to the next key plays that one instead.
     func strikeKey(_ pitch:Int,_ first:Bool,_ velocity:Double=0.86) {
