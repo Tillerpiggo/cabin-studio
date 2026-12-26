@@ -82,7 +82,7 @@ struct KeyFrame {
         case rosetteID,loomID:center(0.44*room)
         case murmurID:center(0.48,2.0/3);light=3;size=480
         case masqueID,passageID,chromaID:center(0.42*room,2.0/3)
-        case textID:center(0.5,2.0/3)
+        case textID:center(0.5)
         case latticeID,riftID,solidsID,popID:break
         default:
             open=true
