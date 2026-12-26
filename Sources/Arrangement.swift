@@ -6,7 +6,10 @@ extension Editor {
     var timelineX:Double {side+10}
     var timelineWidth:Double {width-timelineX-24}
     var audioHeight:Double {audio.clip==nil ? 0:(tracksOnly ? 68:height<790 ? 30:42)}
-    var laneStart:Double {bottom+82+audioHeight}
+    // Two bars lie above the tracks: the upper one holds the loop area, the lower
+    // one the bar numbers, where a click or a drag places the playhead.
+    static let loopBar=16.0,ruler=52.0
+    var laneStart:Double {bottom+44+Self.ruler+audioHeight}
     var arrangementHeight:Double {max(1,dockY-21-laneStart)}
     var autoRows:Int {min(rowCount,max(1,Int(arrangementHeight/(height<790 ? 24:27))))}
     var arrangementRow:Double {manualRow ?? min(112,arrangementHeight/Double(max(1,autoRows)))}
@@ -110,7 +113,7 @@ extension Editor {
             icon("folder.badge.plus",x+434,y,"Group tracks · ⌘G",soft,button,24){self.newStack()}
         }
         if timelineWidth>850 {
-            icon("arrow.right.to.line.compact",x+522,y,"Follow playhead when zoomed",follow ? white:dim,follow ? starlit:button,26){
+            icon("arrow.right.to.line.compact",x+522,y,"Follow playhead when zoomed",follow ? violet:dim,follow ? plum:button,26){
                 self.follow.toggle();if self.follow {self.revealPlayhead(following:true)}
             }
         }
@@ -124,15 +127,15 @@ extension Editor {
     }
     func addTrackButton(_ y:Double){
         let r=R(x:side-70,y:y-13,width:62,height:26)
-        glow(r,6,.lit)
-        text("＋ Track",r.midX,r.midY,11.5,white,.bold,0.5)
+        primary(r)
+        text("＋ Track",r.midX,r.midY,11.5,ground,.bold,0.5)
         tap(r,"Add a track · Pick an instrument, a plain MIDI track or a file"){self.trackAdder(P(x:r.minX,y:r.maxY))}
     }
     func drawArrangement(){
         let left=timelineX,w=timelineWidth, y=bottom+44
         let top=laneStart,row=arrangementRow,base=dockY-21
         let start=viewStart, scale=beatScale
-        let ruler=R(x:left,y:y,width:w,height:38)
+        let ruler=R(x:left,y:y+Self.loopBar,width:w,height:Self.ruler-Self.loopBar)
         let scrollOffset=Double(trackTop)+trackFraction
         let layout=[w,height,dockY,bottom,top,start,span,scrollOffset,row,Double(laneCount),Double(selected),activeRegion?.start ?? -1]
         let ctx=NSGraphicsContext.current!.cgContext
@@ -150,19 +153,21 @@ extension Editor {
             }
             trackCache?.draw()
         }
-        drawLoopArea(y,38,base)
-        title("Bars",17,y+10)
-        title("Time",17,y+26)
+        drawLoopBar(y)
+        drawLoopArea(y,Self.ruler,base)
+        title("Loop",17,y+8)
+        title("Bars",17,y+25)
+        title("Time",17,y+41)
         if p.score {
-            text("\(p.bars) bars",side-80,y+10,11,soft,.medium,1,true)
+            text("\(p.bars) bars",side-80,y+25,11,soft,.medium,1,true)
         }else{
-            let field=R(x:side-161,y:y-1,width:86,height:21)
+            let field=R(x:side-161,y:y+13,width:86,height:21)
             pill(field,lengthLabel+" ⌄","Extend the song or type its exact length",true){
                 self.lengthMenu(P(x:field.minX,y:field.maxY))
             }
         }
-        text(timeLabel(endPreview.map{Double($0)*4} ?? p.length),side-80,y+26,11,dim,.medium,1,true)
-        addTrackButton(y+18)
+        text(timeLabel(endPreview.map{Double($0)*4} ?? p.length),side-80,y+41,11,dim,.medium,1,true)
+        addTrackButton(y+32)
         if audio.clip != nil {
             let cy=top-audioHeight/2-2
             audioHandle()
@@ -174,10 +179,14 @@ extension Editor {
             }
             icon("xmark",side-24,cy,"Take the audio out of the song",dim,nil,22){self.detach()}
         }
-        zone(R(x:left,y:y,width:w,height:top-y),"Drag anywhere on the ruler or waveform to scrub · ⌃ drag the ruler to loop an area"){point,_ in
+        // Only the bar numbers move the playhead. A click anywhere below selects.
+        if audioHeight>0 {
+            zone(R(x:left,y:ruler.maxY,width:w,height:audioHeight),"The audio of this song · Click to select it"){_,first in if first {self.choose(.audio)}}
+        }
+        zone(ruler,"Click or drag here to place the playhead · ⌃ drag the ruler to loop an area"){point,_ in
             self.seek(start+(point.x-left)/scale)
         }
-        cycleZone(R(x:left,y:y,width:w,height:16))
+        cycleZone(R(x:left,y:y,width:w,height:Self.loopBar))
         drawMarkers(R(x:left,y:y,width:w,height:top-y))
         ctx.saveGState()
         zoneClip=R(x:0,y:top,width:width,height:base-top)
@@ -191,7 +200,7 @@ extension Editor {
             let region=R(x:left,y:t,width:w,height:row-3)
             if leaving(strip.node) {box(R(x:0,y:t,width:width,height:row-1),panelFill,0,0.55)}
             guard let r=strip.track else {
-                zone(region,"Scrub stack · Click the folder to collapse or expand"){pt,_ in self.seek(start+(pt.x-left)/scale)}
+                zone(region,"Drag to select MIDI regions · Click the folder to collapse or expand"){pt,first in if first {self.beginTrackBox(pt)}else{self.updateTrackBox(pt)}}
                 continue
             }
             if let name=strip.parameter {
@@ -214,7 +223,12 @@ extension Editor {
                     let beat=start+clamp(Double(pt.x-left)/scale,0,self.visibleBeats)
                     self.drag=nil
                     if !self.p.score && self.regionAt(r,beat)==nil {self.newRegion(r,beat)}
-                    else {self.seek(beat);self.openDock(r)}
+                    else {
+                        self.openDock(r)
+                        if beat<self.rollStart || beat>=self.rollStart+self.rollVisible {
+                            self.rollStart=floor(beat/4)*4;self.rollFollow=false;self.constrainWindow()
+                        }
+                    }
                 }else{self.beginTrackBox(pt)}
             }
             phraseControls(r,region)
@@ -226,8 +240,9 @@ extension Editor {
         drawTrackBox()
         let headX=left+(pos-start)*scale
         if printingFrame && ruler.minX...ruler.maxX ~= headX {
-            box(R(x:headX-0.75,y:y+2,width:1.5,height:base-y-4),white,0,0.95)
+            box(R(x:headX-0.75,y:ruler.minY+2,width:1.5,height:base-ruler.minY-4),white,0,0.95)
             let path=NSBezierPath()
+            let y=ruler.minY
             path.move(to:P(x:headX-5,y:y));path.line(to:P(x:headX+5,y:y))
             path.line(to:P(x:headX+5,y:y+6));path.line(to:P(x:headX,y:y+11));path.line(to:P(x:headX-5,y:y+6))
             path.close();ink(white).setFill();path.fill()
@@ -272,7 +287,7 @@ extension Editor {
         }
         ctx.restoreGState()
         if let clip=audio.clip {
-            let band=R(x:0,y:38,width:width,height:audioHeight-4)
+            let band=R(x:0,y:Self.ruler,width:width,height:audioHeight-4)
             box(band,0x242334,4)
             let duration=clip.duration*p.tempo/60
             let count=clip.peaks.count
@@ -288,20 +303,20 @@ extension Editor {
         for b in Int(viewStart/4)...min(Int(ceil(editLimit/4)),Int(ceil(end/4))) {
             let start=x(Double(b*4))
             if b%2==1 && barWidth>=13 {
-                box(R(x:start,y:38,width:barWidth,height:base-38),white,0,0.026)
+                box(R(x:start,y:Self.ruler,width:barWidth,height:base-Self.ruler),white,0,0.026)
             }
             if start>=0 && b%interval==0 && Double(b*4)<editLimit && start<width-28 {
-                text("\(b+1)",start+5,10,11.5,white,.semibold,0,true)
-                text(timeLabel(Double(b*4)),start+5,25,10,dim,.medium,0,true)
-                box(R(x:start,y:7,width:1,height:base-11),white,0,0.17)
+                text("\(b+1)",start+5,Self.loopBar+9,11.5,white,.semibold,0,true)
+                text(timeLabel(Double(b*4)),start+5,Self.loopBar+24,10,dim,.medium,0,true)
+                box(R(x:start,y:Self.loopBar+4,width:1,height:base-Self.loopBar-8),white,0,0.17)
             } else if barWidth>11 {
-                box(R(x:start,y:31,width:1,height:base-35),white,0,0.09)
+                box(R(x:start,y:Self.ruler-7,width:1,height:base-Self.ruler+3),white,0,0.09)
             }
             if scale>=14 {
                 for k in 1...3 {
                     let px=start+Double(k)*scale
-                    box(R(x:px,y:31,width:1,height:base-35),white,0,0.06)
-                    if scale>60 {text("\(k+1)",px+4,11,10,dim,.medium,0,true)}
+                    box(R(x:px,y:Self.ruler-7,width:1,height:base-Self.ruler+3),white,0,0.06)
+                    if scale>60 {text("\(k+1)",px+4,Self.loopBar+10,10,dim,.medium,0,true)}
                 }
             }
         }

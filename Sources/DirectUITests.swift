@@ -219,7 +219,7 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     paint()
 
     // MARK: markers
-    func flag(_ beat:Double)->P {P(x:e.timelineX+(beat-e.viewStart)*e.beatScale+8,y:e.bottom+69)}
+    func flag(_ beat:Double)->P {P(x:e.timelineX+(beat-e.viewStart)*e.beatScale+8,y:e.bottom+83)}
     let verse=Marker(beat:16,name:"Verse"),by=e.beatScale
     click(flag(16));try check(e.picked == .marker(verse) && e.pos==16,"a click goes to the marker and picks it");try same("  and changes nothing")
     try capture("DirectMarker")
@@ -255,8 +255,34 @@ func directUI(_ e:Editor,_ capture:(String)throws->Void)throws {
     click(P(x:e.nestX(e.nesting)+60,y:e.rowTop(row)+e.arrangementRow*0.4));try check(e.picked == .points(part,"Weight",[8,24,40]),"a click on the name of a curve picks all of it")
     e.openControls=[];e.rebuildStrips();e.expandTracks();paint()
 
+    // MARK: clicks that leave the playhead alone, and ⌘T
+    var cuts=song;cuts.tracks[3].midi?.regions=[MIDIRegion(start:0,cycle:16,length:16)];cuts.tracks[4].midi?.regions=[MIDIRegion(start:4,cycle:12,length:12)];cuts.loopArea=nil;fresh(cuts);e.expandTracks();e.closeDock();paint()
+    func spot(_ lane:Int,_ beat:Double)->P {P(x:e.timelineX+(beat-e.viewStart)*e.beatScale,y:e.rowTop(e.strips.firstIndex{$0.track==lane && $0.parameter==nil}!)+e.arrangementRow*0.6)}
+    e.seek(10);paint()
+    for (lane,beat) in [(3,6.0),(3,26),(4,1),(4,8)] {click(spot(lane,beat));try check(e.pos==10,"a click on track \(lane) at beat \(beat) leaves the playhead")}
+    send(.leftMouseDown,spot(3,6),[],2);send(.leftMouseUp,spot(3,6),[],2);try check(e.pos==10,"  and so does a double click")
+    func parts(_ r:Int)->[Double] {e.regionRows[r].map(\.start).filter{$0<16}}
+    let sound=e.scene.project.tracks[3].midi!.notes.map(\.start).sorted()
+    e.selectRegion(3,e.regionRows[3][0]);e.regionKeys=[RegionKey(3,e.regionRows[3][0]),RegionKey(4,e.regionRows[4][0])]
+    let depth=e.history.count
+    let entries=NSApp.mainMenu!.items.compactMap(\.submenu).flatMap(\.items),cutter=entries.filter{$0.keyEquivalent=="t" && $0.keyEquivalentModifierMask == .command}
+    try check(cutter.map(\.title)==["Split at Playhead"],"⌘T belongs to the split alone")
+    (NSApp.delegate as! Host).execute(cutter[0])
+    try check(parts(3)==[0,10] && parts(4)==[4,10] && e.history.count==depth+1,"⌘T cuts every selected region in one step")
+    try check(e.regionKeys.count==2 && e.regionKeys.allSatisfy{$0.clip.start==10} && e.scene.project.tracks[3].midi!.notes.map(\.start).sorted()==sound,"  keeps every note and selects the ends")
+    try capture("DirectSplit")
+    erase();try check(parts(3)==[0] && parts(4)==[4],"  which Delete trims off");undo();undo();try check(parts(3)==[0] && e.regionRows[3][0].end==16,"  and undo brings back")
+    e.seek(10);e.regionKeys=[];e.selectLane(4);e.splitAtHead();try check(parts(4)==[4,10] && parts(3)==[0],"without a selection it cuts the selected track")
+    e.seek(2);let calm=e.p;e.regionKeys=[];e.splitAtHead();try check(e.p==calm && e.notice.contains("inside a region"),"and outside a region it only says so")
+    e.seek(0);e.expandTracks()
+
     // MARK: the loop area
     var looped=song;looped.loopArea=LoopArea(start:8,end:16);fresh(looped)
+    let was=e.pos
+    click(P(x:e.timelineX+(24-e.viewStart)*e.beatScale,y:e.bottom+50));try check(e.pos==was && e.p.loopArea==LoopArea(start:8,end:16),"a click beside the area in the loop bar moves nothing")
+    for y in [64.0,90] {click(P(x:e.timelineX+(24-e.viewStart)*e.beatScale,y:e.bottom+y));try check(abs(e.pos-24)<0.1,"a click on the bar numbers places the playhead")
+        click(P(x:e.timelineX+(10-e.viewStart)*e.beatScale,y:e.bottom+y));try check(abs(e.pos-10)<0.1 && e.p.loopArea==LoopArea(start:8,end:16),"  under the loop area too")}
+    e.seek(0)
     func strip(_ beat:Double)->P {P(x:e.timelineX+(beat-e.viewStart)*e.beatScale,y:e.bottom+50)}
     click(strip(12));try check(e.picked == .loop && e.p.loopArea?.on==false,"a click picks the loop area and switches it, as before");undo();try same("  one step")
     try capture("DirectLoop")

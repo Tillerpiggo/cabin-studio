@@ -39,7 +39,7 @@ extension Editor {
     // The bar ruler of the pane under the pointer, if there is one.
     func loopRuler(_ pt:P)->(rect:R,piano:Bool)? {
         guard arranging,!perform else{return nil}
-        let tracks=R(x:timelineX,y:bottom+44,width:timelineWidth,height:38)
+        let tracks=R(x:timelineX,y:bottom+44,width:timelineWidth,height:Self.ruler)
         if tracks.contains(pt) {return (tracks,false)}
         let piano=R(x:timelineX,y:dockY+36,width:timelineWidth,height:23)
         return docked && piano.contains(pt) ? (piano,true):nil
@@ -100,6 +100,19 @@ extension Editor {
     func joinLoop(){
         if playing,let a=p.cycle,!a.contains(positionOf(audio.mixer)) {seek(a.start)}
     }
+    // The bar above the bar numbers. Its area is solid, with a grip at each end.
+    func drawLoopBar(_ y:Double){
+        let bar=R(x:timelineX,y:y,width:timelineWidth,height:Self.loopBar-2)
+        box(bar,ground,4)
+        guard let a=loopDrag?.area ?? p.loopArea else{
+            text("Drag here to loop part of the song",bar.minX+8,bar.midY,10,dim,.medium,0,false,bar.width-16);return
+        }
+        let x=timelineX+(a.start-viewStart)*beatScale,whole=R(x:x,y:y,width:a.length*beatScale,height:bar.height),area=whole.intersection(bar)
+        guard !area.isEmpty else{return}
+        box(area,a.on ? violet:dim,4,a.on ? hot(area) ? 1:0.9:0.45)
+        for grip in [whole.minX+4,whole.maxX-5.5] where area.width>20 && grip>=area.minX && grip<area.maxX {box(R(x:grip,y:y+4,width:1.5,height:bar.height-8),ground,0.75,0.6)}
+        if area.width>90 {text(p.rangeLabel(a.start,a.end),area.midX,area.midY,10,a.on ? ground:white,.semibold,0.5,false,area.width-24)}
+    }
     func drawLoopArea(_ y:Double,_ ruler:Double,_ base:Double,_ piano:Bool=false){
         guard let a=loopDrag?.area ?? p.loopArea else{return}
         let start=piano ? rollStart:viewStart,scale=piano ? rollScale:beatScale
@@ -108,16 +121,17 @@ extension Editor {
         let rect=R(x:x,y:y,width:a.length*scale,height:base-y).intersection(grid)
         guard !rect.isEmpty else{return}
         let tint=a.on ? violet:dim
-        box(R(x:rect.minX,y:y,width:rect.width,height:ruler),tint,0,a.on ? 0.30:0.20)
-        box(R(x:rect.minX,y:y,width:rect.width,height:4),tint,0,a.on ? 1:0.6)
+        let head=piano ? 0:Self.loopBar
+        box(R(x:rect.minX,y:y+head,width:rect.width,height:ruler-head),tint,0,piano ? a.on ? 0.30:0.20:a.on ? 0.14:0.08)
+        if piano {box(R(x:rect.minX,y:y,width:rect.width,height:4),tint,0,a.on ? 1:0.6)}
         if a.on {box(R(x:rect.minX,y:y+ruler,width:rect.width,height:base-y-ruler),violet,0,0.05)}
         for edge in [x,x+a.length*scale] where edge>=grid.minX && edge<=grid.maxX {
-            box(R(x:edge-0.75,y:y,width:1.5,height:base-y),tint,0,a.on ? 0.75:0.35)
+            box(R(x:edge-0.75,y:y+head,width:1.5,height:base-y-head),tint,0,a.on ? 0.75:0.35)
         }
-        if !piano && picked == .loop {outline(R(x:rect.minX,y:y,width:rect.width,height:ruler),white,3,0.9,1.5)}
+        if !piano && picked == .loop {outline(R(x:rect.minX,y:y,width:rect.width,height:Self.loopBar-2),white,4,0.9,1.5)}
         // While the music is being copied, the place it comes from stays marked.
         if !piano,copying,let from=cycleBase {
-            let old=R(x:timelineX+(from.start-start)*scale,y:y,width:from.length*scale,height:ruler).intersection(grid)
+            let old=R(x:timelineX+(from.start-start)*scale,y:y,width:from.length*scale,height:Self.loopBar-2).intersection(grid)
             if !old.isEmpty {box(old,tint,3,0.18);outline(old,tint,3,0.9)}
         }
     }

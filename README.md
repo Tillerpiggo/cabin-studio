@@ -168,7 +168,7 @@ Press ⌘K to open Musical Typing. MusicalTyping.swift contains the floating
 panel, physical key mapping, sustain and pointer handling. It feeds the same
 press and release functions as live MIDI in Parts.swift. The panel follows
 the active track and remembers octave changes per track during the session.
-The Split Region at Playhead shortcut is now ⇧⌘K.
+⌘T splits the selected regions at the playhead.
 
 ## Effects and mixing
 
@@ -273,11 +273,10 @@ Catalog.swift sorts instruments and effects into groups, with one line about
 each. The + Track and Add effect menus and the library (Shelf.swift) all read it.
 Something new is listed under More until it has a place and a line there.
 
-Galaxy.swift is behind every lit button. It computes one patch of night sky
-when the app opens, and each button shows the part of it at its own position.
-Finished patches are kept, so drawing a button is one image copy. Use `glow` or
-the `on` state of pill, chip and icon, and leave flat colors to things that mean
-something, such as tracks and recording.
+The accent is one flat pink, `violet` in Controls.swift. A primary button is solid
+with dark words (`primary`). Something switched on has a faint tint of the accent
+or of its track (`pill`, `chip`), or `plum` behind an icon. Red is only for
+recording and trouble.
 
 Run --screens --menu-ui for the tests. It opens the menus and the library with
 real events, measures the contrast of text on every kind of button, and writes
@@ -343,19 +342,10 @@ files with ones made from scratch, over random edits. `--paint-check` compares
 painted panes with Core Graphics, pixel by pixel, and with `--pictures` it
 writes the painted windows to build/Painted-*.png instead.
 
-## Two pictures on the stage
+## The stage
 
-Duo.swift shows the selected track beside the finished picture. `Editor.subject`
-says which lanes the left one keeps: a track with its inserts, an effect's host
-up to that effect, or a stack. Rift and Masque show what they are given, without
-themselves. SoloSource is the only place that draws it. It builds a scene once
-for each change of the project or the selection, and empties all other lanes
-first, so a large project costs no more there than its selected track.
-
-The finished picture always goes first. The left one starts when that is done, on
-a queue of its own, at the largest size that fits before the next frame, and
-gives up size and then rate when time runs short. When the project has nothing
-else to show, the frame is drawn once and copied to the second Metal layer.
+The stage shows one picture, the finished one, as large as it fits
+(`stageSquare` in Duo.swift). Clips of keys wait until it is drawn.
 
 ## Clips on the keys
 
@@ -633,8 +623,8 @@ mapped Rush score. The log includes the work to scroll and display a pane,
 the interval between input callbacks, and completed preview counts.
 --latency --photo photographs the window with its layers, which screenshots do
 not hold; with name=Glade at=9.4 it only opens that demo at that beat, which is
-how the picture at the top was made. --latency --live plays songs with the left
-picture on and off in turns and compares the frame rates, with --clips also
-while clips are being drawn, and with --giant or --file for large projects. Run
+how the picture at the top was made. --latency --live plays songs with and
+without clips of keys to draw in turns and compares the frame rates, with
+--giant or --file for large projects. Run
 --screens for the repeatable offscreen editor and export suite. Its captured
 still frames are rendered synchronously for pixel comparison.

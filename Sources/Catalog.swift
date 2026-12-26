@@ -92,7 +92,7 @@ extension Editor {
     func trackAdder(_ at:P,_ event:NSEvent?=nil) {
         let gone=p.tracks.prefix(3).enumerated().filter{$1.gone==true}.map{drumNames[$0.offset]}
         showMenu([MenuItem("Add a track")]+instrumentItems(models:modelItems{self.place($0,on:nil)}){self.addAtEnd($0)}+[.line,
-            MenuItem("Plain MIDI Track",art:.symbol("pianokeys"),shortcut:"⌘T"){self.addPart()}]+(gone.isEmpty ? []:[
+            MenuItem("Plain MIDI Track",art:.symbol("pianokeys"),shortcut:"⌥⌘N"){self.addPart()}]+(gone.isEmpty ? []:[
             MenuItem("Drum Tracks",gone.joined(separator:", "),art:.symbol("square.grid.4x3.fill")){self.addDrums()}])+[
             MenuItem("Audio or MIDI File…",art:.symbol("square.and.arrow.down"),shortcut:"⌘I"){self.open(true)},
             MenuItem("3D Model…",art:.symbol("shippingbox"),shortcut:"⌥⌘I"){self.chooseModel()}],event,self,at,search:true)

@@ -62,7 +62,6 @@ extension Editor {
             }else if !b.additive {
                 let j=Int(floor(b.row))
                 if strips.indices.contains(j),let r=strips[j].track {selectLane(r)}
-                if b.beat<p.length {seek(b.beat)}
             }
         }
         if !cancel && !regionKeys.isEmpty {

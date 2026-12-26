@@ -142,7 +142,7 @@ final class MenuView:NSView {
             else {
                 let long=min(breadth(query,12.5),f.width-44)
                 text(query,f.minX+26,f.midY,12.5,white,.medium,0,false,f.width-40)
-                box(R(x:f.minX+28+long,y:f.midY-7,width:1.5,height:14),0xb9c6ff)
+                box(R(x:f.minX+28+long,y:f.midY-7,width:1.5,height:14),violet)
             }
         }
         let window=port
@@ -165,10 +165,10 @@ final class MenuView:NSView {
         }
     }
     private func row(_ item:MenuItem,_ r:R,_ lit:Bool,_ open:Bool) {
-        if lit {Galaxy.draw(r,6)}else if open {box(r,0x2b2e3b,6)}
-        let able=item.enabled,c=able ? white:0x646979,quiet=lit ? 0xc6cbe0:able ? dim:0x555a68
+        if lit {box(r,violet,6,0.22)}else if open {box(r,0x2b2e3b,6)}
+        let able=item.enabled,c=able ? white:0x646979,quiet=lit ? soft:able ? dim:0x555a68
         var x=r.minX+10
-        if marks>0 {if item.on {symbol("checkmark",x+4,r.midY,10,lit ? white:0xb9c6ff)};x+=marks}
+        if marks>0 {if item.on {symbol("checkmark",x+4,r.midY,10,violet)};x+=marks}
         if arts>0 {
             if let art=item.art {picture(art,P(x:x+(arts-(arts>30 ? 11:9))/2,y:r.midY),item.tall,able)}
             x+=arts

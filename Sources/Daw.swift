@@ -32,12 +32,14 @@ extension Editor {
     var snap:Double {noteGrid.step}
 
     // MARK: Loop area and markers
-    // The strip along the top of the ruler edits the same loop area as a
-    // Control-drag anywhere on it.
+    // The bar above the bar numbers edits the same loop area as a Control-drag
+    // anywhere on the ruler. It never moves the playhead.
     func cycleZone(_ r:R) {
         let step=beatScale>18 ? 1.0:4
         func beat(_ pt:P)->Double {viewStart+(pt.x-timelineX)/beatScale}
-        zone(r,"Drag to loop an area · Drag the area to move it, ⌥ drag to copy its music · Click it to turn it on or off"){pt,first in
+        zone(r,"Drag to loop an area · Drag the area to move it, ⌥ drag to copy its music · Click it to turn it on or off",resizeAt:{pt in
+            self.p.loopArea.map{min(abs(beat(pt)-$0.start),abs(beat(pt)-$0.end))*self.beatScale<6} ?? false
+        }){pt,first in
             let b=beat(pt)
             if first {
                 self.direct.stepped=false
@@ -76,14 +78,14 @@ extension Editor {
             return
         }
         if base != nil {toggleLoop();message(p.loops ? "Loop on":"Loop off")}
-        else {seek(viewStart+(origin.x-timelineX)/beatScale)}
+        else {message("Drag here to loop an area · Click the bar numbers below to place the playhead")}
     }
     func barLabel(_ beat:Double)->String {
         let b=beat+0.0001
         return "\(Int(b/4)+1).\(Int(b)%4+1)"
     }
     func markerRect(_ m:Marker)->R {
-        R(x:timelineX+(m.beat-viewStart)*beatScale,y:bottom+62,width:min(110,Double(m.name.count)*6.6+14),height:15)
+        R(x:timelineX+(m.beat-viewStart)*beatScale,y:bottom+76,width:min(110,Double(m.name.count)*6.6+14),height:15)
     }
     func drawMarkers(_ grid:R) {
         for m in p.markers ?? [] {
@@ -92,7 +94,7 @@ extension Editor {
             box(R(x:r.minX,y:r.minY,width:1.5,height:max(0,dockY-21-r.minY)),violet,0,0.38)
             let tag=r.intersection(grid)
             if picked == .marker(m) {box(tag.insetBy(dx:-2,dy:-2),white,4.5)}
-            glow(tag,3);text(m.name,r.minX+6,r.midY,10,white,.bold,0,false,tag.width-9)
+            primary(tag,3);text(m.name,r.minX+6,r.midY,10,ground,.bold,0,false,tag.width-9)
             zone(tag,"Marker · Click to go there · Drag to move, ⌥ drag to copy · Double-click to rename · Delete removes it"){pt,first in
                 if first {self.pressMarker(m,pt)}else{self.dragMarker(pt)}
             }

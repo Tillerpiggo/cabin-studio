@@ -386,6 +386,8 @@ func homeUI(_ e:Editor)throws {
         let rep=e.bitmapImageRepForCachingDisplay(in:e.bounds)!
         e.cacheDisplay(in:e.bounds,to:rep);try png(rep.cgImage!,"build/\(name).png")
     }
+    // Small enough that the last card has to be scrolled to.
+    e.window!.setContentSize(NSSize(width:1024,height:704))
     let logo=e.convert(P(x:Editor.logoArea.midX,y:Editor.logoArea.midY),to:nil)
     func open()->HomeView {
         e.displayIfNeeded();try! shot("HomeEditor")

@@ -111,7 +111,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         add(edit,"Quantize Settings…"){e.showQuantize()}
         add(edit,"Half Speed"){e.stretchPicked(true)}
         add(edit,"Double Speed"){e.stretchPicked(false)}
-        add(edit,"Split Region at Playhead","K"){e.splitAtHead()}
+        add(edit,"Split at Playhead","t"){e.splitAtHead()}
         edit.addItem(.separator())
         add(edit,"Copy Bar"){e.copyBar()}
         add(edit,"Paste Bar"){e.pasteBar()}
@@ -123,7 +123,8 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         add(edit,"Append Bar"){e.addBar(false)}
         add(edit,"Clear Selected Lane in Bar"){e.clearBar()}
         let lanes=group("Track")
-        add(lanes,"New MIDI Track","t"){e.addPart()}
+        add(lanes,"New MIDI Track","n"){e.addPart()}
+        lanes.items.last?.keyEquivalentModifierMask=[.command,.option]
         add(lanes,"Add Drum Tracks"){e.addDrums()}
         add(lanes,"Duplicate Track"){e.duplicateTrack(e.selected)}
         add(lanes,"Rename Track"){e.renameInline(e.selected)}
@@ -226,7 +227,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
     }
     func windowDidResignKey(_ sender:Notification){editor.typing?.reset();if !editor.held.isEmpty {editor.release()}}
     func windowWillClose(_ sender:Notification){editor.typingPanel?.close();editor.mixerPanel?.close();for panel in editor.plugins.values {panel.close()}}
-    func windowDidExitFullScreen(_ notification:Notification){editor.perform=false;editor.invalidate()}
+    func windowDidExitFullScreen(_ notification:Notification){editor.perform=false;editor.coverStage();editor.invalidate()}
     func windowShouldClose(_ sender:NSWindow)->Bool{quitOK()}
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{!CommandLine.arguments.contains("--screens")}
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {
@@ -348,9 +349,6 @@ trace("main")
 if !CommandLine.arguments.contains("--screens") {
     DispatchQueue.global(qos:.userInitiated).async{_=Helix.engine}
     DispatchQueue.global(qos:.userInitiated).async{Audio.wake()}
-    // The first paint needs this. At full priority it would take the cores from
-    // AppKit, and the window would come later.
-    DispatchQueue.global(qos:.utility).async{_=Galaxy.sky}
 }
 // After a crash macOS asks whether to open the windows again. A check has nobody
 // to answer, so it does not ask then. This lasts only as long as the process.

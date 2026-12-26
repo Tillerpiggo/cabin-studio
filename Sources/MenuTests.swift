@@ -6,7 +6,7 @@ func menuUI(_ e:Editor,_ capture:@escaping (String)throws->Void)throws {
     setvbuf(stdout,nil,_IOLBF,0)
     let hand=MenuHand(e:e,capture:capture)
     e.saved=e.p;e.replace(.fxDemo());e.seek(6.6);hand.size(1400,880)
-    try hand.lists();try hand.nebula()
+    try hand.lists();try hand.contrast()
     try hand.pointing();try hand.typing();try hand.placing();try hand.windows()
     try hand.adding();try hand.contexts();try hand.library()
     try hand.pictures();try hand.speed()
@@ -110,43 +110,30 @@ extension MenuHand {
         odd.frame=R(origin:.zero,size:odd.ideal);paint(odd)
         try check(odd.items.allSatisfy(\.tall),"ids without art still draw")
     }
-    // White words over every part of the sky, in the band where words are.
-    func nebula()throws {
+    // Words on every kind of button can be read.
+    func contrast()throws {
         func light(_ c:Int)->Double {
-            var g=Galaxy.Cloud();g.r=Double(c>>16&255)/255;g.g=Double(c>>8&255)/255;g.b=Double(c&255)/255
-            return g.light
+            func line(_ shift:Int)->Double {let v=Double(c>>shift&255)/255;return v<=0.04045 ? v/12.92:pow((v+0.055)/1.055,2.4)}
+            return 0.2126*line(16)+0.7152*line(8)+0.0722*line(0)
         }
-        func worst(_ weight:Galaxy.Weight,_ touch:Galaxy.Touch,_ tint:Int?)->Double {
-            var top=0.0
-            for y in stride(from:0,to:Galaxy.span,by:12) {
-                let strip=Galaxy.paint(Double(Galaxy.span),25,P(x:0,y:Double(y)),0,weight,touch,tint,1)!
-                let data=strip.dataProvider!.data! as Data
-                for j in 7..<18 {for i in 2..<strip.width-2 {
-                    let q=j*strip.bytesPerRow+i*4
-                    var g=Galaxy.Cloud();g.b=Double(data[q])/255;g.g=Double(data[q+1])/255;g.r=Double(data[q+2])/255
-                    top=max(top,g.light)
-                }}
-            }
-            return top
+        func ratio(_ a:Int,_ b:Int)->Double {let x=light(a),y=light(b);return (max(x,y)+0.05)/(min(x,y)+0.05)}
+        func over(_ bed:Int,_ color:Int,_ alpha:Double)->Int {mix(bed,color,alpha)}
+        func need(_ words:Int,_ bed:Int,_ what:String)throws {
+            let r=ratio(words,bed);try check(r>=4.5,"\(what): \(String(format:"%.2f",r)) to 1")
         }
-        for (weight,name) in [(Galaxy.Weight.lit,"a primary button"),(.on,"an active one")] {
-            for touch in [Galaxy.Touch.still,.hover,.press] {
-                let ratio=(light(white)+0.05)/(worst(weight,touch,nil)+0.05)
-                try check(ratio>=4.5,"white on \(name), \(touch): \(String(format:"%.2f",ratio)) to 1")
+        for bed in [panelFill,ground] {
+            try need(ground,over(bed,violet,0.9),"dark words on a primary button")
+            for (tint,name) in [(violet,"violet")]+tones.enumerated().map{($0.element,"track color \($0.offset)")} {
+                try need(tint,over(bed,tint,0.17),"a lit pill in \(name)")
+                try need(white,over(bed,tint,0.20),"a lit chip in \(name)")
             }
         }
-        let tinted=tones.map{(light(white)+0.05)/(worst(.on,.hover,$0)+0.05)}.min()!
-        try check(tinted>=4.5,"in any track color: \(String(format:"%.2f",tinted)) to 1")
-        let quiet=(light(0xc6cbe0)+0.05)/(worst(.on,.still,nil)+0.05)
-        try check(quiet>=4.5,"the quieter words of a lit row: \(String(format:"%.2f",quiet)) to 1")
-        // A patch is made once. After that it is one copy.
-        let ctx=bitmap(400),old=NSGraphicsContext.current
-        NSGraphicsContext.current=NSGraphicsContext(cgContext:ctx,flipped:true);defer{NSGraphicsContext.current=old}
-        Galaxy.draw(R(x:4,y:4,width:120,height:28),6,.lit)
-        let start=CACurrentMediaTime()
-        for _ in 0..<200 {Galaxy.draw(R(x:4,y:4,width:120,height:28),6,.lit)}
-        let each=(CACurrentMediaTime()-start)*5
-        try check(each<0.1,"drawing a button again takes \(String(format:"%.3f",each)) ms")
+        try need(ground,mix(violet,ground,0.26),"the words of a running export")
+        try need(violet,plum,"the symbol of something switched on")
+        for words in [white,soft] {
+            try need(words,over(0x1b1d26,violet,0.22),"words of a lit menu row")
+            try need(words,over(panelFill,violet,0.17),"words of the library's own row")
+        }
     }
 
     // MARK: The mouse

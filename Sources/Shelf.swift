@@ -115,7 +115,7 @@ extension Editor {
     private func searchBox(_ f:R) {
         let typing=shelves.field != nil,empty=shelves.query.isEmpty
         box(f,ground,7)
-        outline(f,typing ? 0x8d92d6:white,7,typing ? 0.85:hot(f) ? 0.16:0.06)
+        outline(f,typing ? violet:white,7,typing ? 0.7:hot(f) ? 0.16:0.06)
         symbol("magnifyingglass",f.minX+14,f.midY,11,empty && !typing ? dim:soft)
         if let field=shelves.field {if field.frame != fieldRect {field.frame=fieldRect}}
         else {text(empty ? shelfPrompt:shelves.query,f.minX+27,f.midY,12,empty ? dim:white,.medium,0,false,f.width-52)}
@@ -139,7 +139,7 @@ extension Editor {
                     let c=tones[fxKinds[i].color]
                     box(a,c,4,0.16);symbol(fxKinds[i].icon,a.midX,a.midY,9,c)
                 }
-                if i==current {outline(a.insetBy(dx:-1.5,dy:-1.5),0xb9c6ff,5,0.9,1)}else{outline(a,white,4,0.10)}
+                if i==current {outline(a.insetBy(dx:-1.5,dy:-1.5),violet,5,0.9,1)}else{outline(a,white,4,0.10)}
             }
         }
         let names=g.ids.map{shelf==0 ? instruments[$0]:fxKinds[$0].name}.joined(separator:", ")
@@ -148,17 +148,16 @@ extension Editor {
     private func item(_ i:Int,_ r:R,_ hover:Bool,_ lit:Bool) {
         let fx=shelf==1,r0=stripTrack,name=fx ? fxKinds[i].name:instruments[i]
         let on = !fx && (all ? p.tracks.allSatisfy{$0.isFX || $0.gone==true || $0.instrument==i}:p.tracks[r0].instrument==i)
-        // A row takes its own patch of sky along when the list scrolls.
-        if on {Galaxy.draw(r,8,.on,hover ? .hover:.still,seed:i)}
+        if on {box(r,violet,8,hover ? 0.17:0.115);outline(r,violet,8,0.42)}
         else if hover || lit {box(r,button,8)}
-        if lit {outline(r,0x8d92d6,8,0.7)}
+        if lit {outline(r,violet,8,0.7)}
         let n=side<240 ? 34.0:37,art=R(x:r.minX+7,y:r.midY-n/2,width:n,height:n),x=art.maxX+10,plus=hover ? 26.0:6
         if fx {
             let c=tones[fxKinds[i].color]
             box(art,c,8,0.16);outline(art,c,8,0.36);symbol(fxKinds[i].icon,art.midX,art.midY,15,c)
         }else{thumbnail(i,art,7);outline(art,white,7,on ? 0.3:0.10)}
         text(name,x,r.midY-8,12.5,white,.semibold,0,false,r.maxX-x-plus)
-        text(fx ? Catalog.about(effect:i):Catalog.about(i),x,r.midY+8.5,10.5,on ? 0xc6cbe0:dim,.medium,0,false,r.maxX-x-6)
+        text(fx ? Catalog.about(effect:i):Catalog.about(i),x,r.midY+8.5,10.5,on ? soft:dim,.medium,0,false,r.maxX-x-6)
         // A click loads. A drag carries the item to the tracks.
         if fx {source(r,"Insert \(name) on \(p.tracks[r0].name)  ·  Drag onto any track",Carry(kind:i,effect:true))}
         else {source(r,(i==riftID && all ? "Rift · Visual only · Adds a track that warps everything else on stage":i==masqueID && all ? "Masque · Visual only · Adds a track of dancing masks that restyle everything else on stage":(i>=helixID ? name+" · Visual only · Load on ":"Load \(name) on ")+(all ? "all tracks":p.tracks[r0].name))+"  ·  Drag to add a track",Carry(kind:i,effect:false))}

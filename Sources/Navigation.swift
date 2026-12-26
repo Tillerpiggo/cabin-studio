@@ -22,7 +22,7 @@ extension Editor {
     var rollLimit:Double {panLimit(rollSpan)}
     var endX:Double {timelineX+(Double(displayedBars)*4-viewStart)*beatScale}
     var pianoEndX:Double {timelineX+(Double(displayedBars)*4-rollStart)*rollScale}
-    var endHandle:R {R(x:clamp(endX-3,timelineX,width-80),y:bottom+49,width:53,height:24)}
+    var endHandle:R {R(x:clamp(endX-3,timelineX,width-80),y:bottom+63,width:53,height:24)}
     var pianoEndHandle:R {R(x:clamp(pianoEndX-3,timelineX,width-75),y:dockY+38,width:47,height:18)}
     var rowsOnScreen:Int {max(0,min(rowCount-trackTop,Int(ceil(trackExtent+trackFraction-0.00001))))}
     var keyOffset:Double {

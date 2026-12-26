@@ -68,10 +68,10 @@ extension Editor {
             let n=min(width,height)
             return R(x:(width-n)/2,y:(height-n)/2,width:n,height:n)
         }
-        return stagePair.final
+        return stageSquare
     }
     func installDisplay() {
-        if let layer {display.attach(layer);duo.attach(layer,display.metal)}
+        if let layer {display.attach(layer)}
         deck.store.ready={[weak self] in self?.freshKeys()}
         let blank=bitmap(2).makeImage()!
         thumbs=Array(repeating:blank,count:instruments.count)
@@ -112,7 +112,7 @@ extension Editor {
                 head.sublayers?.first?.frame.origin.y=layer?.isGeometryFlipped==true ? 0:max(0,end-y-6)
             }
         }
-        move(d.tracks,arranging,timelineX+(pos-viewStart)*beatScale,bottom+44,dockY-22)
+        move(d.tracks,arranging,timelineX+(pos-viewStart)*beatScale,bottom+44+Self.loopBar,dockY-22)
         move(d.piano,docked,timelineX+(pos-rollStart)*rollScale,dockY+38,keyArea.maxY)
         showCount()
         if rasterUI {lightKeys()}
@@ -171,7 +171,7 @@ extension Editor {
         d.meters.isHidden=true
         d.image.isHidden=hidden || d.showMetal
         d.metal.isHidden=hidden || !d.showMetal
-        layoutSolo();restKeys()
+        restKeys()
         CATransaction.commit()
         updateCursors()
         if tracksOnly || perform,shelves.field != nil {DispatchQueue.main.async{[weak self] in self?.endSearch()}}
@@ -207,11 +207,10 @@ extension Editor {
         d.pending=false;d.busy=true;d.lastSubmit=clock
         let snapshot=liveScene(scene),revision=previewRevision
         let time=pos,bursts=flashes(),parts=liveParts(),ages=live.map{(clock-$0)*beatRate}
-        let worker=navigating ? d.lowPriority:d.renderer,twin=direct ? twinLayer(size):nil
+        let worker=navigating ? d.lowPriority:d.renderer
         worker.async { [weak self] in
             let begin=CACurrentMediaTime()
-            var copy:CAMetalDrawable?
-            let drawable=plane.flatMap{snapshot.renderDirect($0,time,size,ages,parts,bursts){copy=twin?.twin(of:$1,$0)}}
+            let drawable=plane.flatMap{snapshot.renderDirect($0,time,size,ages,parts,bursts)}
             let image=drawable==nil ? snapshot.render(time,size:size,live:ages,midi:parts,pads:bursts):nil
             let elapsed=CACurrentMediaTime()-begin
             DispatchQueue.main.async { [weak self] in
@@ -234,8 +233,8 @@ extension Editor {
                         view.present(image)
                     }
                 }
-                self.followFinal(copy,image)
                 CATransaction.commit()
+                self.paintKeys(true)
                 if changed {self.layoutDisplay()}
                 if d.pending && self.now>=self.navigationUntil {self.requestPreview()}
             }
@@ -244,14 +243,12 @@ extension Editor {
 }
 
 extension Scene {
-    // Draws straight into the memory the screen shows. `then` may use the picture
-    // once more before it is sent off.
-    func renderDirect(_ layer:CAMetalLayer,_ t:Double,_ n:Int,_ ages:[Double],_ parts:[UUID:[Pitch]],_ pads:[Int:[Pitch]],then:((Take,MTLTexture)->Void)?=nil)->CAMetalDrawable? {
+    // Draws straight into the memory the screen shows.
+    func renderDirect(_ layer:CAMetalLayer,_ t:Double,_ n:Int,_ ages:[Double],_ parts:[UUID:[Pitch]],_ pads:[Int:[Pitch]])->CAMetalDrawable? {
         precondition(!Thread.isMainThread)
         guard let gpu=Gpu.shared,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
         let take=Take(gpu)
         picture(take,t,playing(ages,parts,pads),dst.texture)
-        then?(take,dst.texture)
         return take.finish() ? dst:nil
     }
 }

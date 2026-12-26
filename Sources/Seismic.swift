@@ -186,11 +186,11 @@ extension Editor {
 }
 
 extension Editor {
-    // Room for the bass meter: beside the pictures, or a few digits in a caption.
+    // Room for the bass meter: beside the picture, or a few digits above it.
     var meterBand:(rect:R,compact:Bool) {
-        let a=stage,pair=stagePair,left=pair.solo ?? pair.final,margin=left.minX-a.minX
+        let a=stage,left=stageSquare,margin=left.minX-a.minX
         if margin<93 || a.height<260 {
-            return (R(x:pair.solo==nil ? left.minX+42:left.maxX-70,y:left.minY-21,width:70,height:16),true)
+            return (R(x:left.minX,y:left.minY-21,width:70,height:16),true)
         }
         return (R(x:a.minX+floor(margin/2)-min(64,margin/2-3),y:a.midY-118,width:min(128,margin-6),height:228),false)
     }

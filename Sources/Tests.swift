@@ -79,7 +79,7 @@ func tests() throws{
 func screens(_ e:Editor)throws {
     func capture(_ name:String)throws {
         e.printingFrame=true
-        let planes=[e.display.image,e.display.metal,e.display.tracks,e.display.piano,e.display.counter,e.display.count,e.display.ghost,e.duo.screen,e.duo.metal]
+        let planes=[e.display.image,e.display.metal,e.display.tracks,e.display.piano,e.display.counter,e.display.count,e.display.ghost]
         planes.forEach{$0.isHidden=true}
         defer{e.printingFrame=false;e.display.captureImage=nil;e.layoutDisplay()}
         if !e.tracksOnly {
@@ -94,7 +94,7 @@ func screens(_ e:Editor)throws {
     e.audio.engine.mainMixerNode.outputVolume=0
     if CommandLine.arguments.contains("--stage-ui") {try stageUI(e,capture);return}
     if CommandLine.arguments.contains("--clips-ui") {try clipsUI(e,capture);return}
-    Galaxy.pressed=false
+    Mouse.held=false
     if CommandLine.arguments.contains("--menu-ui") {try menuUI(e,capture);return}
     if CommandLine.arguments.contains("--record-ui") {try recordUI(e,capture);return}
     if CommandLine.arguments.contains("--quantize-ui") {try quantizeUI(e,capture);return}
@@ -155,9 +155,11 @@ func screens(_ e:Editor)throws {
     precondition(lanes.count==3)
     let pt=P(x:e.timelineX+e.timelineWidth*0.77,y:lanes[1].rect.midY)
     e.clicks=1;lanes[1].action(pt,true);e.finishTrackBox()
-    precondition(e.selected==1 && e.bar==Int(e.p.length*0.77/4))
+    precondition(e.selected==1 && e.bar==7)
     e.clicks=2;lanes[1].action(pt,true);e.clicks=1
-    precondition(e.docked && e.bar>120 && e.p==songStart)
+    let there=(pt.x-e.timelineX)/e.beatScale
+    precondition(e.docked && e.bar==7 && e.rollStart<=there && there<e.rollStart+e.rollVisible && e.p==songStart)
+    e.seek(there)
     try capture("Detail")
     e.toggleEditor();e.zoomTimeline(8)
     let anchor=e.viewStart
@@ -761,7 +763,7 @@ func verifyDrumRoll(_ e:Editor,_ capture:(String)throws->Void)throws {
     try capture("SmallDrum")
     precondition(e.laneCount>=4 && e.docked)
     e.replace(.seismic())
-    precondition(e.laneCount==6 && e.docked)
+    precondition(e.laneCount==5 && e.docked)
     if let i=CommandLine.arguments.firstIndex(of:"--projects"){
         for path in CommandLine.arguments.dropFirst(i+1) {
             let doc=URL(fileURLWithPath:path)
@@ -1513,7 +1515,7 @@ func dividerTests(_ e:Editor,_ capture:(String)throws->Void)throws {
         check(top,step,lane,offset)
         mouse(.leftMouseDown,e.dockY+2)
         same(e.dockHeight,gridStart)
-        for h in [250.0,181,179,166,300,390,gridStart] {
+        for h in [250.0,181,179,166,300,376,gridStart] {
             let edge=e.height-26-h
             mouse(.leftMouseDragged,edge+2)
             try capture("Divider\(i)-\(Int(h))")
@@ -1528,9 +1530,9 @@ func dividerTests(_ e:Editor,_ capture:(String)throws->Void)throws {
         print("Divider zoom",factor,"pitch step",step,"note height",step-0.85,"track height",lane)
     }
     // Keep the bottom pitch pinned in space when more room opens below MIDI 0.
-    e.positionPitches(0)
+    e.splitHeight=300;e.fixedPitches=nil;e.fitPitches();e.positionPitches(0);try capture("DividerLow")
     let top=e.pitchExtent,step=e.keyArea.height/top
-    mouse(.leftMouseDown,e.dockY);mouse(.leftMouseDragged,e.height-26-390);mouse(.leftMouseUp,e.dockY)
+    mouse(.leftMouseDown,e.dockY);mouse(.leftMouseDragged,e.height-26-376);mouse(.leftMouseUp,e.dockY)
     try capture("DividerZero")
     same(e.keyOffset+e.pitchExtent,top);same(e.keyArea.height/e.pitchExtent,step)
     precondition(e.keyOffset<0 && e.low==0)
@@ -1556,6 +1558,28 @@ func dividerTests(_ e:Editor,_ capture:(String)throws->Void)throws {
         same(e.keyOffset+e.pitchExtent,72);same(e.keyArea.height/e.pitchExtent,dy);same(e.arrangementRow,row)
     }
     mouse(.leftMouseUp,e.bottom)
+    precondition(e.p==song)
+    // All the way up hides the stage and floats it. Down again brings it back.
+    func floats()->Bool {e.floater?.isVisible==true && e.previewWindow===e.floater}
+    mouse(.leftMouseDown,380);mouse(.leftMouseDragged,240);same(e.bottom,296);precondition(!e.tracksOnly && !floats())
+    mouse(.leftMouseDragged,120);precondition(e.tracksOnly && floats());same(e.bottom,e.top);same(e.arrangementRow,row)
+    try capture("DividerHidden")
+    mouse(.leftMouseDragged,320);precondition(!e.tracksOnly && !floats());same(e.bottom,320)
+    mouse(.leftMouseDragged,70);mouse(.leftMouseUp,70);precondition(e.tracksOnly && floats())
+    e.display.pending=true;e.requestPreview()
+    let glass=e.floater!.contentView!.layer!,limit=e.now+20
+    while glass.sublayers?.first?.contents==nil && e.now<limit {RunLoop.main.run(until:Date(timeIntervalSinceNow:0.05))}
+    let shown=glass.sublayers!.first!.contents as! CGImage
+    try NSBitmapImageRep(cgImage:shown).representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"build/DividerFloating.png"))
+    let small=e.floater!.frame;precondition(small.width<500 && e.floater!.contentView is StageView)
+    e.perform=true;e.coverStage();precondition(!floats());e.perform=false;e.coverStage();precondition(floats())
+    e.togglePreview();precondition(!floats());e.togglePreview();precondition(floats())
+    mouse(.leftMouseDown,e.top);mouse(.leftMouseUp,e.top);precondition(e.tracksOnly && floats())
+    mouse(.leftMouseDown,e.top);mouse(.leftMouseDragged,400);mouse(.leftMouseUp,400);precondition(!e.tracksOnly && !floats());same(e.bottom,400)
+    try capture("DividerBack")
+    mouse(.leftMouseDown,400);mouse(.leftMouseDragged,70);mouse(.leftMouseUp,70);precondition(floats() && e.floater!.frame==small)
+    e.expandTracks();precondition(!e.tracksOnly && !floats());same(e.bottom,400)
+    e.expandTracks();precondition(e.tracksOnly && e.previewWindow?.isVisible != true);e.expandTracks()
     precondition(e.p==song)
     print("Divider tests passed bidirectional drags, lane and key heights, note hits, both MIDI limits, selection, hide, reopen, fit and stage divider")
 }

@@ -21,7 +21,7 @@ Space          Play / pause
 
 While Musical Typing is open, use ⌘F for performance mode and ⌘P for
 the piano roll. Close it to use the pad shortcuts described below.
-Split Region at Playhead has moved to ⇧⌘K.
+⌘T splits the selected regions at the playhead.
 
 PLAY THE MIRROR STAGE
 
@@ -421,7 +421,7 @@ scroll sideways to zoom time, vertically to change row height, or diagonally
 to do both. Scroll down over the Piano toolbar to hide it. Tab brings it back.
 Both grids leave empty bars to the right for writing past the gold End marker.
 Click any track name to see its notes below, including the three percussion lanes. Clicking
-a name keeps the playhead in place. Click the grid above to seek as well.
+a name keeps the playhead in place, and so does clicking the grid above.
 Press 0 to fit the notes or Fit Song to see the entire timeline. Press G
 for more editing space. Tab or ⌘P toggles only the piano roll.
 
@@ -563,8 +563,9 @@ double-click a blank spot on an editable track to create an empty region.
   at the next region. Hold near the edge for horizontal scrolling.
 • Edit notes in any repetition in Piano. Every linked repetition follows.
   Right-click → Loop → Make Repeats Independent separates them.
-• Right-click → Split Region Here cuts a phrase at the pointer. ⇧⌘K splits
-  at the playhead. Splitting a loop makes its repetitions independent.
+• Right-click → Split Region Here cuts a phrase at the pointer. ⌘T splits the
+  selected regions at the playhead, or the one under it on the selected track.
+  The parts after the cut stay selected, so Delete trims them off. Splitting a loop makes its repetitions independent.
 • Select a region and press Delete to remove it. Esc cancels a drag.
   ⌘Z undoes a move, copy, loop or split. Double-click the body to show Piano.
 
@@ -814,9 +815,11 @@ K turns the metronome on or off. Tap T with the beat to set the tempo.
 
 LOOP PART OF THE SONG
 
-Drag along the top strip of the Tracks bar ruler, or hold Control and drag
-anywhere on the ruler in Tracks or Piano. In the strip, drag the area to move
-it, drag an edge to resize it, or click it to turn it on or off. Right-click
+Two bars lie above the tracks. Drag in the upper one, the loop bar, to loop an
+area. Drag the area to move it, drag an edge to resize it, or click it to turn it
+on or off. The loop bar never moves the playhead: click or drag on the bar numbers
+below it for that. You can also hold Control and drag anywhere on the ruler in
+Tracks or Piano. Right-click
 the ruler for Loop Selected Regions and Remove Loop Area. The highlighted
 area snaps to beats and playback repeats it. Play starts inside the area. If
 you click past it, playback continues to the end of the song and then returns.
@@ -829,21 +832,13 @@ SEE THE WHOLE SONG
 • Click Fit Song to see every bar. G expands the timeline to fill the
   window. G again restores the stage. All lanes share the same bar and time
   ruler. The waveform stays at the top while you scroll vertically.
-• Click a lane to select and seek. Drag the ruler to scrub. Double-click any
+• Click a lane to select it. Click or drag the bar numbers to place the playhead:
+  clicks anywhere else on the time line leave it alone. Double-click any
   lane to open its full piano roll if it was hidden.
 • Each pane has its own scrollbars and zoom. Pinch over either grid to zoom
   time. The arrows in the toolbars toggle playhead follow in each pane.
   Panning turns follow off in the pane you move.
 
-TWO PICTURES ON THE STAGE
-
-The picture on the right is the finished one. The one on the left is what you are
-working on, alone: the selected track with its effects. Select an effect to see
-its instrument with every effect up to that one, or a stack to see its tracks.
-Rift and Masque change the whole stage, so there the left side shows it before
-they do. Both pictures play, scrub and follow your hands together. The button
-with two halves above the stage hides the left one. Fullscreen and the separate
-stage window show only the finished picture.
 
 LIVE PREVIEW
 
@@ -851,7 +846,7 @@ The editor prioritizes scrolling and editing. The stage renders separately
 and follows the audio clock. When the GPU is busy, the preview skips stale
 frames. Its resolution follows the displayed size and can step down during
 navigation. Under load the moving pane can draw at 1× and the preview can
-drop to 30 fps. The left picture always gives way first. Retina detail returns
+drop to 30 fps. Retina detail returns
 when motion ends. F and the detached stage use 1080 × 1080. Movie export keeps
 full resolution, including water reflections and particle lighting.
 
@@ -866,6 +861,11 @@ Drag the bottom edge of the stage, the divider above Piano Roll, or the
 inside edge of either sidebar. Double-click a divider to reset it. Drag
 the corners of the main window to resize it. On short screens, use Master
 in the inspector to switch between track controls and the master mix.
+
+Drag the bottom edge of the stage all the way up to hide it. The view moves to
+a small floating window, and Tracks take the full height. Move that window or
+drag its corners. Drag the line at the top back down, or press G, to put the
+view back.
 
 ⇧⌘J opens or hides a separate resizable stage window. You can move it
 to another screen and expand Tracks with G in the main window.
@@ -970,7 +970,7 @@ independent visual parts above the drum pattern. Click Tracks for an overview.
 Double-click Aurora or Sparks to edit its piano roll. Toggle M and S to check each
 layer. Each part plays its own notes alongside the drums.
 
-1. Click + Track and choose an instrument, or press ⌘T for a plain MIDI track.
+1. Click + Track and choose an instrument, or press ⌥⌘N for a plain MIDI track.
    The library on the left changes it later. 1 track changes only the selected
    track. All tracks assigns the instrument to every lane.
    Choose a sound in the piano roll and adjust its level in the inspector.

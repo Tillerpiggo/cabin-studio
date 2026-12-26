@@ -132,21 +132,32 @@ extension Editor {
         message("New region · ⌘-click in Piano to draw notes")
     }
     func splitRegion(_ r:Int,_ c:MIDIRegion,_ beat:Double){
-        let cut=(beat*4).rounded()/4
-        guard cut-c.start>=0.25,c.end-cut>=0.25 else{message("Place the cut inside a region");return}
-        let right=MIDIRegion(start:cut,cycle:c.end-cut,length:c.end-cut,quantize:c.quantize)
-        var rows=regionRows[r].filter{$0 != c}
-        rows.append(MIDIRegion(start:c.start,cycle:cut-c.start,length:cut-c.start,quantize:c.quantize))
-        rows.append(right)
-        edit{q in
-            q.tracks[r].midi?.unlink(c)
-            q.tracks[r].midi?.regions=rows.sorted{$0.start<$1.start}
-        }
-        selectRegion(r,right)
+        split([RegionKey(r,c)],beat)
     }
+    // Cuts all of them at one beat, in one step. The parts after it stay selected,
+    // so Delete trims the ends off.
+    private func split(_ keys:[RegionKey],_ beat:Double){
+        let cut=(beat*4).rounded()/4,keys=keys.filter{cut-$0.clip.start>=0.25 && $0.clip.end-cut>=0.25}
+        guard let first=keys.first else{message("Place the playhead inside a region, then press ⌘T");return}
+        let rights=keys.map{RegionKey($0.lane,MIDIRegion(start:cut,cycle:$0.clip.end-cut,length:$0.clip.end-cut,quantize:$0.clip.quantize))}
+        let rows=zip(keys,rights).map{k,right in
+            (regionRows[k.lane].filter{$0 != k.clip}+[MIDIRegion(start:k.clip.start,cycle:cut-k.clip.start,length:cut-k.clip.start,quantize:k.clip.quantize),right.clip]).sorted{$0.start<$1.start}
+        }
+        edit{q in
+            for (k,row) in zip(keys,rows) {
+                q.tracks[k.lane].midi?.unlink(k.clip)
+                q.tracks[k.lane].midi?.regions=row
+            }
+        }
+        let lane=keys.contains{$0.lane==selected} ? selected:first.lane
+        selectRegion(lane,rights.first{$0.lane==lane}!.clip);regionKeys=Set(rights)
+        message("Split "+(keys.count==1 ? p.tracks[lane].name:"\(keys.count) regions")+" at \(barLabel(cut)) · Delete removes the part after the cut")
+    }
+    // The selected regions under the playhead, or else the one on the selected
+    // track.
     func splitAtHead(){
-        guard let c=regionAt(selected,pos) else{message("Place the playhead inside a region");return}
-        splitRegion(selected,c,pos)
+        let hits=regionKeys.filter{$0.clip.contains(pos)}.sorted{$0.lane<$1.lane}
+        split(hits.isEmpty ? regionAt(selected,pos).map{[RegionKey(selected,$0)]} ?? []:hits,pos)
     }
     func stopLoop(_ r:Int,_ c:MIDIRegion){
         guard c.repeats else{return}
@@ -235,9 +246,6 @@ extension Editor {
         if !d.moved {
             if d.resize {noteFocus=false;selection=[]}
             else if !d.loop && !option && regionKeys.count>1 {regionKeys=[RegionKey(d.lane,d.clip)]}
-            if !d.loop && !d.resize && !playing {
-                seek(d.piano ? rollStart+(origin.x-timelineX)/rollScale:viewStart+(origin.x-timelineX)/beatScale)
-            }
             return
         }
         guard d.valid else{message("Region unchanged");return}

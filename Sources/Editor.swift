@@ -23,7 +23,9 @@ final class Editor:NSView {
     var pos=0.0,speed=1.0,live=[Double](repeating:-10,count:3),lastTick=0.0
     var history=[EditSnapshot](),future=[EditSnapshot](),saved=Project.beat(),file:URL?
     var roll=true,compactMixer=false
-    var arranging=true, maximized=false, follow=true, clicks=1
+    var arranging=true, follow=true, clicks=1
+    // Tracks over the full height. The view that floats meanwhile goes when it ends.
+    var maximized=false {didSet{if !maximized {sinkStage()}}}
     var wheelDelta=P.zero,wheelAnchor=P.zero,wheelMods=NSEvent.ModifierFlags()
     var trackFraction=0.0,pitchFraction=0.0,navigationUntil=0.0
     var endPreview:Int?,endGrab=0.0,endLowerBound=1,endStartedFit=false,dragStart=0.0
@@ -50,7 +52,7 @@ final class Editor:NSView {
     var previousLayout=[Double]()
     var libraryWidth:Double?,inspectorWidth:Double?
     var helixLiveStart:Double?,strikes=0
-    var previewWindow:NSPanel?
+    var previewWindow:NSPanel?,stageWindow:NSPanel?,floater:NSPanel?,splitBefore:Double?,splitFloat=false
     var typingPanel:TypingPanel?
     var home:HomeView?,leftHome=false
     var typing:TypingKeys? {typingPanel?.isVisible==true ? typingPanel?.keys:nil}
@@ -112,17 +114,17 @@ final class Editor:NSView {
     var right:Double{clamp(inspectorWidth ?? min(304,floor(width*0.205)),245,min(365,width-side-421))}
     var top:Double{62}
     var stageMin:Double {docked ? 296:410}
-    var stageLimit:Double {max(stageMin,height-(docked ? 331+audioHeight:arranging ? 222+audioHeight:230))}
+    var stageLimit:Double {max(stageMin,height-(docked ? 345+audioHeight:arranging ? 236+audioHeight:230))}
     var bottom:Double{
         if arranging {
             if tracksOnly {return top}
             if let y=stageSplit {return clamp(y,stageMin,stageLimit)}
             if docked {
                 let clips=p.tracks[selected].visualFX,rows=Double(min(rowCount,clips ? 4:6))*(height>=860 && !clips ? 37:28)
-                let room=height-129-audioHeight-(clips ? Self.clipDock:minimumRoll)-rows
+                let room=height-143-audioHeight-(clips ? Self.clipDock:minimumRoll)-rows
                 return clamp(min(max(355,height*0.4),room),stageMin,stageLimit)
             }
-            return max(410,height-min(490,max(285,height*0.41,Double(strips.count)*31+129+audioHeight)))
+            return max(410,height-min(490,max(285,height*0.41,Double(strips.count)*31+143+audioHeight)))
         }
         if let y=stageSplit {return clamp(y,stageMin,stageLimit)}
         return p.tracks.count>3 ? max(442,height-clamp(round(height*0.39),280,430)):height-clamp(round(height*0.315),236,322)}
@@ -266,7 +268,6 @@ final class Editor:NSView {
         }
         applyControllers()
         tickGates()
-        tickSolo()
         if display.pending {requestPreview()}
         tickKeys()
         if until>0 && until<clock {until=0;repaint(.footer)}
@@ -373,7 +374,7 @@ final class Editor:NSView {
     }
     func togglePerformance(){
         guard let window else{return}
-        perform.toggle();invalidate()
+        perform.toggle();coverStage();invalidate()
         if perform != window.styleMask.contains(.fullScreen) {window.toggleFullScreen(nil)}
         if perform {NSCursor.setHiddenUntilMouseMoves(true)}
     }

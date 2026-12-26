@@ -299,16 +299,15 @@ extension Editor {
         hoverKeys(clock)
         paintKeys()
     }
-    // Draws a little more of the clips that are missing. The finished picture and
-    // the one beside it go first. While anything moves, clips only get the time
+    // Draws a little more of the clips that are missing. The finished picture
+    // goes first. While anything moves, clips only get the time
     // left before the next frame, or one moment now and then when there is none.
     func paintKeys(_ between:Bool=false) {
         let s=deck.store,clock=now
-        guard s.waiting,!s.busy,!duo.busy,!display.busy,between || !display.pending,clock>=navigationUntil,drag==nil || deck.finger != nil else{return}
+        guard s.waiting,!s.busy,!display.busy,between || !display.pending,clock>=navigationUntil,drag==nil || deck.finger != nil else{return}
         var count=clamp(Int(0.03/s.cost),7,KeySheet.count)
         if playing || movie != nil || coastSpeed>0 || !held.isEmpty || !tails.isEmpty || !padFlashes.isEmpty {
-            let beside=soloVisible && !solo.subject.same ? duo.cost:0
-            count=min(KeySheet.count,Int((0.0145-display.average-beside)/s.cost))
+            count=min(KeySheet.count,Int((0.0145-display.average)/s.cost))
             if count<1 {
                 guard clock-s.last>=s.cost*25 else{return}
                 count=1

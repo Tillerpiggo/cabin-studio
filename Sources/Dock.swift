@@ -9,7 +9,7 @@ extension Editor {
     static let clipDock=93+12*17.0
     var dockHeight:Double {
         guard docked else{return 0}
-        let available=height-bottom-129-audioHeight
+        let available=height-bottom-143-audioHeight
         let tracks=Double(max(1,rowCount))
         let row=clamp(available*0.53/tracks,28,50)
         let room=max(minimumRoll,available-tracks*row)
@@ -97,8 +97,9 @@ extension Editor {
             let hover=hot(r)
             box(R(x:0,y:y-2,width:width,height:4),hover ? 0x51486e:border)
             box(R(x:width/2-23,y:y-1.5,width:46,height:3),hover ? white:dim,1.5)
-            zone(r,"Drag to resize · Double-click to reset"){pt,first in
+            zone(r,piano || !arranging ? "Drag to resize · Double-click to reset":tracksOnly ? "Drag down to bring the view back":"Drag to resize · All the way up floats the view in a window of its own · Double-click to reset"){pt,first in
                 if first {
+                    if !piano {self.splitBefore=self.stageSplit}
                     self.startValue=pt.y-y
                     if self.arranging {
                         self.manualRow=self.arrangementRow
@@ -110,15 +111,22 @@ extension Editor {
                 }
                 let edge=pt.y-self.startValue
                 if first && self.clicks==2 {
-                    if piano {self.splitHeight=nil}else{self.stageSplit=nil}
+                    if piano {self.splitHeight=nil}else{self.stageSplit=nil;self.maximized=false}
                     self.drag=nil
                 }else if piano {
                     if !first && edge>self.height-26-self.minimumRoll*0.45 {
                         self.drag=nil;self.closeDock();return
                     }
-                    self.splitHeight=clamp(self.height-26-edge,self.minimumRoll,max(self.minimumRoll,self.height-self.bottom-178-self.audioHeight))
+                    self.splitHeight=clamp(self.height-26-edge,self.minimumRoll,max(self.minimumRoll,self.height-self.bottom-192-self.audioHeight))
                 }else{
-                    self.stageSplit=clamp(edge,self.stageMin,self.stageLimit)
+                    // Past half of the smallest view it lets go. The same drag can
+                    // bring it back.
+                    if self.arranging && edge<self.top+(self.stageMin-self.top)*0.5 {
+                        if !self.tracksOnly {self.stageSplit=self.splitBefore;self.maximized=true;self.ensureRow(self.selected);self.floatStage()}
+                    }else{
+                        self.maximized=false
+                        self.stageSplit=clamp(edge,self.stageMin,self.stageLimit)
+                    }
                 }
                 if self.docked {self.syncPianoKeys()}
                 self.window?.invalidateCursorRects(for:self)
@@ -139,8 +147,8 @@ extension Editor {
                     self.invalidate()
                 }
             }
-            divider(bottom,false)
         }
+        divider(bottom,false)
         if docked {divider(dockY,true)}
     }
     override func resetCursorRects(){
@@ -152,7 +160,7 @@ extension Editor {
         if !tracksOnly {
             for x in [side,width-right] {addCursorRect(R(x:x-3,y:top,width:7,height:bottom-top),cursor:.resizeLeftRight)}
         }
-        if !tracksOnly {addCursorRect(R(x:0,y:bottom-4,width:width,height:9),cursor:.resizeUpDown)}
+        addCursorRect(R(x:0,y:bottom-4,width:width,height:9),cursor:.resizeUpDown)
         if docked {
             addCursorRect(R(x:0,y:dockY-4,width:width,height:9),cursor:.resizeUpDown)
             if !p.score && pianoEndX>=timelineX && pianoEndX<=timelineX+timelineWidth {addCursorRect(pianoEndHandle,cursor:.resizeLeftRight)}
@@ -206,7 +214,7 @@ extension Editor {
         let tight=x-12-Self.gridControlWidth<154
         if !(kitOff && tight) {text("PIANO ROLL",16,y+47,10,dim,.bold,0,true)}
         if timelineWidth>950 {
-            icon("arrow.right.to.line.compact",width-458,y+21,"Follow playhead in Piano",rollFollow ? white:dim,rollFollow ? starlit:button,22){
+            icon("arrow.right.to.line.compact",width-458,y+21,"Follow playhead in Piano",rollFollow ? violet:dim,rollFollow ? plum:button,22){
                 self.rollFollow.toggle();if self.rollFollow {self.revealPlayhead(following:true)}
             }
         }
@@ -342,6 +350,43 @@ final class StageView:NSView {
     }
 }
 extension Editor {
+    // Picture in picture: a small window without a frame, in the corner of the
+    // editor until it is moved. ⇧⌘J hides and shows it like the stage window.
+    func floatStage(){
+        guard previewWindow?.isVisible != true,let window else{return}
+        if floater==nil {
+            let panel=NSPanel(contentRect:R(x:0,y:0,width:340,height:340),styleMask:[.titled,.closable,.resizable,.fullSizeContentView,.nonactivatingPanel],backing:.buffered,defer:false)
+            panel.title="Cabin Studio · Picture in Picture"
+            panel.titleVisibility = .hidden;panel.titlebarAppearsTransparent=true;panel.isMovableByWindowBackground=true
+            panel.isReleasedWhenClosed=false;panel.isFloatingPanel=true;panel.hidesOnDeactivate=false
+            panel.collectionBehavior=[.canJoinAllSpaces,.fullScreenAuxiliary]
+            panel.appearance=NSAppearance(named:.darkAqua)
+            let view=StageView(frame:panel.contentView!.bounds)
+            view.wantsLayer=true;view.layer?.backgroundColor=rgb(0);panel.contentView=view
+            floater=panel
+        }
+        let panel=floater!,old=panel.frame,w=max(160,old.width),h=w
+        // In the corner where it was left.
+        let home=window.frame,screen=(window.screen ?? NSScreen.main)?.visibleFrame ?? home
+        var corner=splitFloat ? P(x:old.maxX,y:old.minY):P(x:home.maxX-24,y:home.minY+48)
+        corner.x=clamp(corner.x,screen.minX+w,max(screen.minX+w,screen.maxX));corner.y=clamp(corner.y,screen.minY,max(screen.minY,screen.maxY-h))
+        panel.contentMinSize=NSSize(width:160,height:160)
+        panel.contentAspectRatio=NSSize(width:1,height:1)
+        panel.setFrame(R(x:corner.x-w,y:corner.y,width:w,height:h),display:false)
+        splitFloat=true;stageWindow=previewWindow;previewWindow=panel
+        panel.orderFront(nil)
+        message("The view floats on its own · Drag the line at the top down to bring it back")
+        display.pending=true;invalidate()
+    }
+    func sinkStage(){
+        guard let panel=floater,previewWindow===panel else{return}
+        panel.orderOut(nil);previewWindow=stageWindow;stageWindow=nil;invalidate()
+    }
+    // It must not sit on top of the full-screen show.
+    func coverStage(){
+        guard let panel=floater,previewWindow===panel else{return}
+        if perform {panel.orderOut(nil)}else{panel.orderFront(nil)}
+    }
     func togglePreview(){
         if let panel=previewWindow,panel.isVisible {
             panel.orderOut(nil);invalidate();return
