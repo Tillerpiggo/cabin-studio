@@ -388,8 +388,9 @@ The octave chooses the palette: Carnival below C4, then Neon, Canyon, Lagoon,
 Sorbet and Gilt. Hold a note to keep its colors moving. Play it softly to let
 the picture's own colors through. Up to four notes mix like paint.
 
-To color only some tracks, open Chroma's window, click the button beside Colors
-and pick them. Each keeps its place in the picture and everything else keeps its
+To color only some tracks, select the Chroma track, click the button under
+Colors in its channel strip and pick them. The same button is in Chroma's
+window. Each track keeps its place in the picture and everything else keeps its
 own colors. Recast gives every picked track a different one of its four colors.
 Whole Stage goes back to the finished picture. Use a second Chroma track to
 color something else in another way at the same time.
