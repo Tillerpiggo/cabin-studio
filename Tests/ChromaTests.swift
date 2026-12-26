@@ -131,7 +131,13 @@ func checkChroma()throws {
     var lost=colored(duo,[note(4)]);lost.tracks[lost.tracks.count-1].paints=[UUID()]
     try check(pixels(lost,t)==both && pixels(without("Front",colored(duo,[note(4)],on:["Front"])),t)==back && pixels(colored(duo,[note(4,1,20,4)]),t)==both,
               "a deleted track, a muted one and a lane at rest change nothing")
-    let demo=Project.chromaDemo(),scene=Scene(demo)
+    // Masque and Rift work on the colored picture, and Rift borrows earlier ones.
+    var demo=Project.chromaDemo()
+    for (id,pad) in [(masqueID,1),(riftID,2)] {
+        var t=Track.visual(id)
+        t.midi?.notes=stride(from:1.0,to:demo.length,by:4).map{Pitch(pitch:60+pad,start:$0,duration:1.5,velocity:1)};demo.tracks.append(t)
+    }
+    let scene=Scene(demo)
     try check(JSONDecoder().decode(Project.self,from:JSONEncoder().encode(demo))==demo,"save and load")
     for t in [9.4,21.4,33.5,53.2,58.3,59.2] {
         Archive.shared.empty()
@@ -139,7 +145,7 @@ func checkChroma()throws {
         for k in stride(from:12.0,to:0,by:-1) {_=pixels(scene,t-k*demo.tempo/3600)}
         guard pixels(scene,t)==jumped else{throw Problem("Chroma: beat \(t) looks different after playing up to it")}
     }
-    try check(true,"scrubbing shows what playing shows")
+    try check(true,"scrubbing shows what playing shows, under Masque and Rift too")
     var silk=colored(duo,[]);for i in silk.tracks.indices.dropLast() {silk.tracks[i].mute=true}
     let frame=silk.tempo/3600,first=pixels(silk,0)
     try check(change(pixels(silk,silk.length-frame),first)<1.5*change(first,pixels(silk,frame))+0.1 && change(pixels(colored(duo,[note(4,1,duo.length-2,2)]),0.1),pixels(duo,0.1))>0.5,
