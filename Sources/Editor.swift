@@ -52,7 +52,7 @@ final class Editor:NSView {
     var helixLiveStart:Double?,strikes=0
     var previewWindow:NSPanel?
     var typingPanel:TypingPanel?
-    var home:HomeView?
+    var home:HomeView?,leftHome=false
     var typing:TypingKeys? {typingPanel?.isVisible==true ? typingPanel?.keys:nil}
     var selection=Set<UUID>() {didSet{if !selection.isEmpty {unpick()}}}
     var initialSelection=Set<UUID>(),commandHeld=false,selectTool=true,dragChanged=false
@@ -616,6 +616,10 @@ final class Editor:NSView {
         pointer=P(x:-1,y:-1);refreshHover(previous)
     }
     override func mouseDown(with e:NSEvent){
+        // A double click on the projects screen closes it with the first click.
+        // The second must not press what was underneath, such as Export.
+        if leftHome && e.clickCount>1 {return}
+        leftHome=false
         if perform {if e.clickCount==2 {togglePerformance()};return}
         window?.makeFirstResponder(self)
         wheelDelta = .zero;dragStart=now;knobDrag=false

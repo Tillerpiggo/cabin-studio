@@ -154,6 +154,51 @@ final class ProjectCard:NSView {
     override func accessibilityPerformPress()->Bool {open?();return true}
 }
 
+// Starts an empty project, as ⌘N does. It stays in place while the grid scrolls.
+final class NewProjectButton:NSView {
+    static let size=NSSize(width:128,height:34)
+    var start:(()->Void)?
+    private var hovering=false {didSet{needsDisplay=true}}
+    private var held=false {didSet{needsDisplay=true}}
+    override init(frame:NSRect){
+        super.init(frame:frame)
+        toolTip="Start an empty project  ·  ⌘N"
+        setAccessibilityElement(true);setAccessibilityRole(.button)
+        setAccessibilityLabel("New Project")
+    }
+    required init?(coder:NSCoder){fatalError()}
+    override var isFlipped:Bool{true}
+    // Tab reaches it. A click leaves the focus where it was, as on any Mac button.
+    override var acceptsFirstResponder:Bool{NSApp.currentEvent?.type != .leftMouseDown}
+    override var focusRingMaskBounds:NSRect{bounds}
+    override func drawFocusRingMask(){NSBezierPath(roundedRect:bounds,xRadius:7,yRadius:7).fill()}
+    override func draw(_ dirty:NSRect){
+        box(bounds,held ? mix(violet,ground,0.2):hovering ? mix(violet,0xffffff,0.35):violet,7)
+        symbol("plus",22,bounds.midY,12,ground)
+        text("New Project",36,bounds.midY,13,ground,.semibold)
+    }
+    override func updateTrackingAreas(){
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect:.zero,options:[.activeInKeyWindow,.mouseEnteredAndExited,.inVisibleRect],owner:self))
+    }
+    override func mouseEntered(with e:NSEvent){hovering=true}
+    override func mouseExited(with e:NSEvent){hovering=false}
+    private func inside(_ e:NSEvent)->Bool {bounds.contains(convert(e.locationInWindow,from:nil))}
+    override func mouseDown(with e:NSEvent){held=true}
+    override func mouseDragged(with e:NSEvent){held=inside(e)}
+    override func mouseUp(with e:NSEvent){held=false;if inside(e) {press()}}
+    override func keyDown(with e:NSEvent){
+        if [36,49,76].contains(e.keyCode) {press()}else{super.keyDown(with:e)}
+    }
+    override func accessibilityPerformPress()->Bool {press();return true}
+    private func press(){
+        start?()
+        // The pointer may have moved on while a question about unsaved changes was up.
+        if let window {hovering=bounds.contains(convert(window.mouseLocationOutsideOfEventStream,from:nil))}
+    }
+}
+
 final class HomeView:NSView {
     private final class Grid:NSView {override var isFlipped:Bool{true}}
     // Finished stills survive closing the screen. A newer save replaces its own.
@@ -161,6 +206,7 @@ final class HomeView:NSView {
     unowned let editor:Editor
     private(set) var cards=[ProjectCard]()
     private(set) var loaded=false
+    let create=NewProjectButton()
     private let scroll=NSScrollView(),grid=Grid()
     private let reader=DispatchQueue(label:"studio.cabin.library",qos:.userInitiated,autoreleaseFrequency:.workItem)
     private let motion=DispatchQueue(label:"studio.cabin.library.motion",qos:.userInitiated,autoreleaseFrequency:.workItem)
@@ -174,7 +220,8 @@ final class HomeView:NSView {
         scroll.drawsBackground=false;scroll.hasVerticalScroller=true
         scroll.scrollerStyle = .overlay;scroll.automaticallyAdjustsContentInsets=false
         scroll.documentView=grid
-        addSubview(scroll)
+        create.start={[weak self] in self?.editor.newProject()}
+        addSubview(create);addSubview(scroll)
     }
     required init?(coder:NSCoder){fatalError()}
     override var isFlipped:Bool{true}
@@ -198,6 +245,10 @@ final class HomeView:NSView {
             return card
         }
         loaded=true;needsLayout=true;needsDisplay=true
+        // Tab goes round the button and the projects, never to the editor below.
+        let stops=[create]+cards
+        nextKeyView=create
+        for (stop,next) in zip(stops,stops.dropFirst()+[create]) {stop.nextKeyView=next}
         for card in cards {
             let file=card.project
             if let done=HomeView.finished[file.url],done.edited==file.edited {card.preview=done.preview;continue}
@@ -215,7 +266,8 @@ final class HomeView:NSView {
         super.layout()
         let top=editor.top,pad=48.0,gap=30.0,margin=38.0
         scroll.frame=R(x:0,y:top,width:bounds.width,height:max(0,bounds.height-top))
-        let w=bounds.width
+        let w=bounds.width,size=NewProjectButton.size
+        create.frame=R(x:w-18-size.width,y:14,width:size.width,height:size.height)
         let columns=max(2,Int((w-2*pad+gap)/(212+gap)))
         let side=floor((w-2*pad-gap*Double(columns-1))/Double(columns))
         let row=side+ProjectCard.caption+18
@@ -255,6 +307,7 @@ final class HomeView:NSView {
         if e.keyCode==53 {editor.closeHome()}
         else if e.keyCode==48 {
             if e.modifierFlags.contains(.shift) {window?.selectPreviousKeyView(nil)}else{window?.selectNextKeyView(nil)}
+            if let card=window?.firstResponder as? ProjectCard {card.scrollToVisible(card.bounds.insetBy(dx:0,dy:-16))}
         }
     }
 }
@@ -281,11 +334,12 @@ extension Editor {
     }
     func closeHome(){
         guard let view=home else{return}
-        home=nil;view.removeFromSuperview()
+        home=nil;view.removeFromSuperview();leftHome=true
         window?.makeFirstResponder(self)
         window?.invalidateCursorRects(for:self)
         invalidate()
     }
+    func newProject(){replace(Project(name:"Untitled"))}
     // The open project returns as it was left, unsaved edits and undo included.
     func openFromHome(_ url:URL){
         if url.standardizedFileURL==file?.standardizedFileURL {closeHome()}else{load(url)}
@@ -320,13 +374,13 @@ func homeUI(_ e:Editor)throws {
         let limit=Date(timeIntervalSinceNow:30)
         while !done() {precondition(Date()<limit,what);RunLoop.main.run(until:Date(timeIntervalSinceNow:0.02))}
     }
-    func mouse(_ type:NSEvent.EventType,_ at:P)->NSEvent {
-        NSEvent.mouseEvent(with:type,location:at,modifierFlags:[],timestamp:e.now,windowNumber:e.window!.windowNumber,context:nil,eventNumber:0,clickCount:1,pressure:1)!
+    func mouse(_ type:NSEvent.EventType,_ at:P,_ clicks:Int=1)->NSEvent {
+        NSEvent.mouseEvent(with:type,location:at,modifierFlags:[],timestamp:e.now,windowNumber:e.window!.windowNumber,context:nil,eventNumber:0,clickCount:clicks,pressure:1)!
     }
     // Send the click wherever the window would, so a covered target fails.
-    func click(_ at:P){
+    func click(_ at:P,_ clicks:Int=1){
         let target=e.window!.contentView!.hitTest(e.window!.contentView!.superview!.convert(at,from:nil))!
-        target.mouseDown(with:mouse(.leftMouseDown,at));target.mouseUp(with:mouse(.leftMouseUp,at))
+        target.mouseDown(with:mouse(.leftMouseDown,at,clicks));target.mouseUp(with:mouse(.leftMouseUp,at,clicks))
     }
     func shot(_ name:String)throws {
         let rep=e.bitmapImageRepForCachingDisplay(in:e.bounds)!
@@ -362,8 +416,8 @@ func homeUI(_ e:Editor)throws {
     precondition(!allowed("Undo") && !allowed("Play / Pause") && !allowed("Save") && allowed("Open…") && allowed("New Project"))
     // Neither keys nor clicks on empty space reach the editor below.
     let before=e.p
-    func key(_ code:UInt16,_ name:String)->NSEvent {
-        NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],timestamp:e.now,windowNumber:e.window!.windowNumber,context:nil,characters:name,charactersIgnoringModifiers:name,isARepeat:false,keyCode:code)!
+    func key(_ code:UInt16,_ name:String,_ flags:NSEvent.ModifierFlags=[])->NSEvent {
+        NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:flags,timestamp:e.now,windowNumber:e.window!.windowNumber,context:nil,characters:name,charactersIgnoringModifiers:name,isARepeat:false,keyCode:code)!
     }
     view.keyDown(with:key(49," "));click(P(x:12,y:300))
     precondition(!e.playing && e.p==before && e.home===view)
@@ -380,6 +434,28 @@ func homeUI(_ e:Editor)throws {
     view=open();view.cards[1].open?()
     precondition(e.home==nil && e.p.tempo==77 && e.dirty)
     e.restore()
+    // New Project starts an empty one, by mouse and by keyboard. It keeps clear
+    // of the logo and the grid, and Tab goes to it first.
+    func fresh()->Bool {e.home==nil && e.file==nil && !e.dirty && e.p.name=="Untitled" && e.p.tracks.allSatisfy{$0.midi?.notes.isEmpty != false}}
+    view=open()
+    let create=view.create,middle=create.convert(P(x:create.bounds.midX,y:create.bounds.midY),to:nil)
+    precondition(view.bounds.contains(create.frame) && create.frame.maxY<e.top && !create.frame.intersects(Editor.logoArea))
+    precondition(create.accessibilityLabel()=="New Project" && create.accessibilityRole() == .button)
+    func tab(_ flags:NSEvent.ModifierFlags=[])->NSResponder? {
+        e.window!.firstResponder!.keyDown(with:key(48,"\t",flags));return e.window!.firstResponder
+    }
+    func shown(_ card:ProjectCard)->Bool {card.enclosingScrollView!.documentVisibleRect.contains(card.frame)}
+    precondition(tab()===create && tab()===view.cards[0] && tab(.shift)===create && !shown(view.cards[5]))
+    precondition(tab(.shift)===view.cards[5] && shown(view.cards[5]) && tab()===create && tab()===view.cards[0] && shown(view.cards[0]))
+    click(middle);precondition(fresh() && e.window!.firstResponder===e)
+    // The second half of a double click does not reach the editor. A new click does.
+    e.displayIfNeeded()
+    let loop=e.zones.first{$0.help.hasPrefix("Loop arrangement")}!.rect,spot=e.convert(P(x:loop.midX,y:loop.midY),to:nil),loops=e.p.loops
+    click(spot,2);precondition(e.p.loops==loops)
+    click(spot);precondition(e.p.loops != loops);e.restore()
+    e.load(a.appendingPathComponent("Supernova.cabin"));precondition(!fresh())
+    view=open();view.create.keyDown(with:key(36,"\r"));precondition(fresh())
+    view=open();precondition(view.create.accessibilityPerformPress() && fresh())
     // An empty library says so.
     e.showHome();e.home!.reload([c.appendingPathComponent("None")],[])
     wait("empty"){e.home!.loaded && e.home!.cards.isEmpty}

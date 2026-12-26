@@ -1099,8 +1099,9 @@ ALL YOUR PROJECTS
 
 Click the Cabin logo to see every saved project as a picture of its own
 visuals, newest first. Point at one to watch it move silently. Click it to open
-it. Click the logo again or press Esc to go back to where you were. Playback
-pauses while the projects are showing.
+it. New Project at the top right starts an empty one, as ⌘N does. Click the logo
+again or press Esc to go back to where you were. Playback pauses while the
+projects are showing.
 Projects saved directly in Documents or Downloads appear by themselves.
 Projects kept anywhere else appear once you have opened or saved them.
 

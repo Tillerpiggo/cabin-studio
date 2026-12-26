@@ -33,7 +33,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
         app.addItem(.separator())
         app.addItem(withTitle:"Hide Cabin Studio",action:#selector(NSApplication.hide(_:)),keyEquivalent:"h")
         app.addItem(withTitle:"Quit Cabin Studio",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
-        add(file,"New Project","n"){e.replace(Project(name:"Untitled"))}
+        add(file,"New Project","n"){e.newProject()}
         add(file,"Open…","o"){e.open()}
         let recent=NSMenuItem(title:"Open Recent",action:nil,keyEquivalent:"");file.addItem(recent)
         let list=NSMenu();recent.submenu=list
