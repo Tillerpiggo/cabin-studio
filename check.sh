@@ -21,6 +21,7 @@ checks="--screens --clips-ui
 --screens --menu-ui
 --bench --cancel
 --bench --faults
+--bench --parallel --project nothing
 --fx-check
 --rift-check
 --masque-check
