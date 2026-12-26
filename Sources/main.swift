@@ -204,7 +204,7 @@ final class Host:NSObject,NSApplicationDelegate,NSWindowDelegate,NSMenuItemValid
             editor.audio.engine.mainMixerNode.outputVolume=0
             window.setContentSize(NSSize(width:1440,height:950))
             window.order(.below,relativeTo:0)
-            do {if args.contains("--photo") {try livePhotos(editor)}else if args.contains("--live") {try liveTiming(editor)}else{try benchmarkNavigation(editor)}}catch{print(error);exit(1)}
+            do {if args.contains("--full") {try fullTiming(editor)}else if args.contains("--photo") {try livePhotos(editor)}else if args.contains("--live") {try liveTiming(editor)}else{try benchmarkNavigation(editor)}}catch{print(error);exit(1)}
             return
         }
         if test && !tracing {

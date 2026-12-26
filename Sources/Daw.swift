@@ -156,7 +156,7 @@ extension Editor {
     func panic() {
         release();tails=[];padFlashes=[]
         keyBass(audio.mixer,0,0,0,0,0)
-        transport(audio.mixer,pos,playing);invalidate()
+        songClock.reset();transport(audio.mixer,pos,playing);invalidate()
         message("All notes off")
     }
 

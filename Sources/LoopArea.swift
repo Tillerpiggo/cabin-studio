@@ -13,6 +13,8 @@ struct LoopArea:Codable,Equatable {
 extension Project {
     var loops:Bool {loopArea?.on ?? looping}
     var cycle:LoopArea? {loopArea?.on==true ? loopArea:nil}
+    // The beats that play again and again, if any do.
+    var turn:ClosedRange<Double>? {loops ? cycle.map{$0.start...max($0.start,$0.end)} ?? 0...length:nil}
     // Shortening the song trims the area, or removes it once nothing is left.
     mutating func trimLoopArea(){
         guard let a=loopArea,a.end>length else{return}

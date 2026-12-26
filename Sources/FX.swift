@@ -1,6 +1,5 @@
 import AppKit
 import Metal
-import MetalPerformanceShaders
 
 // Effects are instruments that play another instrument. An effect lane is a
 // track with a `host`: it has its own MIDI, piano roll and automation, sits
@@ -474,7 +473,7 @@ final class FXEngine {
     static let shared:FXEngine? = {
         do{return try FXEngine()}catch{print("Effect shader error",error);return nil}
     }()
-    private(set) var pipelines=[String:MTLComputePipelineState]()
+    private(set) var pipelines=[String:Gpu.Kernel]()
     let cards:MTLRenderPipelineState
     init() throws {
         guard let shared=Gpu.shared,let url=Bundle.main.url(forResource:"FX",withExtension:"metal"),
@@ -491,10 +490,10 @@ final class FXEngine {
         }
         let lib=try libraries[0]!.get(),vivid=try libraries[1]!.get()
         let names=["lay","finishLayers","gather","shrinkLayer","cloneSource","cloneFinish","place","recolor"]+fxShaders
-        var built=[Result<MTLComputePipelineState,Error>?](repeating:nil,count:names.count)
+        var built=[Result<Gpu.Kernel,Error>?](repeating:nil,count:names.count)
         let gate=NSLock()
         DispatchQueue.concurrentPerform(iterations:names.count){i in
-            let result=Result{try gpu.makeComputePipelineState(function:(lib.makeFunction(name:names[i]) ?? vivid.makeFunction(name:names[i]))!)}
+            let result=Result{try shared.kernel((lib.makeFunction(name:names[i]) ?? vivid.makeFunction(name:names[i]))!)}
             gate.withLock{built[i]=result}
         }
         for (name,result) in zip(names,built) {pipelines[name]=try result!.get()}
@@ -521,7 +520,7 @@ final class FXFrame {
         // Every slot of an array of pictures needs something bound.
         let slots=name=="echo" ? 12:name=="motion" ? 7:textures.count
         let all=[out]+textures+Array(repeating:textures[0],count:max(0,slots-textures.count))
-        take.enter("fx \(name) \(out.width)"){take.compute(engine.pipelines[name]!,all,values){$0.rows(taps,1,self.take)}}
+        take.enter("fx \(name) \(out.width)"){take.compute(engine.pipelines[name]!,all,values){$0.rows(taps,1)}}
     }
     // Lays every host, through its inserts, over the picture of all the others.
     // That one is free again afterwards.
@@ -615,13 +614,13 @@ final class FXFrame {
             for tap in taps.sorted(by:{$0.back>$1.back}) {
                 let next=past(tap.back,size),sum=take.light(size),blurred=take.light(size)
                 run("gather",sum,[tail,next],[SIMD4(Float(tap.gain*0.62),started ? 1:0,0,0)])
-                take.blur(3,sum,blurred,edge:.clamp)
+                take.blur(3,sum,blurred,held:true)
                 take.done(tail,sum,next)
                 tail=blurred;started=true
             }
             if !started {run("gather",tail,[dry,dry],[SIMD4(0,0,0,0)])}
             let wide=take.light(size)
-            take.blur(11,tail,wide,edge:.clamp)
+            take.blur(11,tail,wide,held:true)
             run("reverb",out,[dry,tail,wide],u)
             return out
         }
@@ -638,8 +637,8 @@ final class FXFrame {
         if unit.kind==lightFX || unit.kind==tunnelFX || unit.kind==textureFX {
             // The layer twice more, softer each time: its slopes and its glow.
             let half=take.light(small(2)),near=take.light(small(2)),quarter=take.light(small(4)),wide=take.light(small(4))
-            run("shrinkLayer",half,[dry]);take.blur(3,half,near,edge:.clamp)
-            run("shrinkLayer",quarter,[near]);take.blur(11,quarter,wide,edge:.clamp)
+            run("shrinkLayer",half,[dry]);take.blur(3,half,near,held:true)
+            run("shrinkLayer",quarter,[near]);take.blur(11,quarter,wide,held:true)
             run(fxShaders[unit.kind],out,[dry,near,wide],u)
             return out
         }

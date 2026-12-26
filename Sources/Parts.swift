@@ -219,14 +219,15 @@ extension Editor {
         }
         return result
     }
-    func liveParts()->[UUID:[Pitch]] {
+    // `ahead` is how many beats after this moment the picture is for.
+    func liveParts(ahead:Double=0)->[UUID:[Pitch]] {
         var out=[UUID:[Pitch]]()
         for h in held+tails {
             var e=h.event
             e.start=pos-(now-h.started)*beatRate
             if h.source != nil || p.tracks.contains(where:{($0.instrument==8 || $0.visualFX) && $0.midi?.id==h.lane}){
-                e.duration=max(0.001,((h.released ?? now)-h.started)*beatRate)
-            } else {e.duration=max(0.65,pos-e.start+0.15)}
+                e.duration=max(0.001,((h.released ?? now)-h.started)*beatRate+(h.released==nil ? ahead:0))
+            } else {e.duration=max(0.65,pos+ahead-e.start+0.15)}
             out[h.lane,default:[]].append(e)
         }
         return out

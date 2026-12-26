@@ -11,7 +11,7 @@ final class Stage {
         do{return try Stage()}catch{print("Stage shader error",error);return nil}
     }()
     private let tube,pen,settle:MTLRenderPipelineState,nearest:MTLDepthStencilState
-    private let fold,sky,quarter,film:MTLComputePipelineState
+    private let fold,sky,quarter,film:Gpu.Kernel
     // Triangles of the longest arch, and of the longest row of strokes.
     private let arch:MTLBuffer,quads:MTLBuffer
     static let steps=256
@@ -38,7 +38,7 @@ final class Stage {
             return try gpu.makeRenderPipelineState(descriptor:p)
         }
         pen=try lines("pen","glow",[1,2]);settle=try lines("cover","settle",[0])
-        func kernel(_ name:String)throws->MTLComputePipelineState {try gpu.makeComputePipelineState(function:lib.makeFunction(name:name)!)}
+        func kernel(_ name:String)throws->Gpu.Kernel {try shared.kernel(lib.makeFunction(name:name)!)}
         fold=try kernel("fold");sky=try kernel("sky");quarter=try kernel("quarter");film=try kernel("film")
         var net=[UInt16]()
         for j in 1...Stage.steps {for k in 1..<9 {
@@ -94,8 +94,8 @@ final class Stage {
         let u=[SIMD4(Float(cos(angle)/zoom),Float(sin(angle)/zoom),Float(n),Float(glow))]
         guard glow>0 else{take.compute(film,[out,picture,take.gpu.blank],u);return}
         let a=take.light(n/4),b=take.light(n/4),width=n/95*2+1
-        take.compute(quarter,[a,picture]);take.box(width,a,b);take.box(width,b,a)
-        take.compute(film,[out,picture,a],u)
+        take.compute(quarter,[a,picture]);take.box(width,a,b)
+        take.compute(film,[out,picture,b],u)
         take.done(a,b)
     }
 }

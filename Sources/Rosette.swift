@@ -1,6 +1,5 @@
 import AppKit
 import Metal
-import MetalPerformanceShaders
 import CoreMIDI
 
 // Rosette is a drawing machine played from a drum kit. Every hit puts one
@@ -315,7 +314,7 @@ final class Rosette {
     static let engine:Rosette? = {
         do{return try Rosette()}catch{print("Rosette shader error",error);return nil}
     }()
-    let trace:MTLRenderPipelineState,fling:MTLRenderPipelineState,press:MTLComputePipelineState
+    let trace:MTLRenderPipelineState,fling:MTLRenderPipelineState,press:Gpu.Kernel
     init() throws {
         guard let shared=Gpu.shared else{throw Problem("Missing Metal support")}
         let gpu=shared.device,lib=try shared.library("Rosette")
@@ -332,7 +331,7 @@ final class Rosette {
             return try gpu.makeRenderPipelineState(descriptor:d)
         }
         trace=try pipeline("trace","nib");fling=try pipeline("fling","speck")
-        press=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"press")!)
+        press=try shared.kernel(lib.makeFunction(name:"press")!)
     }
     func encode(_ take:Take,_ page:RosettePage,_ base:MTLTexture?,_ out:MTLTexture) {
         let n=out.width,fine=n*3/2,ink=take.light(fine,.ink),foil=take.light(fine,.ink,.rg16Float),low=take.light(n/3),soft=take.light(n/3)

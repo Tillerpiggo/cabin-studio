@@ -287,16 +287,31 @@ choose a row by name: `e.pick("Duplicate","Echo")`.
 
 ## Speed
 
-The whole picture is made on the graphics processor. Gpu.swift has the one queue
-and the shelf of textures that everything shares. A `Take` is one picture in the
-making, and nothing waits until it is finished. Stage.swift draws the first six
-instruments, glow and spin, which used to be computed on the processor.
-Cast.swift works out once what the frames of a scene need, and a frame then only
-looks at the notes near its beat, so a long song costs no more to draw than the
-part of it that sounds. Reel.swift keeps pictures of the past for echoes and
-reverbs, which would otherwise draw the same moment many times over. When a song
-is too much for the Mac, Pace.swift draws the moving stage a little smaller
-before it lets it stutter. Exports always have the full size.
+The whole picture is made on the graphics processor. Gpu.swift has the one queue and
+the shelf of textures that everything shares. A `Take` is one picture in the making,
+and nothing waits until it is finished. Stage.swift draws the first six instruments,
+glow and spin, which used to be computed on the processor. Cast.swift works out once
+what the frames of a scene need, and a frame then only looks at the notes near its
+beat, so a long song costs no more to draw than the part of it that sounds.
+Reel.swift keeps pictures of the past for echoes and reverbs, which would otherwise
+draw the same moment many times over. When a song is too much for the Mac,
+Pace.swift draws the moving stage a little smaller before it lets it stutter. In
+fullscreen, where frames are made ahead of time, a quick frame makes up for a slow
+one, so there it waits until they have fallen further behind than that can hide.
+Beside a busy program most of a frame's time is waiting, which no smaller picture
+saves. Exports always have the full size.
+
+A picture takes some passes that draw and many steps that only compute, such as a
+blur. While another program keeps the graphics processor busy, every step may have
+to wait for its turn, and macOS holds up now the drawing and now the computing,
+for up to a whole step of the other program. So a `Gpu.Kernel` runs both ways with
+the same result: as a computation, or as a tile function inside a drawing pass.
+The stage begins with computing. When its frames are late, Pace.swift makes a few
+of them the other way, stays with what is quicker, and only then gives up
+sharpness. Movies always compute. Common.metal has the kernels that all
+instruments share: scaling, blur and smaller copies for filtering. Add new ones
+the same way, and do not use Metal Performance Shaders or a blit in between,
+because those have only one way.
 
 Panes.swift caches each editor pane as a pixel-aligned plate, so a hover or knob
 drag repaints only the pane it touches. Movie.swift renders a window of frames at
@@ -332,9 +347,11 @@ left by `--bench --only export` with their source frames, and `--bench --only
 frames` times drawing without encoding.
 
 `--bench [--only load,render,edit,export] [--project "Helix"]` prints timings,
-`--bench --dump DIR` writes raw frames for comparing builds, and `--trace`
-prints the stages of a launch. `--trace --pauses` lists every time the main
-thread stood still in the first two seconds.
+`--bench --dump DIR` writes raw frames for comparing builds, with all kernels in
+drawing passes when `--draws` is given too, and `--bench --only passes --file
+SONG` lists what each pass of a picture takes. `--trace` prints the stages of a
+launch. `--trace --pauses` lists every time the main thread stood still in the
+first two seconds.
 
 `--bench --only studio --giant` times what a person waits for in the editor,
 from opening and dragging to undo and saving, with 67 tracks and 49,000 notes.
@@ -631,14 +648,32 @@ Mixed scenes and a second stage window use one shared CGImage. GPU waits
 and final readback in that path run on the worker. The separate movie
 renderer retains its 1080 square output and four water samples per pixel.
 
-From the source directory, run the built executable with --latency for a
-muted, windowed playback test. It exercises Seismic, Supernova and the
-mapped Rush score. The log includes the work to scroll and display a pane,
-the interval between input callbacks, and completed preview counts.
---latency --photo photographs the window with its layers, which screenshots do
-not hold; with name=Glade at=9.4 it only opens that demo at that beat, which is
-how the picture at the top was made. --latency --live plays songs with the left
-picture on and off in turns and compares the frame rates, with --clips also
-while clips are being drawn, and with --giant or --file for large projects. Run
---screens for the repeatable offscreen editor and export suite. Its captured
-still frames are rendered synchronously for pixel comparison.
+In fullscreen StageReel.swift takes over, and the screen sets the pace. Every frame
+starts with a refresh, is drawn for the beat of a later one and shown on exactly
+that, and up to five are under way at once, or two while they take longer than a
+refresh on average. So the frames stay evenly spaced when another program holds the
+graphics processor for a moment. `lead` is how many refreshes a frame gets. It grows
+when frames are late and shrinks after some calm seconds. macOS has only three
+places for pictures on their way to the screen, so a frame is drawn into a texture
+of our own first and asks for a place last. SongClock.swift tells the beat. The
+mixer only knows where its last block of sound ends, which jumps by 10 ms and more,
+so this clock runs evenly and is pulled gently towards the mixer.
+
+From the source directory, run the built executable with --latency for a muted,
+windowed playback test. It exercises Seismic, Supernova and the mapped Rush score.
+The log includes the work to scroll and display a pane, the interval between input
+callbacks, and completed preview counts. --latency --photo photographs the window
+with its layers, which screenshots do not hold; with name=Contraption at=9.15 it
+only opens that demo at that beat, which is how the picture at the top was made.
+--latency --full plays a song in fullscreen, the old way and the new way in turns,
+and prints what the screen reports: the gaps between frames, how far the motion in
+them is off from an even one, their sizes, and how often kernels ran as drawing
+passes. Only a sliver of the window shows, at the edge of the screen, so you can
+go on working, but the screen has to be on and unlocked. Add --file for your own
+projects, at=40 to start at that beat, --rounds for the number of turns, --now to
+leave out the old way, and --whole-screen to use the real full screen. --latency
+--live plays songs with the left picture on and off in turns and compares the
+frame rates, with --clips also while clips are being drawn, and with --giant or
+--file for large projects. Run --screens for the repeatable offscreen editor and
+export suite. Its captured still frames are rendered synchronously for pixel
+comparison.

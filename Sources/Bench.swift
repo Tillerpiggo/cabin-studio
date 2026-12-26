@@ -48,6 +48,9 @@ func bench()throws {
             return p
         }
     }
+    // Kernels as part of drawing passes, which the stage may choose, instead of as
+    // computations of their own. Both must look the same.
+    if args.contains("--draws") {Take.draws=true}
     if args.contains("--cancel") {
         let url=URL(fileURLWithPath:"build/bench-cancel.mp4")
         for p in projects {
@@ -386,21 +389,60 @@ func bench()throws {
     if only?.contains("parts")==true {
         let n=Int(ProcessInfo.processInfo.environment["SIZE"] ?? "") ?? 1080
         for p in projects {
-            let s=Scene(p.forEditing(),try p.audioURL.map{try Clip($0)}),beats=args.contains("--giant") ? 6:24
+            // Another program on the graphics processor makes a part look slow, never
+            // fast. More tries (TRIES=12) and fewer places (BEATS=8, up to the end of
+            // the notes) come closer to what it really takes.
+            let env=ProcessInfo.processInfo.environment,tries=Int(env["TRIES"] ?? "") ?? (args.contains("--giant") ? 1:2)
+            let s=Scene(p.forEditing(),try p.audioURL.map{try Clip($0)}),beats=Int(env["BEATS"] ?? "") ?? (args.contains("--giant") ? 6:24)
+            let written=min(p.length,p.tracks.compactMap{$0.midi?.notes.map(\.end).max()}.max() ?? p.length)
             _=s.render(1,size:n)
             var best=[String:(Double,Int)]()
             for i in 0..<beats {
-                let beat=p.length*(Double((i*7)%beats)+0.5)/Double(beats)
+                let beat=(env["BEATS"]==nil ? p.length:written)*(Double((i*7)%beats)+0.5)/Double(beats)
                 var least=[String:(Double,Int)]()
-                for _ in 0..<(args.contains("--giant") ? 1:2) {
+                for _ in 0..<tries {
                     Take.ledger=[:];_=s.render(beat,size:n)
                     for (k,v) in Take.ledger! {least[k]=(min(least[k]?.0 ?? 9e9,v.seconds),v.passes)}
                 }
                 for (k,v) in least {best[k,default:(0,0)].0+=v.0;best[k]!.1+=v.1}
             }
             Take.ledger=nil
-            print("—",p.name,"parts of a 1080 frame, mean of \(beats) beats: ms, passes")
+            print("—",p.name,"parts of a \(n) frame, mean of \(beats) beats: ms, passes")
             for (k,v) in best.sorted(by:{$0.value.0>$1.value.0}).prefix(24) {print(String(format:"  %-22@ %7.2f  %6.1f",k as NSString,1000*v.0/Double(beats),Double(v.1)/Double(beats)))}
+            print(String(format:"  %-22@ %7.2f","all" as NSString,1000*best.values.reduce(0){$0+$1.0}/Double(beats)))
+            fflush(stdout)
+        }
+    }
+    // Every pass of one picture in its order, from the quickest and the slowest of
+    // TRIES attempts at beat AT.
+    if only?.contains("passes")==true {
+        let env=ProcessInfo.processInfo.environment,n=Int(env["SIZE"] ?? "") ?? 1080
+        for p in projects {
+            let s=Scene(p.forEditing(),try p.audioURL.map{try Clip($0)}),beat=Double(env["AT"] ?? "") ?? p.length*0.3
+            _=s.render(beat,size:n)
+            var runs=[[(name:String,vertex:(Double,Double)?,from:Double,to:Double)]]()
+            for _ in 0..<(Int(env["TRIES"] ?? "") ?? 40) {
+                Take.log=PassLog(Gpu.shared!);_=s.render(beat,size:n)
+                runs.append(Take.log!.read());Thread.sleep(forTimeInterval:0.008)
+            }
+            Take.log=nil
+            func long(_ r:[(name:String,vertex:(Double,Double)?,from:Double,to:Double)])->Double {r.map(\.to).max() ?? 0}
+            // What each adds to the picture, on average over all tries.
+            print("—",p.name,"\(n) at beat \(beat), mean of \(runs.count) tries:",String(format:"%.2f ms",runs.map(long).reduce(0,+)/Double(runs.count)))
+            for i in runs[0].indices {
+                let adds=runs.map{r in max(0,r[i].to-(r[..<i].map(\.to).max() ?? 0))}
+                print(String(format:"  %6.2f  ",adds.reduce(0,+)/Double(runs.count))+runs[0][i].name)
+            }
+            runs.sort{long($0)<long($1)}
+            for (word,r) in [("quickest",runs[0]),("middle",runs[runs.count/2]),("slowest",runs.last!)] {
+                print("—",p.name,"\(n) at beat \(beat), \(word):",String(format:"%.2f ms",long(r)))
+                if word=="middle" {continue}
+                var last=0.0
+                for x in r {
+                    let v=x.vertex.map{String(format:"%7.2f %7.2f",$0.0,$0.1)} ?? "               "
+                    print(String(format:"  %@   %7.2f %7.2f   takes %6.2f  after %6.2f  ",v,x.from,x.to,x.to-x.from,x.from-last)+x.name);last=x.to
+                }
+            }
             fflush(stdout)
         }
     }

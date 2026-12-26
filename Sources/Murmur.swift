@@ -1,6 +1,5 @@
 import AppKit
 import Metal
-import MetalPerformanceShaders
 
 // Murmur is a swarm of a million particles played from a drum kit. It always
 // holds a shape: a galaxy, a planet, a knot, a lotus or a strange attractor.
@@ -212,7 +211,7 @@ final class Murmur {
     static let full=1<<20
     static func population(_ n:Int)->Int {min(full,Int(Double(n*n)*0.9))}
     let device:MTLDevice
-    let fly:MTLRenderPipelineState,gather:MTLComputePipelineState,expose:MTLComputePipelineState
+    let fly:MTLRenderPipelineState,gather:MTLComputePipelineState,expose:Gpu.Kernel
     private let forming=NSLock()
     private var small:MTLBuffer?,large:MTLBuffer?
     init() throws {
@@ -227,7 +226,7 @@ final class Murmur {
         c.sourceRGBBlendFactor = .one;c.destinationRGBBlendFactor = .one
         fly=try gpu.makeRenderPipelineState(descriptor:d)
         gather=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"gather")!)
-        expose=try gpu.makeComputePipelineState(function:lib.makeFunction(name:"expose")!)
+        expose=try shared.kernel(lib.makeFunction(name:"expose")!)
     }
     // The formations, worked out on first use. Thumbnails need far fewer
     // particles than the stage, so a launch does not pay for all of them.

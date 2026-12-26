@@ -856,6 +856,10 @@ navigation. Under load the moving pane can draw at 1× and the preview can
 drop to 30 fps. The left picture always gives way first. Retina detail returns
 when motion ends. F and the detached stage use 1080 × 1080. Movie export keeps
 full resolution, including water reflections and particle lighting.
+In fullscreen every frame is timed to a refresh of the screen, so motion stays
+even. If there is too little time for 1080 × 1080, the picture gets a little
+softer instead of stuttering. Another program that works the GPU hard, such as a
+3D render, shares it with the stage. Pause it while you perform.
 
 RESIZE AND NAVIGATE
 

@@ -293,9 +293,9 @@ final class KeySheet {
 // Draws a sheet a few moments at a time, so that nobody waits long for the
 // graphics processor.
 final class KeyPainter {
-    static let engine:MTLComputePipelineState? = {
+    static let engine:Gpu.Kernel? = {
         guard let gpu=Gpu.shared else{return nil}
-        do{return try gpu.device.makeComputePipelineState(function:gpu.library("Clips").makeFunction(name:"tile")!)}catch{print("Clip shader error",error);return nil}
+        do{return try gpu.kernel(gpu.library("Clips").makeFunction(name:"tile")!)}catch{print("Clip shader error",error);return nil}
     }()
     private(set) var scene:KeyScene
     let sheet:KeySheet

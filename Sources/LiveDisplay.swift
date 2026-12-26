@@ -29,6 +29,7 @@ final class LiveDisplay {
     let lowPriority=DispatchQueue(label:"studio.cabin.preview.navigation",qos:.utility,autoreleaseFrequency:.workItem)
     var lastFrame=0.0
     var showMetal=false
+    let reel=StageReel()
     var metalAvailable:Bool {metal.device != nil}
     func attach(_ parent:CALayer) {
         metal.device=Gpu.shared?.device
@@ -37,6 +38,7 @@ final class LiveDisplay {
         metal.colorspace=rgbSpace
         metal.maximumDrawableCount=3
         metal.allowsNextDrawableTimeout=true
+        metal.contentsGravity = .resizeAspect
         metal.isHidden=true
         image.minificationFilter = .trilinear
         image.backgroundColor=rgb(0x090c13)
@@ -164,14 +166,16 @@ extension Editor {
         guard !printingFrame else{return}
         let d=display,hidden=tracksOnly && !perform
         CATransaction.begin();CATransaction.setDisableActions(true)
-        let rect=convertToLayer(stageRect)
-        if d.image.frame != rect {
-            d.image.frame=rect;d.metal.frame=rect;d.pending=true
+        // In fullscreen one opaque plane covers everything, with black beside the
+        // picture. macOS can hand such a plane to the screen as it is.
+        let rect=convertToLayer(stageRect),plane=perform ? convertToLayer(bounds):rect
+        if d.image.frame != rect || d.metal.frame != plane {
+            d.image.frame=rect;d.metal.frame=plane;d.pending=true
         }
         d.meters.isHidden=true
         d.image.isHidden=hidden || d.showMetal
         d.metal.isHidden=hidden || !d.showMetal
-        layoutSolo();restKeys()
+        layoutSolo();restKeys();rollStage()
         CATransaction.commit()
         updateCursors()
         if tracksOnly || perform,shelves.field != nil {DispatchQueue.main.async{[weak self] in self?.endSearch()}}
@@ -179,7 +183,7 @@ extension Editor {
     func requestPreview(){
         let d=display
         let external=previewWindow?.isVisible==true
-        guard !d.busy,d.pending,!printingFrame else{return}
+        guard !d.busy,d.pending,!printingFrame,!d.reel.rolling(perform && !external,now) else{return}
         if !external && !perform && tracksOnly {return}
         let clock=now
         let navigating=clock<navigationUntil || drag != nil
@@ -196,11 +200,11 @@ extension Editor {
         else if pixels<=480 || pressure {full=480}
         else if pixels<=600 || (navigating && d.average>0.014) {full=600}
         else {full=pixels>800 && !navigating ? 960:720}
-        let moving=realtime && !navigating,size=moving ? d.pace.fit(full,clock):full
+        let moving=realtime && !navigating,size=moving ? d.pace.fit(full,clock){!StageReel.off && Gpu.Kernel.drawable()}:full,way=moving ? d.pace.way:d.pace.draws
         // The second window shares a still picture with the main one.
         let direct=d.metalAvailable && !external && window?.isVisible==true
         let plane=direct ? d.metal:nil
-        if direct && d.lastSize != size {
+        if direct && (d.lastSize != size || d.metal.drawableSize != CGSize(width:size,height:size)) {
             d.metal.drawableSize=CGSize(width:size,height:size)
             d.lastSize=size
         }
@@ -211,7 +215,7 @@ extension Editor {
         worker.async { [weak self] in
             let begin=CACurrentMediaTime()
             var copy:CAMetalDrawable?
-            let drawable=plane.flatMap{snapshot.renderDirect($0,time,size,ages,parts,bursts){copy=twin?.twin(of:$1,$0)}}
+            let drawable=plane.flatMap{snapshot.renderDirect($0,time,size,ages,parts,bursts,draws:way){copy=twin?.twin(of:$1,$0)}}
             let image=drawable==nil ? snapshot.render(time,size:size,live:ages,midi:parts,pads:bursts):nil
             let elapsed=CACurrentMediaTime()-begin
             DispatchQueue.main.async { [weak self] in
@@ -220,14 +224,14 @@ extension Editor {
                 d.busy=false
                 guard revision==self.previewRevision else{d.pending=true;return}
                 d.average=d.average==0 ? elapsed:d.average*0.85+elapsed*0.15
-                if moving {d.pace.learn(size,elapsed)}
+                if moving {d.pace.learn(size,way,elapsed)}
                 d.frames+=1;d.lastFrame=time
                 if d.frames==1 {trace("first stage frame")}
                 let changed=d.showMetal != (drawable != nil)
                 d.showMetal=drawable != nil
                 CATransaction.begin();CATransaction.setDisableActions(true)
                 if let drawable {
-                    d.directFrames+=1;drawable.present()
+                    d.directFrames+=1;d.reel.watch(drawable,time);drawable.present()
                 }else if let image {
                     d.image.contents=image
                     if let view=self.previewWindow?.contentView as? StageView,view.window?.isVisible==true {
@@ -246,10 +250,10 @@ extension Editor {
 extension Scene {
     // Draws straight into the memory the screen shows. `then` may use the picture
     // once more before it is sent off.
-    func renderDirect(_ layer:CAMetalLayer,_ t:Double,_ n:Int,_ ages:[Double],_ parts:[UUID:[Pitch]],_ pads:[Int:[Pitch]],then:((Take,MTLTexture)->Void)?=nil)->CAMetalDrawable? {
+    func renderDirect(_ layer:CAMetalLayer,_ t:Double,_ n:Int,_ ages:[Double],_ parts:[UUID:[Pitch]],_ pads:[Int:[Pitch]],draws:Bool=false,then:((Take,MTLTexture)->Void)?=nil)->CAMetalDrawable? {
         precondition(!Thread.isMainThread)
         guard let gpu=Gpu.shared,let dst=layer.nextDrawable(),dst.texture.width==n else{return nil}
-        let take=Take(gpu)
+        let take=Take(gpu,draws:draws)
         picture(take,t,playing(ages,parts,pads),dst.texture)
         then?(take,dst.texture)
         return take.finish() ? dst:nil
